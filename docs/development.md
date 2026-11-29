@@ -126,6 +126,7 @@ yarn lint
 yarn i18n:check
 yarn test:permissions
 yarn test:media
+yarn test:captcha
 yarn test:courses
 yarn test:sidebar
 yarn test:admin
@@ -172,3 +173,35 @@ Run the ones relevant to your change and paste the summary lines into the PR (th
 ## Commit conventions
 
 Conventional prefixes, required (the weekly report classifies by them): `feat:` / `fix:` / `docs:` / `refactor:` / `chore:`. One PR does one thing and links its issue. Never commit secrets, tokens, or personal data — automated review rejects these outright.
+
+### Message WebSocket
+
+The sidebar and private-message page share `/v1/user/messages/stream`. The
+browser authenticates in the first frame, not in the URL. Forward this path
+through the same HTTPS origin as the UI, preserving its original Host and the
+WebSocket upgrade headers. For split web/API deployments, set `WebServer.message_stream_origins` in
+`config.yaml` to a list of exact UI origins, e.g.
+`["https://forum.example.com", "https://forum.example.com:8443"]`.
+Same-origin deployments can leave the list empty.
+Use HTTPS outside loopback development.
+
+Apply the PostgreSQL migrations before starting the upgrade. The message
+stream uses one PostgreSQL LISTEN session per backend process, so that session
+must connect directly or use a session-mode pooler. Reverse proxies need an
+idle timeout longer than the server's 20-second pings. For example, in an
+existing NGINX reverse-proxy configuration:
+
+```nginx
+location = /v1/user/messages/stream {
+    proxy_pass http://127.0.0.1:8008;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 60s;
+}
+```
+
+The old REST endpoints remain available to earlier clients. The new browser
+client uses REST for mutations and loads conversation history on demand or on
+push, not on a timer.

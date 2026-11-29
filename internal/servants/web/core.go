@@ -16,6 +16,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
@@ -27,6 +28,7 @@ type coreSrv struct {
 	api.UnimplementedCoreServant
 	*base.DaoServant
 	oss            core.ObjectStorageService
+	captcha        captchaVerifier
 	wc             core.WebCache
 	messagesExpire int64
 	prefixMessages string
@@ -336,7 +338,12 @@ func (s *coreSrv) messagesFromCache(req *web.GetMessagesReq, limit int, offset i
 
 func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache) api.Core {
 	cs := conf.CacheSetting
+	gate, err := postcaptcha.Default()
+	if err != nil {
+		logrus.Fatalf("Invalid publishing CAPTCHA configuration: %s", err)
+	}
 	return &coreSrv{
+		captcha:        gate,
 		DaoServant:     s,
 		oss:            oss,
 		wc:             wc,

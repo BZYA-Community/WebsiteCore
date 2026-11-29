@@ -28,6 +28,9 @@ func TestRouteAuthorization(t *testing.T) {
 	}{
 		{name: "guest public feed", method: "GET", path: "/v1/posts", guest: []string{authz.PostView}, want: true},
 		{name: "guest permission removed", method: "GET", path: "/v1/posts"},
+		{name: "guest cannot mint encrypted scenes", method: "GET", path: "/v1/write-captcha/post", guest: []string{authz.PostCreate}},
+		{name: "poster cannot mint comment scene", method: "GET", path: "/v1/write-captcha/comment", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.PostCreate}}},
+		{name: "commenter may mint its scene", method: "GET", path: "/v1/write-captcha/comment", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.CommentCreate}}, want: true},
 		{name: "guest cannot write even if misconfigured", method: "POST", path: "/v1/post", guest: []string{authz.PostCreate}},
 		{name: "database failure denies guest", method: "GET", path: "/v1/posts", loadErr: errors.New("unavailable")},
 		{name: "legacy admin flag cannot grant access", method: "GET", path: "/v1/admin/user/list", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, IsAdmin: true}},
@@ -68,7 +71,9 @@ func TestEveryProtectedRouteHasPolicy(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatal("API definitions missing", err)
 	}
-	found := map[string]bool{}
+	// These non-cacheable, bootstrap-only endpoints are registered directly
+	// in the web servant rather than by the resource-route generator.
+	found := map[string]bool{"GET /v1/write-captcha/post": true, "GET /v1/write-captcha/comment": true, "GET /v1/write-captcha/sms": true}
 	for _, path := range files {
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {

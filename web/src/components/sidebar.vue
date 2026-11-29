@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { h, watch, computed } from 'vue';
+import { h, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { routePermissions } from '@/router';
 import { useI18n } from 'vue-i18n';
@@ -69,7 +69,6 @@ import LOGO from '@/assets/img/logo.png';
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
 import { storeToRefs } from 'pinia';
-import { Api } from '@/utils/request';
 
 const { t } = useI18n();
 const storeMain = useStoreMain();
@@ -88,35 +87,6 @@ const selectedPath = computed(() => {
   return route.name || '';
 });
 
-watch(
-  () => [userInfo.value.id, storeUser.hasPermission('profile.edit'), profile.value.defaultMsgLoopInterval] as const,
-  ([id, allowed, interval], _previous, onCleanup) => {
-    storeMain.updateUnreadMsgCount(0);
-    if (id <= 0 || !allowed) return;
-
-    let active = true;
-    let pending = false;
-    const refreshUnread = async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        const res = await Api.v1.user.get.msgcount.unread({});
-        if (active) storeMain.updateUnreadMsgCount(res.count);
-      } catch (err) {
-        if (active) console.warn('Failed to load unread message count', err);
-      } finally {
-        pending = false;
-      }
-    };
-    const timer = setInterval(refreshUnread, Math.max(1000, interval || 5000));
-    onCleanup(() => {
-      active = false;
-      clearInterval(timer);
-    });
-    void refreshUnread();
-  },
-  { immediate: true, flush: 'sync' },
-);
 const menuOptions = computed(() => [
   { label: t('nav.home'), key: 'home', icon: () => h(HomeOutline), href: '/' },
   { label: t('nav.topic'), key: 'topic', icon: () => h(Hash), href: '/topic' },

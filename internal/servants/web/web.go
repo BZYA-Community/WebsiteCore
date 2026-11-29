@@ -46,6 +46,8 @@ func RouteWeb(e *gin.Engine) {
 		e.PUT("/v1/course/upload/:id", putLocalCourseUpload)
 	}
 	api.RegisterChatServant(e, newChatSrv(ds, _ac))
+	registerMessageStream(e, _ds)
+	registerWriteCaptcha(e)
 	api.RegisterRelaxServant(e, newRelaxSrv(ds, _wc), newRelaxChain())
 	api.RegisterLooseServant(e, newLooseSrv(ds, _ac))
 	api.RegisterPrivServant(e, newPrivSrv(ds, _oss), newPrivChain())

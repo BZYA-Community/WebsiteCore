@@ -44,6 +44,7 @@ WebServer: # Web服务
   ReadTimeout: 60
   WriteTimeout: 60
   trusted_proxies: [] # Only explicitly listed proxy IPs/CIDRs may supply client IP headers.
+  message_stream_origins: [] # Leave empty for same-origin UI; list exact HTTPS UI origins for split deployments.
 PprofServer: # Pprof服务
   RunMode: debug
   HttpIp: 0.0.0.0
@@ -221,3 +222,17 @@ uploads:
   course_resource_max_bytes: 2147483648
   video_input_max_bytes: 31457280
   credential_ttl_seconds: 3600
+
+# Alibaba Cloud CAPTCHA 2.0 for posts, comments and replies (opt-in).
+write_captcha:
+  provider: "off" # set to aliyun to enable
+  region: cn
+  prefix: ""
+  post_scene_id: ""
+  comment_scene_id: ""
+  sms_scene_id: "" # required when phone verification and write_captcha are enabled
+  access_key_id: ""
+  access_key_secret: ""
+  ekey: "" # optional Base64 scene key; set for Alibaba V3 encrypted mode
+  security_token: "" # only for temporary STS credentials
+  allow_test_result: false # isolated debug tests only

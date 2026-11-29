@@ -2,7 +2,12 @@
   "requestFailed": "Request failed",
   "authFailed": "Authentication failed",
   "networkError": "Network error, please try again later",
+  "captchaUnavailable": "Security verification is temporarily unavailable. Please try again.",
+  "captchaTryAgain": "Verification did not pass. Please try again.",
+  "captchaCancel": "Cancel verification",
   "codes": {
+    "E23101": "Complete security verification and try again.",
+    "E23102": "Security verification is temporarily unavailable. Please try again.",
     "E10000": "Internal server error",
     "E10001": "Invalid parameters",
     "E10002": "Not found",

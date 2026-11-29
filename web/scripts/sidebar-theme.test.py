@@ -6,6 +6,7 @@ Uses a local static server and fake API data only.
 """
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 import re
 from pathlib import Path
@@ -73,11 +74,16 @@ def run_case(browser, base, count, selected):
                     "permissions": ["post.view", "profile.edit"], "identity_groups": []}
         elif parsed.path == "/v1/site/profile":
             data = {"default_msg_loop_interval": 600000}
-        elif parsed.path == "/v1/user/msgcount/unread":
-            data = {"count": count}
         route.fulfill(json={"code": 0, "data": data})
 
     context.route("**/*", fixture)
+
+    def stream(socket):
+        def authenticated(message):
+            assert json.loads(message) == {"token": "fixture-token"}
+            socket.send(json.dumps({"count": count}))
+        socket.on_message(authenticated)
+    context.route_web_socket("**/v1/user/messages/stream", stream)
     page = context.new_page()
     page.goto(base + ("/#/messages" if selected else "/#/"))
     item = page.locator(".sidebar-wrap .n-menu-item").filter(has_text="Messages").first
