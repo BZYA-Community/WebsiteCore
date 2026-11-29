@@ -20,6 +20,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/pkg/utils"
@@ -46,7 +47,8 @@ type privSrv struct {
 	api.UnimplementedPrivServant
 	*base.DaoServant
 
-	oss core.ObjectStorageService
+	oss     core.ObjectStorageService
+	captcha captchaVerifier
 }
 
 type privChain struct {
@@ -276,6 +278,10 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 	}
 	// 基础内容校验(空/纯空白/文本超长直接拒绝, 避免先上传媒体再回滚)
 	if err := validTweetContents(req.Contents); err != nil {
+		return nil, err
+	}
+
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Post, req.CaptchaVerifyParam); err != nil {
 		return nil, err
 	}
 
@@ -636,6 +642,10 @@ func (s *privSrv) CreateCommentReply(req *web.CreateCommentReplyReq) (_ *web.Cre
 	if post.IsLock > 0 {
 		return nil, web.ErrNoPermission
 	}
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Comment, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
+
 	// Review and publication counters depend on the explicit exemption permission.
 	needAudit := conf.AuditSetting.Enabled && !user.HasPermission("content.publish_unreviewed") && post.Visibility != ms.PostVisitPrivate
 
@@ -751,20 +761,6 @@ func (s *privSrv) HighlightComment(req *web.HighlightCommentReq) (*web.Highlight
 }
 
 func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentResp, error) {
-	// Validate references before publishing them; they may be shared elsewhere.
-	validContents := make([]*web.PostContentItem, 0, len(req.Contents))
-	for _, item := range req.Contents {
-		if err := item.Check(s.Ds); err != nil {
-			logrus.Infof("comment contents check err: %s", err)
-			continue
-		}
-		validContents = append(validContents, item)
-	}
-
-	if err := persistMediaContents(s.oss, validContents); err != nil {
-		return nil, xerror.ServerError
-	}
-
 	// 加载Post
 	post, err := s.Ds.GetPostByID(req.PostID)
 	if err != nil {
@@ -786,6 +782,24 @@ func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentRe
 	if post.CommentCount >= conf.AppSetting.MaxCommentCount {
 		return nil, web.ErrMaxCommentCount
 	}
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Comment, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
+
+	// Validate references before publishing them; they may be shared elsewhere.
+	validContents := make([]*web.PostContentItem, 0, len(req.Contents))
+	for _, item := range req.Contents {
+		if err := item.Check(s.Ds); err != nil {
+			logrus.Infof("comment contents check err: %s", err)
+			continue
+		}
+		validContents = append(validContents, item)
+	}
+
+	if err := persistMediaContents(s.oss, validContents); err != nil {
+		return nil, xerror.ServerError
+	}
+
 	// Review and publication counters depend on the explicit exemption permission.
 	// 私密帖子仅作者可见 无需审核
 	needAudit := conf.AuditSetting.Enabled && !user.HasPermission("content.publish_unreviewed") && post.Visibility != ms.PostVisitPrivate
@@ -1194,9 +1208,14 @@ func (s *privSrv) deletePostCollection(collection *ms.PostCollection) error {
 }
 
 func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) api.Priv {
+	gate, err := postcaptcha.Default()
+	if err != nil {
+		logrus.Fatalf("Invalid publishing CAPTCHA configuration: %s", err)
+	}
 	return &privSrv{
 		DaoServant: s,
 		oss:        oss,
+		captcha:    gate,
 	}
 }
 

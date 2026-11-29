@@ -10,6 +10,9 @@ import (
 
 // nolint
 var (
+	ErrWriteCaptchaRejected    = xerror.NewError(23101, "请完成安全验证后重试")
+	ErrWriteCaptchaUnavailable = xerror.NewError(23102, "安全验证暂不可用，请稍后重试")
+
 	ErrUsernameHasExisted      = xerror.NewError(20001, "用户名已存在")
 	ErrUsernameLengthLimit     = xerror.NewError(20002, "用户名长度3~12")
 	ErrUsernameCharLimit       = xerror.NewError(20003, "用户名只能包含字母、数字")

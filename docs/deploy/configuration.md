@@ -244,3 +244,30 @@ migration. Prepare and review a data-preserving reconciliation for that specific
 state before proceeding. Do not force the version to 35/36, drop the project
 tables, or blindly run the old down migration: version 34 on main belongs to
 Columns, and rollback deletes project-only metadata, members and follows.
+
+### 阿里云验证码 2.0（发帖、评论与发短信）
+
+默认关闭。此开关保护发送短信验证码的操作，不取代短信验证，也不影响登录图形验证码或邮件验证码。启用后，普通及 Markdown 发帖、帖子评论和回复（包括项目讨论帖）提交时弹出阿里云验证码。项目发布、专栏和课程走独立接口，不在这个开关范围内。
+
+在阿里云验证码 2.0 建立 **Web/H5** 场景，并允许部署站点的域名。推荐分别建立发帖、评论两个场景，在控制台选择交互验证形态（如滑块或图像复原）；配置成无痕场景时只有需要交互才会弹窗。未开启加密时，前端使用[客户端 V2 架构](https://help.aliyun.com/zh/captcha/web-and-h5-client-v2-architecture-access)；开启时使用[客户端 V3 加密模式](https://help.aliyun.com/zh/captcha/captcha2-0/user-guide/encrypted-mode-access-boot)。两种模式的 Go 服务端都通过 [VerifyIntelligentCaptcha](https://help.aliyun.com/zh/captcha/captcha2-0/user-guide/server-access) 按服务端选定场景验签，成功后才写入。验证码票据由供应商一次性校验。服务不可用时拒绝受保护的提交，用户可保留内容重试；已有发帖权限和内容审核仍然适用。
+
+在服务端现有的 `config.yaml` 中添加以下配置；不读取验证码环境变量：
+
+```yaml
+write_captcha:
+  provider: aliyun           # 默认 off
+  region: cn                 # cn：中国内地；sgp：新加坡
+  prefix: ""                 # 验证码实例身份标
+  post_scene_id: ""          # 发帖场景 ID
+  comment_scene_id: ""       # 评论和回复场景 ID
+  sms_scene_id: ""           # 发短信验证码场景；account_verify.mode 为 phone 且启用人机验证时必填
+  access_key_id: ""          # 专用 RAM AccessKey ID
+  access_key_secret: ""      # 对应的 RAM AccessKey Secret
+  security_token: ""          # 仅使用 STS 临时凭据时填写
+  ekey: ""                    # 填控制台 Base64 密钥启用 V3 加密；留空走 V2
+  allow_test_result: false   # 隔离测试 + App.RunMode: debug 时才可设为 true，以接受 T005
+```
+
+配置生效需要重启后端；发布后打开新的浏览器标签页验证。缺少必要字段时后端不会启动。实际 `config.yaml` 只应由部署账号和服务进程读取（例如同一用户运行时权限设为 `0600`），不要提交到 Git 或将 RAM 凭据复制到前端。加密场景须在控制台启用 V3 加密，并在服务器 `config.yaml` 填写正确的 `ekey`（Base64 解码后为 32 字节）；它与 RAM AccessKey 是不同凭据。启用加密后，公开配置只提示加密模式和前端必要信息；有发帖或评论权限的登录客户端才可按操作取得有效期 5 分钟的加密场景值。后端仍按对应场景验签，不会回退到 V2。
+
+前端只在需要验证的写操作时加载第三方脚本；首次触发至少等待 2 秒供厂商初始化资源，取消不会提交。如站点有 CSP，请按厂商最新接入文档允许相应的资源与验证域名。验证码会按厂商说明处理浏览器／设备和操作数据，请更新站点的隐私说明，不要向人机验证供应商附加用户标识、手机号或提交正文。短信仍由独立的短信配置和原有账号、手机号、IP 限制处理。不要在生产场景开启测试通过。关闭功能时改回 `off` 并重启后端。

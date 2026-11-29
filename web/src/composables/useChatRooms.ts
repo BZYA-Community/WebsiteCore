@@ -1,7 +1,7 @@
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Api } from '@/utils/request';
 import { useStoreUser } from '@/store/user';
-import { useStoreProfile } from '@/store/profile';
+import { useStoreMessageStream } from '@/store/messageStream';
 import { formatRelativeTime } from '@/utils/formatTime';
 import i18n from '@/locales';
 import moment from 'moment';
@@ -57,7 +57,7 @@ const PAGE_SIZE = 20;
 export function useChatRooms() {
   const { t } = i18n.global;
   const storeUser = useStoreUser();
-  const storeProfile = useStoreProfile();
+  const stream = useStoreMessageStream();
 
   const dayLabel = (ts: number) => moment.unix(ts).format(t('message.chat.dateFormat'));
   const timeLabel = (ts: number) => moment.unix(ts).format('HH:mm');
@@ -82,8 +82,16 @@ export function useChatRooms() {
   // 是否为待落库的临时会话(还没发过消息)
   const tempRooms = new Set<string>();
 
-  let contactsTimer: ReturnType<typeof setInterval> | null = null;
-  let historyTimer: ReturnType<typeof setInterval> | null = null;
+  let alive = true;
+  let contactsRevision = 0;
+  let roomRevision = 0;
+  let historyPending = false;
+  let refreshPending = false;
+  let refreshDirty = false;
+  let sendRevision = 0;
+  const uniqueMessages = (items: VACMessage[]) =>
+    [...new Map(items.map(item => [item._id, item])).values()]
+      .sort((a, b) => Number(a._id) - Number(b._id));
 
   const toRoom = (c: Item.ChatContactItem): VACRoom => ({
     roomId: String(c.user_id),
@@ -116,8 +124,11 @@ export function useChatRooms() {
 
   /** 拉取会话列表并映射为 rooms(系统联系人固定首位) */
   const loadContacts = async () => {
+    const revision = ++contactsRevision;
+    const userID = myId.value;
     try {
       const res = await Api.v1.user.get.chat.contacts({});
+      if (!alive || revision !== contactsRevision || myId.value !== userID) return;
       const systemRoomLabel = t('message.chat.systemRoom');
       const list: VACRoom[] = [
         {
@@ -156,16 +167,20 @@ export function useChatRooms() {
 
   /**
    * 拉取会话历史
-   * @param mergeNew true 时为轮询模式: 仅更新已读态并追加新消息, 不打扰滚动位置
+   * @param mergeNew true 时合并 WebSocket 事件触发的新快照并更新已读态
    */
   const loadHistory = async (roomId: string, page: number, mergeNew = false) => {
     const isSystem = roomId === SYSTEM_ROOM_ID;
+    const revision = roomRevision;
+    const userID = myId.value;
     const res = await Api.v1.user.get.chat.history({
       user_id: Number(roomId),
       page,
       page_size: PAGE_SIZE,
     });
-    pageState.set(roomId, { page, total: res.total_rows });
+    if (!alive || revision !== roomRevision || myId.value !== userID || activeRoomId.value !== roomId) return;
+    const previousPage = pageState.get(roomId)?.page || 1;
+    pageState.set(roomId, { page: mergeNew ? previousPage : page, total: res.total_rows });
 
     if (!isSystem && res.peer) {
       peerMap.set(roomId, res.peer);
@@ -190,17 +205,15 @@ export function useChatRooms() {
     const items = res.messages.map((m) => toMessage(m, isSystem));
     if (page <= 1) {
       if (mergeNew) {
-        // 轮询合并: 更新已有消息(已读态), 追加新消息
-        const known = new Map(messages.value.map((m) => [m._id, m]));
-        const fresh: VACMessage[] = [];
-        for (const item of items) {
-          if (known.has(item._id)) {
-            known.set(item._id, { ...known.get(item._id)!, seen: item.seen });
-          } else {
-            fresh.push(item);
-          }
+        // If there is no overlap, the socket was away during a large
+        // burst. Reset the window rather than splice a gap into history.
+        const fresh = new Map(items.map((item) => [item._id, item]));
+        if (items.length && messages.value.some((item) => fresh.has(item._id))) {
+          messages.value = uniqueMessages([...messages.value, ...items]);
+        } else {
+          messages.value = items;
+          pageState.set(roomId, { page: 1, total: res.total_rows });
         }
-        messages.value = [...known.values(), ...fresh];
       } else {
         messages.value = items;
       }
@@ -212,7 +225,7 @@ export function useChatRooms() {
       }
     } else {
       // 向上翻页: 前置拼接更早的消息
-      messages.value = [...items, ...messages.value];
+      messages.value = uniqueMessages([...items, ...messages.value]);
     }
     const st = pageState.get(roomId)!;
     messagesLoaded.value = st.page * PAGE_SIZE >= st.total;
@@ -221,28 +234,33 @@ export function useChatRooms() {
   /** fetch-messages: 打开会话(reset)或滚动到顶加载更多 */
   const onFetchMessages = async (detail: { room: VACRoom; options?: { reset?: boolean } }) => {
     const roomId = detail.room.roomId;
-    activeRoomId.value = roomId;
     const reset = detail.options?.reset;
-    if (reset) {
+    if (!reset && historyPending) return;
+    if (reset || activeRoomId.value !== roomId) {
+      roomRevision++;
+      activeRoomId.value = roomId;
       messages.value = [];
       messagesLoaded.value = false;
+      canSend.value = false;
       canSendTip.value = '';
-      try {
-        await loadHistory(roomId, 1);
-      } catch (err) {
-        console.log('load chat history error:', err);
-      }
-      return;
+      pageState.delete(roomId);
     }
+    const revision = roomRevision;
     const st = pageState.get(roomId);
-    if (!st || st.page * PAGE_SIZE >= st.total) {
+    if (!reset && st && st.page * PAGE_SIZE >= st.total) {
       messagesLoaded.value = true;
       return;
     }
+    historyPending = true;
     try {
-      await loadHistory(roomId, st.page + 1);
+      await loadHistory(roomId, reset || !st ? 1 : st.page + 1);
     } catch (err) {
-      console.log('load chat history more error:', err);
+      console.log('load chat history error:', err);
+    } finally {
+      if (revision === roomRevision) {
+        historyPending = false;
+        void flushStream();
+      }
     }
   };
 
@@ -252,25 +270,30 @@ export function useChatRooms() {
     const content = (detail.content || '').trim();
     if (!content || sending.value || roomId === SYSTEM_ROOM_ID) return;
     sending.value = true;
+    const revision = ++sendRevision;
+    const userID = myId.value;
     try {
       const res = await Api.v1.user.post.chat.send({
         user_id: Number(roomId),
         content,
       });
-      // 本地回显, 轮询会 reconcile 已读态
-      messages.value = [
-        ...messages.value,
-        {
-          _id: String(res.message_id),
-          senderId: myId.value,
-          content,
-          date: dayLabel(Date.now() / 1000),
-          timestamp: timeLabel(Date.now() / 1000),
-          seen: false,
-          disableActions: true,
-          disableReactions: true,
-        },
-      ];
+      if (!alive || myId.value !== userID || revision !== sendRevision) return;
+      // Socket notifications can arrive before the response to the send.
+      if (activeRoomId.value === roomId && !messages.value.some((m) => m._id === String(res.message_id))) {
+        messages.value = uniqueMessages([
+          ...messages.value,
+          {
+            _id: String(res.message_id),
+            senderId: myId.value,
+            content,
+            date: dayLabel(Date.now() / 1000),
+            timestamp: timeLabel(Date.now() / 1000),
+            seen: false,
+            disableActions: true,
+            disableReactions: true,
+          },
+        ]);
+      }
       // 首条消息后临时会话转为正式: 刷新列表
       if (tempRooms.has(roomId)) {
         tempRooms.delete(roomId);
@@ -280,7 +303,7 @@ export function useChatRooms() {
       // 错误提示由 axios 拦截器统一 toast(含后端权限文案)
       console.log('send chat message error:', err);
     } finally {
-      sending.value = false;
+      if (revision === sendRevision) sending.value = false;
     }
   };
 
@@ -309,29 +332,61 @@ export function useChatRooms() {
     // 组件 room-id 变化会触发 fetch-messages(reset) 加载历史
   };
 
-  /** 轮询: 会话列表慢轮询 + 活跃会话快轮询 */
-  const startPolling = () => {
-    const slow = Math.max(storeProfile.profile.defaultMsgLoopInterval || 5000, 3000);
-    contactsTimer = setInterval(() => {
-      if (!document.hidden) loadContacts();
-    }, slow);
-    historyTimer = setInterval(() => {
-      if (!document.hidden && activeRoomId.value) {
-        loadHistory(activeRoomId.value, 1, true).catch((err) =>
-          console.log('poll chat history error:', err),
-        );
+  // Fetch authorized snapshots on invalidation instead of sending message
+  // bodies on the socket. Coalesce queued events and protect newer room state.
+  async function flushStream() {
+    if (!alive || refreshPending || !refreshDirty || historyPending || document.hidden) return;
+    refreshDirty = false;
+    refreshPending = true;
+    try {
+      await loadContacts();
+      const room = activeRoomId.value;
+      const revision = roomRevision;
+      if (alive && room && !historyPending) {
+        historyPending = true;
+        try {
+          await loadHistory(room, 1, true);
+        } finally {
+          if (revision === roomRevision) historyPending = false;
+        }
+      } else if (alive && room) {
+        refreshDirty = true;
       }
-    }, 3000);
-  };
+    } catch (err) {
+      console.log('refresh active chat after socket event:', err);
+    } finally {
+      refreshPending = false;
+      if (refreshDirty && !historyPending) void flushStream();
+    }
+  }
 
-  const stopPolling = () => {
-    if (contactsTimer) clearInterval(contactsTimer);
-    if (historyTimer) clearInterval(historyTimer);
-    contactsTimer = null;
-    historyTimer = null;
-  };
-
-  onBeforeUnmount(stopPolling);
+  watch(() => stream.revision, () => {
+    refreshDirty = true;
+    void flushStream();
+  });
+  watch(myId, () => {
+    roomRevision++;
+    sendRevision++;
+    historyPending = false;
+    refreshDirty = false;
+    rooms.value = [];
+    messages.value = [];
+    activeRoomId.value = '';
+    canSend.value = false;
+    canSendTip.value = '';
+    roomsLoaded.value = false;
+    messagesLoaded.value = false;
+    sending.value = false;
+    peerMap.clear();
+    pageState.clear();
+    tempRooms.clear();
+  }, { flush: 'sync' });
+  const handleVisibility = () => { void flushStream(); };
+  document.addEventListener('visibilitychange', handleVisibility);
+  onBeforeUnmount(() => {
+    alive = false;
+    document.removeEventListener('visibilitychange', handleVisibility);
+  });
 
   return {
     myId,
@@ -348,7 +403,5 @@ export function useChatRooms() {
     onFetchMessages,
     onSendMessage,
     openPeerRoom,
-    startPolling,
-    stopPolling,
   };
 }

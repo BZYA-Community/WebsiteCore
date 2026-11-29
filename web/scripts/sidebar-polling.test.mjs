@@ -4,71 +4,116 @@ import vm from 'node:vm';
 import * as vue from 'vue';
 import ts from 'typescript';
 
-const source = fs.readFileSync(new URL('../src/components/sidebar.vue', import.meta.url), 'utf8')
-  .match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  .replace(/^import [\s\S]*?;\r?$/gm, '');
-const code = ts.transpileModule(source + '\nmodule.exports = { hasUnreadMsg };',
+const source = fs.readFileSync(new URL('../src/store/messageStream.ts', import.meta.url), 'utf8')
+  .replace(/^import [\s\S]*?;\r?$/gm, '')
+  .replace('export const useStoreMessageStream', 'const useStoreMessageStream')
+  .replace('import.meta.env.VITE_HOST', "''");
+const code = ts.transpileModule(source + '\nmodule.exports = useStoreMessageStream;',
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 const userInfo = vue.ref({ id: 0 });
 const allowed = vue.ref(true);
-const profile = vue.ref({ defaultMsgLoopInterval: 5000 });
-const unreadMsgCount = vue.ref(0);
+const unreadCount = vue.ref(0);
+const sockets = [];
 const timers = new Map();
-const requests = [];
+const storage = new Map();
+const events = new Map();
 let nextTimer = 0;
+class FakeSocket {
+  constructor(url) {
+    this.url = url.href;
+    sockets.push(this);
+  }
+  send(data) { this.auth = data; }
+  close() { this.closed = true; }
+}
 const context = {
-  ...vue, console, module: { exports: {} }, window: {},
-  useI18n: () => ({ t: (key) => key }),
-  useRoute: () => ({}), useRouter: () => ({}), useMessage: () => ({}),
-  useStoreMain: () => ({ unreadMsgCount, updateUnreadMsgCount: (count) => { unreadMsgCount.value = count; } }),
-  useStoreUser: () => ({ userInfo, hasPermission: () => allowed.value }),
-  useStoreProfile: () => ({ profile }), storeToRefs: (store) => store,
-  setInterval: (callback, interval) => { const id = ++nextTimer; timers.set(id, { callback, interval }); return id; },
-  clearInterval: (id) => timers.delete(id),
-  Api: { v1: { user: { get: { msgcount: { unread: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) } } } } },
+  ...vue, console, module: { exports: {} }, URL,
+  WebSocket: FakeSocket,
+  localStorage: { getItem: (key) => storage.get(key) },
+  window: {
+    location: { origin: 'https://example.test' },
+    addEventListener: (name, handler) => events.set(name, handler),
+    removeEventListener: (name) => events.delete(name),
+  },
+  defineStore: (_name, setup) => setup,
+  useStoreMain: () => ({ updateUnreadMsgCount: (count) => { unreadCount.value = count; } }),
+  useStoreUser: () => ({
+    get userInfo() { return userInfo.value; },
+    hasPermission: () => allowed.value,
+    userLogout: () => { userInfo.value = { id: 0 }; },
+    loadSession: async () => { userInfo.value = { id: 3 }; },
+  }),
+  TOKEN_KEY: 'PAOPAO_TOKEN',
+  setTimeout: (callback, delay) => { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
+  clearTimeout: (id) => timers.delete(id),
 };
 const scope = vue.effectScope();
-scope.run(() => vm.runInNewContext(code, context));
-const tick = async () => { await Promise.resolve(); await vue.nextTick(); };
-const poll = () => { for (const timer of timers.values()) timer.callback(); };
-
+const stream = scope.run(() => {
+  vm.runInNewContext(code, context);
+  return context.module.exports();
+});
+const receive = (s, count) => s.onmessage({ data: JSON.stringify({ count }) });
+const login = (id, token) => {
+  storage.set(context.TOKEN_KEY, token);
+  userInfo.value = { id };
+};
+const tickReconnect = () => {
+  const timer = [...timers.entries()][0];
+  timers.delete(timer[0]);
+  timer[1].callback();
+};
 try {
-  assert.equal(requests.length, 0, 'guests must not poll');
-  userInfo.value = { id: 1 };
-  assert.equal(requests.length, 1, 'login immediately loads unread messages');
-  assert.equal(timers.size, 1);
-  poll();
-  assert.equal(requests.length, 1, 'slow requests must not overlap');
-  requests[0].resolve({ count: 2 });
-  await tick();
-  assert.equal(context.module.exports.hasUnreadMsg.value, true);
-  unreadMsgCount.value = 0;
-  assert.equal(context.module.exports.hasUnreadMsg.value, false, 'marking messages read updates the badge');
-  poll();
-  userInfo.value = { id: 0 };
-  assert.equal(timers.size, 0, 'logout stops polling');
-  requests[1].resolve({ count: 9 });
-  await tick();
-  assert.equal(unreadMsgCount.value, 0, 'a logged-out request cannot update the next session');
-  userInfo.value = { id: 2 };
-  assert.equal(requests.length, 3, 'login again restarts polling');
+  assert.equal(sockets.length, 0, 'guests must not open sockets');
+  login(1, 'first');
+  const first = sockets[0];
+  assert.equal(first.url, 'wss://example.test/v1/user/messages/stream');
+  assert.equal(first.auth, undefined, 'token is not in the outbound URL');
+  first.onopen();
+  assert.equal(first.auth, '{"token":"first"}');
+  receive(first, 2);
+  assert.equal(stream.revision.value, 1);
+  assert.equal(unreadCount.value, 2);
+  receive(first, 'bogus');
+  assert.equal(unreadCount.value, 2);
+  assert.equal(timers.size, 0, 'healthy sockets must not schedule updates');
+  receive(first, 0);
+  assert.equal(unreadCount.value, 0);
+  first.onclose({ code: 1013 });
+  assert.equal(timers.size, 1, 'a transient disconnect schedules one reconnect');
+  tickReconnect();
+  const retry = sockets[1];
+  receive(retry, 5);
+  assert.equal(unreadCount.value, 5, 'initial count after reconnect');
+  const late = retry.onmessage;
+  login(2, 'other');
+  assert.equal(retry.closed, true);
+  late({ data: '{"count":8}' });
+  assert.equal(unreadCount.value, 0, 'old socket cannot update another account');
+  const other = sockets[2];
+  receive(other, 4);
   allowed.value = false;
-  assert.equal(timers.size, 0, 'revoking profile permission stops polling');
-  requests[2].resolve({ count: 8 });
-  await tick();
-  assert.equal(unreadMsgCount.value, 0);
+  assert.equal(other.closed, true);
+  assert.equal(unreadCount.value, 0);
   allowed.value = true;
-  requests[3].reject(new Error('network unavailable'));
-  await tick();
-  profile.value.defaultMsgLoopInterval = 10000;
-  assert.equal(timers.size, 1, 'interval changes replace the existing timer');
-  assert.equal([...timers.values()][0].interval, 10000);
+  const denied = sockets[3];
+  denied.onclose({ code: 1008 });
+  assert.equal(timers.size, 0, 'invalid sessions do not loop');
+  storage.set(context.TOKEN_KEY, 'third');
+  events.get('storage')({ key: context.TOKEN_KEY, oldValue: 'other' });
+  await Promise.resolve();
+  const third = sockets[4];
+  third.onopen();
+  assert.equal(third.auth, '{"token":"third"}');
+  receive(third, 9);
+  assert.equal(unreadCount.value, 9);
+  storage.delete(context.TOKEN_KEY);
+  events.get('storage')({ key: context.TOKEN_KEY, oldValue: 'third' });
+  assert.equal(third.closed, true);
+  assert.equal(unreadCount.value, 0);
   scope.stop();
-  assert.equal(timers.size, 0, 'unmount cleans up polling');
-  requests[4].resolve({ count: 7 });
-  await tick();
-  assert.equal(unreadMsgCount.value, 0, 'an unmounted request cannot update the store');
-  console.log('Sidebar polling checks passed: login, badge, request overlap, logout, permissions, interval changes and cleanup.');
+  assert.equal(timers.size, 0);
+  assert.equal(events.size, 0);
+  console.log('Sidebar WebSocket checks passed: initial/reconnect/unread/zero, logout/account changes, permissions, cleanup, no HTTP polling.');
 } finally {
   scope.stop();
 }

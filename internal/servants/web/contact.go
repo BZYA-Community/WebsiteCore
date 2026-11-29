@@ -4,8 +4,10 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
 )
 
@@ -29,6 +31,17 @@ func contactError(err error) error {
 }
 
 func (s *coreSrv) SendContactCode(req *web.SendContactCodeReq) error {
+	if req.User == nil || req.User.Model == nil || req.User.ID <= 0 {
+		return web.ErrNoPermission
+	}
+	if req.Mode == "phone" {
+		if conf.VerificationMode() != "phone" || !conf.VerificationAvailable() {
+			return contactError(core.ErrContactDisabled)
+		}
+		if err := checkWriteCaptcha(req.Context, s.captcha, postcaptcha.SMS, req.CaptchaVerifyParam); err != nil {
+			return err
+		}
+	}
 	return contactError(s.Ds.SendContactCode(req.Context, req.User.ID, req.Mode, req.Address, req.ClientIP))
 }
 

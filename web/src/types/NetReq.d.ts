@@ -104,7 +104,17 @@ declare namespace NetReq {
 
   interface PostUnfollowTopic {}
 
+  interface WriteCaptcha {
+    region: 'cn' | 'sgp';
+    prefix: string;
+    post_scene_id?: string;
+    comment_scene_id?: string;
+    sms_scene_id?: string;
+    encrypted?: boolean;
+  }
+
   interface SiteProfile {
+    write_captcha?: WriteCaptcha | null;
     courses_enabled: boolean;
     projects_enabled: boolean;
     account_verify_mode: 'email' | 'phone';

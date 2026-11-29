@@ -56,12 +56,13 @@ type loggerOtlponf struct {
 }
 
 type httpServerConf struct {
-	RunMode        string
-	HttpIp         string
-	HttpPort       string
-	ReadTimeout    time.Duration
-	WriteTimeout   time.Duration
-	TrustedProxies []string `mapstructure:"trusted_proxies"`
+	RunMode              string
+	HttpIp               string
+	HttpPort             string
+	ReadTimeout          time.Duration
+	WriteTimeout         time.Duration
+	TrustedProxies       []string `mapstructure:"trusted_proxies"`
+	MessageStreamOrigins []string `mapstructure:"message_stream_origins"`
 }
 
 // Addr returns the configured HTTP listen address.

@@ -28,6 +28,7 @@ import { useI18n } from 'vue-i18n';
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
 import { request } from '@/utils/request';
+import { withWriteCaptcha } from '@/utils/write-captcha';
 
 const { t } = useI18n();
 const storeUser = useStoreUser();
@@ -47,7 +48,13 @@ async function sendCode() {
   if (!address.value.trim() || sending.value || countdown.value) return;
   sending.value = true; error.value = '';
   try {
-    await request({ method: 'post', url: '/v1/user/contact/code', data: { mode: mode.value, address: address.value.trim() } });
+    const data = { mode: mode.value, address: address.value.trim() };
+    const send = (proof?: string) => request({
+      method: 'post', url: '/v1/user/contact/code',
+      data: proof === undefined ? data : { ...data, captcha_verify_param: proof },
+    });
+    if (data.mode === 'phone') await withWriteCaptcha('sms', send);
+    else await send();
     window.$message.success(t('setting.contact.sent'));
     const deadline = Date.now() + 60000;
     countdown.value = 60;

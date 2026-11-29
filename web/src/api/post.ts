@@ -4,6 +4,7 @@
  */
 
 import { request } from '@/utils/request';
+import { withWriteCaptcha } from '@/utils/write-captcha';
 
 /** 获取动态列表 */
 export const getPosts = (
@@ -108,11 +109,11 @@ export const getIndexTrends = (
 export const createPost = (
   data: NetParams.PostCreatePost,
 ): Promise<NetReq.PostCreatePost> => {
-  return request({
+  return withWriteCaptcha('post', (proof) => request({
     method: 'post',
     url: '/v1/post',
-    data,
-  });
+    data: proof === undefined ? data : { ...data, captcha_verify_param: proof },
+  }));
 };
 
 /** 删除动态 */
@@ -218,11 +219,11 @@ export const thumbsDownTweetReply = (
 export const createComment = (
   data: NetParams.PostCreateComment,
 ): Promise<NetReq.PostCreateComment> => {
-  return request({
+  return withWriteCaptcha('comment', (proof) => request({
     method: 'post',
     url: '/v1/post/comment',
-    data,
-  });
+    data: proof === undefined ? data : { ...data, captcha_verify_param: proof },
+  }));
 };
 
 /** 删除评论 */
@@ -251,11 +252,11 @@ export const highlightComment = (
 export const createCommentReply = (
   data: NetParams.PostCreateCommentReply,
 ): Promise<NetReq.PostCreateCommentReply> => {
-  return request({
+  return withWriteCaptcha('comment', (proof) => request({
     method: 'post',
     url: '/v1/post/comment/reply',
-    data,
-  });
+    data: proof === undefined ? data : { ...data, captcha_verify_param: proof },
+  }));
 };
 
 /** 删除评论回复 */
