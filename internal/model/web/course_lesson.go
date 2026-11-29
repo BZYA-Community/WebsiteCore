@@ -14,6 +14,7 @@ type CourseLessonsResp struct {
 type CourseAttachmentReq struct {
 	BaseInfo `form:"-" binding:"-"`
 	ID       int64 `form:"id" binding:"required"`
+	Download bool  `form:"download"`
 }
 
 type CourseAttachmentResp struct {

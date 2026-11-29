@@ -188,8 +188,8 @@ func TestCourseStructureTransactions(t *testing.T) {
 		t.Fatalf("multi-attachment lesson: %+v, %v", lesson, err)
 	}
 	stableReferenceID := lesson.Attachments[0].ID
-	if upload, err := read.GetCourseLessonAttachment(stableReferenceID); err != nil || upload.ID != first.ID {
-		t.Fatalf("resolve resource: %+v, %v", upload, err)
+	if upload, name, err := read.GetCourseLessonAttachment(stableReferenceID); err != nil || upload.ID != first.ID || name != "Notes.pdf" {
+		t.Fatalf("resolve resource: %+v, %q, %v", upload, name, err)
 	}
 	if _, err := s.SaveCourseLesson(other, &ms.CourseLesson{CourseID: course.ID, Title: "Intruder"}); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("cross-owner lesson: %v", err)
@@ -273,7 +273,7 @@ func TestCourseStructureTransactions(t *testing.T) {
 	if err := s.DeleteCourse(admin, course); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := read.GetCourseLessonAttachment(stableReferenceID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, _, err := read.GetCourseLessonAttachment(stableReferenceID); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("deleted course kept resource access: %v", err)
 	}
 	if err := db.Model(&dbr.Attachment{}).Where("id = ?", first.ID).Count(&uploadCount).Error; err != nil || uploadCount != 1 {
