@@ -8,6 +8,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -84,6 +85,10 @@ func (s *columnSrv) ColumnComments(actor *ms.User, id int64, style string, offse
 				parent.Replies = append(parent.Replies, c)
 			}
 		}
+	}
+	// 对象键在读取时展开 (#227); 文本段落不受影响
+	for _, c := range comments {
+		dbr.FormatColumnComment(c)
 	}
 	return comments, total, nil
 }
@@ -175,6 +180,9 @@ func (s *columnSrv) CreateColumnComment(actor *ms.User, input *ms.ColumnComment)
 		}
 		return enqueueReviewTx(tx, ms.ReviewColumnComment, c.ID, conf.ReviewDeadline())
 	})
+	if err == nil {
+		dbr.FormatColumnComment(&c)
+	}
 	return &c, err
 }
 
@@ -348,6 +356,10 @@ func (s *columnSrv) ListColumnReviews(actor *ms.User, offset, limit int) ([]*cor
 			return nil, 0, err
 		}
 		item.Column.User = columnUser(s.db, item.Column.UserID)
+		// 对象键在读取时展开 (#227); 审核队列直接渲染封面与附件
+		dbr.FormatColumn(item.Column)
+		dbr.FormatColumnSubmission(item.Submission)
+		dbr.FormatColumnComment(item.Comment)
 		items = append(items, item)
 	}
 	return items, total, nil

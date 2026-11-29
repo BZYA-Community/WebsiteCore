@@ -121,6 +121,27 @@ SET cover = regexp_replace(cover, '^https?://[^/]+/', '')
 WHERE cover ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/';
 
 -- 8. 专栏附件(jsonb 数组, 逐个 content 处理)
+--    日志按整列记录: original_value / converted_value 都是完整的数组文本,
+--    down 因此可以直接整列还原, 不必逐元素匹配。
+INSERT INTO p_objectkey_migration_log (table_name, row_id, column_name, original_value, converted_value)
+SELECT 'p_column', c.id, 'attachments', c.attachments::text,
+       (SELECT jsonb_agg(
+                   CASE
+                       WHEN (elem->>'content') ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+                       THEN jsonb_set(elem, '{content}', to_jsonb(regexp_replace(elem->>'content', '^https?://[^/]+/', '')))
+                       ELSE elem
+                   END
+                   ORDER BY ord
+               )::text
+        FROM jsonb_array_elements(c.attachments) WITH ORDINALITY AS t(elem, ord))
+FROM p_column c
+WHERE jsonb_typeof(c.attachments) = 'array'
+  AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(c.attachments) e
+    WHERE (e->>'content') ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+  )
+ON CONFLICT (table_name, row_id, column_name) DO NOTHING;
+
 UPDATE p_column c
 SET attachments = (
     SELECT jsonb_agg(
@@ -140,6 +161,25 @@ WHERE jsonb_typeof(c.attachments) = 'array'
   );
 
 -- 9. 专栏投稿快照(与 p_column 同口径, 审核中/已退回的记录也要转换)
+INSERT INTO p_objectkey_migration_log (table_name, row_id, column_name, original_value, converted_value)
+SELECT 'p_column_submission', s.id, 'attachments', s.attachments::text,
+       (SELECT jsonb_agg(
+                   CASE
+                       WHEN (elem->>'content') ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+                       THEN jsonb_set(elem, '{content}', to_jsonb(regexp_replace(elem->>'content', '^https?://[^/]+/', '')))
+                       ELSE elem
+                   END
+                   ORDER BY ord
+               )::text
+        FROM jsonb_array_elements(s.attachments) WITH ORDINALITY AS t(elem, ord))
+FROM p_column_submission s
+WHERE jsonb_typeof(s.attachments) = 'array'
+  AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(s.attachments) e
+    WHERE (e->>'content') ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+  )
+ON CONFLICT (table_name, row_id, column_name) DO NOTHING;
+
 UPDATE p_column_submission s
 SET attachments = (
     SELECT jsonb_agg(
@@ -178,7 +218,47 @@ UPDATE p_review_task
 SET snapshot = regexp_replace(snapshot, '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/', '')
 WHERE snapshot ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/';
 
--- 12. 记录无法识别的本站在用 URL(路径不匹配已知前缀), 不改写, 供人工核对
+-- 12. 专栏评论附件(jsonb 数组, 与专栏同口径)
+--     此前遗漏: 新写入的评论 contents 已是对象键, 旧数据仍是直链,
+--     不转换会导致同一列里两种形态并存。
+INSERT INTO p_objectkey_migration_log (table_name, row_id, column_name, original_value, converted_value)
+SELECT 'p_column_comment', c.id, 'contents', c.contents::text,
+       (SELECT jsonb_agg(
+                   CASE
+                       WHEN (elem->>'content') ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+                       THEN jsonb_set(elem, '{content}', to_jsonb(regexp_replace(elem->>'content', '^https?://[^/]+/', '')))
+                       ELSE elem
+                   END
+                   ORDER BY ord
+               )::text
+        FROM jsonb_array_elements(c.contents) WITH ORDINALITY AS t(elem, ord))
+FROM p_column_comment c
+WHERE jsonb_typeof(c.contents) = 'array'
+  AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(c.contents) e
+    WHERE (e->>'content') ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+  )
+ON CONFLICT (table_name, row_id, column_name) DO NOTHING;
+
+UPDATE p_column_comment c
+SET contents = (
+    SELECT jsonb_agg(
+        CASE
+            WHEN (elem->>'content') ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+            THEN jsonb_set(elem, '{content}', to_jsonb(regexp_replace(elem->>'content', '^https?://[^/]+/', '')))
+            ELSE elem
+        END
+        ORDER BY ord
+    )
+    FROM jsonb_array_elements(c.contents) WITH ORDINALITY AS t(elem, ord)
+)
+WHERE jsonb_typeof(c.contents) = 'array'
+  AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(c.contents) e
+    WHERE (e->>'content') ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+  );
+
+-- 13. 记录无法识别的本站在用 URL(路径不匹配已知前缀), 不改写, 供人工核对
 INSERT INTO p_objectkey_migration_unmatched (table_name, row_id, column_name, value)
 SELECT 'p_user', id, 'avatar', avatar FROM p_user
 WHERE avatar ~ '^https?://[^/]+/' AND avatar !~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'

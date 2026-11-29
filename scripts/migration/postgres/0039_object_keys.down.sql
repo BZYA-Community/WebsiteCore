@@ -61,46 +61,26 @@ FROM p_objectkey_migration_log l
 WHERE l.table_name = 'p_project_image' AND l.column_name = 'url' AND l.row_id = t.id
   AND t.url = l.converted_value;
 
--- 9/10. 专栏与投稿快照的 jsonb 附件数组: 逐元素按日志还原
+-- 8/9/12. 专栏、投稿快照、专栏评论的 jsonb 数组:
+-- up 迁移按整列记录(original_value / converted_value 都是完整数组文本),
+-- 因此这里整列还原, 不做逐元素匹配 —— 同一列里可能同时存在被转换和未被转换的元素。
 UPDATE p_column c
-SET attachments = (
-    SELECT jsonb_agg(
-        CASE
-            WHEN (elem->>'content') = l.converted_value THEN jsonb_set(elem, '{content}', to_jsonb(l.original_value))
-            ELSE elem
-        END
-        ORDER BY ord
-    )
-    FROM jsonb_array_elements(c.attachments) WITH ORDINALITY AS t(elem, ord)
-    LEFT JOIN p_objectkey_migration_log l
-        ON l.table_name = 'p_column' AND l.column_name = 'attachments'
-       AND l.row_id = c.id AND (elem->>'content') = l.converted_value
-)
-WHERE jsonb_typeof(c.attachments) = 'array'
-  AND EXISTS (
-    SELECT 1 FROM p_objectkey_migration_log l
-    WHERE l.table_name = 'p_column' AND l.column_name = 'attachments' AND l.row_id = c.id
-  );
+SET attachments = l.original_value::jsonb
+FROM p_objectkey_migration_log l
+WHERE l.table_name = 'p_column' AND l.column_name = 'attachments' AND l.row_id = c.id
+  AND c.attachments::text = l.converted_value;
 
 UPDATE p_column_submission s
-SET attachments = (
-    SELECT jsonb_agg(
-        CASE
-            WHEN (elem->>'content') = l.converted_value THEN jsonb_set(elem, '{content}', to_jsonb(l.original_value))
-            ELSE elem
-        END
-        ORDER BY ord
-    )
-    FROM jsonb_array_elements(s.attachments) WITH ORDINALITY AS t(elem, ord)
-    LEFT JOIN p_objectkey_migration_log l
-        ON l.table_name = 'p_column_submission' AND l.column_name = 'attachments'
-       AND l.row_id = s.id AND (elem->>'content') = l.converted_value
-)
-WHERE jsonb_typeof(s.attachments) = 'array'
-  AND EXISTS (
-    SELECT 1 FROM p_objectkey_migration_log l
-    WHERE l.table_name = 'p_column_submission' AND l.column_name = 'attachments' AND l.row_id = s.id
-  );
+SET attachments = l.original_value::jsonb
+FROM p_objectkey_migration_log l
+WHERE l.table_name = 'p_column_submission' AND l.column_name = 'attachments' AND l.row_id = s.id
+  AND s.attachments::text = l.converted_value;
+
+UPDATE p_column_comment c
+SET contents = l.original_value::jsonb
+FROM p_objectkey_migration_log l
+WHERE l.table_name = 'p_column_comment' AND l.column_name = 'contents' AND l.row_id = c.id
+  AND c.contents::text = l.converted_value;
 
 -- 11. p_column_submission.cover
 UPDATE p_column_submission t

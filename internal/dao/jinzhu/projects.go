@@ -196,7 +196,8 @@ func (s *projectSrv) formatProjects(projects []*dbr.Project, viewerID int64) ([]
 		}
 		for _, image := range images {
 			if image.ProjectID == project.ID {
-				item.Images = append(item.Images, image.URL)
+				// 项目图片可以是外链, 也可以本站对象键; 读取时展开 (#227)
+				item.Images = append(item.Images, dbr.ObjectURL(image.URL))
 			}
 		}
 		for _, tag := range tags {

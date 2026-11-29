@@ -15,6 +15,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -531,8 +532,8 @@ func (s *auditSrv) ListAuditAvatars(req *web.AdminAuditAvatarsReq) (*web.AdminAu
 			ReviewTask:    task,
 			UserID:        u.ID,
 			Username:      u.Username,
-			Avatar:        u.Avatar,
-			PendingAvatar: task.Snapshot,
+			Avatar:        dbr.ObjectURL(u.Avatar),
+			PendingAvatar: dbr.ObjectURL(task.Snapshot),
 			CreatedOn:     u.CreatedOn,
 		})
 	}
