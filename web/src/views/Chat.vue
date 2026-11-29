@@ -91,7 +91,6 @@ const {
     onFetchMessages,
     onSendMessage,
     openPeerRoom,
-    startPolling,
 } = useChatRooms();
 
 // 组件文案中文化(computed 以响应 locale 切换)
@@ -141,7 +140,6 @@ onMounted(async () => {
     await loadContacts();
     loadingRooms.value = false;
     openFromRoute();
-    startPolling();
 });
 </script>
 

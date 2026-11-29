@@ -46,6 +46,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, watch } from 'vue';
 import { useStoreMain } from '@/store/main';
+import { useStoreMessageStream } from '@/store/messageStream';
 import { useStoreProfile } from '@/store/profile';
 import { darkTheme, lightTheme, zhCN, enUS, dateZhCN, dateEnUS } from 'naive-ui';
 import { storeToRefs } from 'pinia';
@@ -54,6 +55,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { resolveExternalWarningHref } from '@/utils/external-link';
 
 const storeMain = useStoreMain();
+// Start once per app, including mobile and routes with the sidebar hidden.
+useStoreMessageStream();
 const storeProfile = useStoreProfile();
 const { theme, desktopModelShow } = storeToRefs(storeMain);
 const { locale } = useI18n();

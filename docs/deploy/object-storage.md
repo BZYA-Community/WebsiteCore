@@ -114,23 +114,28 @@ The startup log tells you which mode is active (`use OSS:Direct feature` / `OSS:
 
 ## Object keys and private buckets
 
-Database rows store **object keys**, not full OSS URLs. The read path expands a key with the configured storage domain (`dbr.ObjectURL`), so `Bucket`, `Endpoint` and `Domain` are decided by server configuration alone — nothing is hardcoded in the frontend, and no temporary URL is ever written back to the database (issue #227).
+Structured storage fields store an object key or keep an external URL unchanged. The default read paths preserve public-bucket and LocalOSS deployments. For a private AliOSS bucket, enable the opt-in site redirect for previously public media, using the API origin and a browser-reachable **public** OSS region endpoint:
 
-Expansion is only applied to rows that hold a key. A stored value that already starts with `http://` or `https://` is returned unchanged, which keeps external references (project images, third-party links) working and makes the change compatible with pre-migration data.
+```yaml
+ObjectStorage:
+  legacy_url_bases:
+    - https://old-storage.example.com/
+    # LocalOSS paths include the bucket: https://old-forum.example.com/oss/paopao/
+AliOSS:
+  media_base_url: https://forum.example.com
+  download_endpoint: https://oss-cn-beijing.aliyuncs.com
+```
 
-### Switching an existing deployment to a private bucket
+Leave `media_base_url` empty for an existing public bucket. `AliOSS.Endpoint` may remain the internal endpoint for server-side writes. The download endpoint is used when signing links for browsers. The site URL must reach the backend at `/v1/media/object/*`; do not cache redirect responses at a CDN or reverse proxy.
 
-Order matters. Doing step 3 before 1 and 2 takes every avatar, cover and inline image offline.
+When enabled, avatars and other already-public image/video namespaces use a stable site URL. Each request gets a fresh, 5-minute HTTPS OSS URL; the route accepts only site-issued tokens for public namespaces. Tokens are bearer links, as the original public object links were. This route does **not** support `attachment/`: post attachments and restricted course files continue through their existing authenticated, permission-checked APIs. A site signing-secret rotation invalidates previously issued media links; normal page reloads obtain new links.
 
-1. **Deploy the code and the migration.** `scripts/migration/postgres/0039_object_keys.up.sql` rewrites historical direct links into keys for `p_user.avatar`, `p_user.pending_avatar`, `p_course.cover`, `p_course.video_url`, `p_attachment.content`, `p_post_content.content` (media types only), `p_column.cover`, `p_column.attachments`, `p_column_submission`, `p_project_image.url`, and `p_review_task.snapshot`.
-   - It only touches values whose path begins with a known object namespace: `public/avatar/default/`, `public/image/`, `image/`, `attachment/`. Anything else — external images, unknown paths — is left exactly as it is.
-   - It is idempotent: a converted row no longer matches `^https?://`, so re-running is a no-op.
-   - Every rewrite is recorded in `p_objectkey_migration_log` (original and converted value, per row and column). Rows that look like ours but use an unrecognised path are listed in `p_objectkey_migration_unmatched` rather than being rewritten.
-2. **Verify before flipping access.** Check that avatars, post images, course covers, lesson attachments and course video all still render. Course video and lesson attachments are already served through signed URLs (`CourseVideo`, `CourseAttachment`), so they work against a private bucket as soon as the migration has run.
-3. **Change the bucket ACL** to private-read (or bind a CDN with signed access).
-4. **Roll back with the down migration** if needed: `0039_object_keys.down.sql` restores the exact original values from the log table. Rows with no log entry are untouched, so a rollback never clobbers data written after the migration.
+### Upgrade and verify before changing bucket ACL
 
-`p_review_task.snapshot` is a historical copy used for review comparison, not for display, so its rows are converted but not individually logged; the down file documents how to restore the domain prefix for that column if you need it.
+1. Back up PostgreSQL and inventory the exact historical storage origins. Set `legacy_url_bases` **before** upgrading; the current configured storage base is included automatically. Use only URLs you control, with a terminating slash and any required path prefix. Do not put credentials or wildcards in this list.
+2. Upgrade normally. Migration `0041_object_keys` runs after `0040`, changes only known, safe object paths on trusted bases, and preserves external references and non-media blocks. Read `p_objectkey_migration_unmatched` for unmapped fields from trusted bases. Its rollback restores only a field still holding the migrated value, including active avatar review snapshots.
+3. Test in staging against a private bucket: confirm current and migrated avatars, covers, inline media, post downloads and course media; confirm unprivileged users cannot obtain restricted links. Audit legacy Markdown or HTML that embeds raw OSS addresses; the structured-field migration does not rewrite arbitrary prose. Keep the production bucket unchanged until all such references have compatible links and private-bucket tests pass.
+4. Only then apply the bucket permission change through your normal release process. If you need to roll back the application, restore any required storage visibility first. Take a database backup before rolling back the migration; the down script uses and removes its migration log.
 
 ### Signed URLs and expiry
 
@@ -145,7 +150,7 @@ A lecture longer than the TTL needs the player to re-request the resource when p
 | Console: `blocked by CORS policy ... No 'Access-Control-Allow-Origin'` | Bucket has no CORS rule — see section 3. Verify with a preflight: `curl -i -X OPTIONS "https://{bucket}.{endpoint}/" -H "Origin: {your-origin}" -H "Access-Control-Request-Method: POST"` |
 | Video upload returns `400` with `x-oss-ec: 0002-00000703` | PostObject form is missing/misplacing the signature. Required fields: `key`, `policy`, `OSSAccessKeyId`, `Signature` (V1 signature, capital S), `success_action_status`, and `file` **last** |
 | Video upload returns `403 InvalidAccessKeyId` / `SignatureDoesNotMatch` | Wrong AK in config, or `AccessKeySecret` mismatched with the ID; RAM user lacks OSS write permission on the bucket |
-| Uploaded images 403 when opened | Bucket ACL is private-read; set "public read, private write" or bind a CDN with proper auth |
+| Uploaded images 403 when opened | Bucket is private; verify the configured site signer and that the resource uses a supported site URL |
 | Avatar generation fails at registration (500, `avatar.Generate err` in logs) | Storage backend unreachable or not writable: LocalOSS `SavePath` missing/read-only, or AliOSS credentials/bucket wrong |
 | Object URLs point at `127.0.0.1` in production | `LocalOSS.Domain` still the dev value — set it to the public domain (and `Secure: true` for https) |
 | Direct upload offered but you expected proxy | Course video direct mode activates only with the `AliOSS` feature; `LocalOSS` deployments always proxy through the backend |

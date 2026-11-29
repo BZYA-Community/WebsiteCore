@@ -87,6 +87,17 @@ const code = ts.transpileModule(`${source}\nmodule.exports = useChatRooms;`, {
 }).outputText;
 const translate = (key, params) =>
   params?.url ? `${key}: ${params.url}` : key;
+const stream = vue.reactive({ revision: 0 });
+const browserEvents = new Map();
+const document = {
+  hidden: false,
+  addEventListener: (name, handle) => browserEvents.set(name, handle),
+  removeEventListener: (name) => browserEvents.delete(name),
+};
+const privateMessage = { ...follow, type: 4, content: 'private text' };
+let whisperResponses = [privateMessage];
+const requests = [];
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 const context = {
   ...vue,
   moment,
@@ -96,20 +107,25 @@ const context = {
   location: { origin: 'https://example.test', pathname: '/' },
   i18n: { global: { t: translate } },
   useStoreUser: () => ({ userInfo: { id: 34 } }),
-  useStoreProfile: () => ({ profile: {} }),
+  useStoreMessageStream: () => stream,
+  document,
   Api: {
     v1: {
       user: {
         get: {
           chat: {
-            history: async ({ user_id }) => ({
-              messages:
-                user_id === 0
-                  ? [follow, audit]
-                  : [{ ...follow, type: 4, content: 'private text' }],
-              total_rows: user_id === 0 ? 2 : 1,
-              can_send: user_id !== 0,
-            }),
+            contacts: async () => {
+              requests.push('contacts');
+              return { system: {}, contacts: [] };
+            },
+            history: async ({ user_id }) => {
+              requests.push('history:' + user_id);
+              return {
+                messages: user_id === 0 ? [follow, audit] : whisperResponses,
+                total_rows: user_id === 0 ? 2 : whisperResponses.length,
+                can_send: user_id !== 0,
+              };
+            },
           },
         },
       },
@@ -170,8 +186,29 @@ try {
   );
   assert.equal(chat.messages.value[0].content, 'private text');
   assert.equal(chat.canSend.value, true);
+
+  const previousRequests = requests.length;
+  await tick();
+  assert.equal(requests.length, previousRequests, 'chat stays idle without socket events');
+  whisperResponses = [
+    { ...privateMessage, seen: true },
+    { ...privateMessage, id: 2, content: 'through push' },
+  ];
+  document.hidden = true;
+  stream.revision++;
+  await tick();
+  assert.equal(requests.length, previousRequests, 'a hidden room does not auto-read on push');
+  document.hidden = false;
+  browserEvents.get('visibilitychange')();
+  await tick();
+  assert.equal(requests.slice(previousRequests).join(','), 'contacts,history:12');
+  assert.equal(chat.messages.value.map((message) => message.content).join(','), 'private text,through push');
+  assert.equal(chat.messages.value[0].seen, true, 'read receipt is reconciled in place');
+  stream.revision++;
+  await tick();
+  assert.equal(chat.messages.value.length, 2, 'subsequent pushes or reconnects do not duplicate history');
   console.log(
-    'Chat notification checks passed: follow/audit/comment links, legacy senders, safe paths, and private-message isolation.',
+    'Chat notification checks passed: follow/audit/comment links, legacy senders, safe paths, private-message isolation, and push-driven history/read receipts.',
   );
 } finally {
   app.unmount();

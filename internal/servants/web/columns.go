@@ -226,7 +226,7 @@ func (s *columnsLooseSrv) ColumnAttachment(r *web.ColumnsReq) (*web.DownloadAtta
 
 func signColumnDownload(oss core.ObjectStorageService, content string) (*web.DownloadAttachmentResp, error) {
 	key := oss.ObjectKey(content)
-	if key == "" {
+	if !communityDownloadKey(key) {
 		return nil, xerror.InvalidParams
 	}
 	signed, err := oss.SignURL(key, 600)

@@ -252,9 +252,6 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 	if !user.HasPermission("course.view") || !user.HasPermission("comment.create") {
 		return nil, web.ErrNoPermission
 	}
-	if err := persistMediaContents(s.oss, req.Contents); err != nil {
-		return nil, web.ErrCreateCourseCommentFailed
-	}
 	// Course questions are always reviewed, including teacher/operator submissions.
 	comment := &ms.CourseComment{
 		CourseID:    course.ID,
@@ -266,10 +263,16 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 	questionContents := make([]*ms.CourseCommentContent, 0, len(req.Contents))
 	for _, item := range req.Contents {
 		// 检查附件是否是本站资源
-		if item.Type == ms.ContentTypeImage || item.Type == ms.ContentTypeVideo || item.Type == ms.ContentTypeAttachment {
+		switch item.Type {
+		case ms.ContentTypeImage, ms.ContentTypeVideo, ms.ContentTypeAudio, ms.ContentTypeAttachment, ms.ContentTypeChargeAttachment:
 			if err := s.Ds.CheckAttachment(item.Content); err != nil {
 				continue
 			}
+			key := s.oss.ObjectKey(item.Content)
+			if err := s.oss.PersistObject(key); err != nil {
+				return nil, web.ErrFileUploadFailed
+			}
+			item.Content = key
 		}
 		questionContents = append(questionContents, &ms.CourseCommentContent{
 			UserID:  req.Uid,

@@ -32,7 +32,7 @@
             <video-player v-if="videoUrl && !videoError" :key="`${lesson?.id}-${selectedVideo?.id}-${videoRevision}`" :src="videoUrl" :poster="course.cover" :start-at="resumeAt" @play="onFirstPlay" @error="onVideoError" />
             <div v-else class="player-state" role="status">
               <template v-if="videoLoading"><n-spin size="large" /><p>{{ t('courseWatch.videoLoading') }}</p></template>
-              <template v-else-if="videoError"><h2>{{ t('courseWatch.videoError') }}</h2><p>{{ t('courseWatch.videoErrorHelp') }}</p><n-button strong secondary @click="loadVideo()">{{ t('courseWatch.retryVideo') }}</n-button></template>
+              <template v-else-if="videoError"><h2>{{ t('courseWatch.videoError') }}</h2><p>{{ t('courseWatch.videoErrorHelp') }}</p><n-button strong secondary @click="retryVideo">{{ t('courseWatch.retryVideo') }}</n-button></template>
               <template v-else-if="!lesson"><h2>{{ lessons.length ? t('courseWatch.lessonUnavailable') : t('courseWatch.noLessons') }}</h2><p>{{ lessons.length ? t('courseWatch.chooseFromList') : t('courseWatch.noLessonsHelp') }}</p></template>
               <template v-else><h2>{{ t('courseWatch.noVideo') }}</h2><p>{{ t('courseWatch.noVideoHelp') }}</p><n-button v-if="lesson.attachments.length" strong secondary @click="showAttachments">{{ t('courseWatch.viewAttachments') }}</n-button></template>
             </div>
@@ -197,6 +197,10 @@ function onVideoError(position: number) {
   videoRetried.value = true;
   loadVideo(position);
 }
+function retryVideo() {
+  videoRetried.value = false;
+  void loadVideo(resumeAt.value);
+}
 function selectVideo(file: LessonAttachment) {
   if (selectedVideo.value?.id === file.id) return;
   selectedVideo.value = file;
@@ -293,6 +297,7 @@ watch(courseId, loadCourse, { immediate: true });
 watch(lesson, async () => {
   if (!route.query.lesson && course.value?.id === courseId.value && lessons.value[0]) void router.replace(lessonLocation(lessons.value[0].id));
   selectedVideo.value = videos.value[0];
+  videoRetried.value = false;
   loadVideo();
   downloadRevision++;
   downloadingFile.value = 0;

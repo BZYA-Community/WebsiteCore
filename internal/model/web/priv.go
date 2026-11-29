@@ -5,6 +5,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -53,12 +54,14 @@ type PostContentItem struct {
 }
 
 type CreateTweetReq struct {
-	BaseInfo   `json:"-" binding:"-"`
-	Contents   []*PostContentItem `json:"contents" binding:"required,dive,required,structonly"`
-	Tags       []string           `json:"tags" binding:"required"`
-	Users      []string           `json:"users" binding:"required"`
-	Visibility TweetVisibleType   `json:"visibility"`
-	ClientIP   string             `json:"-" binding:"-"`
+	CaptchaVerifyParam string          `json:"captcha_verify_param" form:"captcha_verify_param"`
+	RequestContext     context.Context `json:"-" form:"-" binding:"-"`
+	BaseInfo           `json:"-" binding:"-"`
+	Contents           []*PostContentItem `json:"contents" binding:"required,dive,required,structonly"`
+	Tags               []string           `json:"tags" binding:"required"`
+	Users              []string           `json:"users" binding:"required"`
+	Visibility         TweetVisibleType   `json:"visibility"`
+	ClientIP           string             `json:"-" binding:"-"`
 }
 
 type CreateTweetResp ms.PostFormated
@@ -124,21 +127,25 @@ type VisibleTweetResp struct {
 }
 
 type CreateCommentReq struct {
-	SimpleInfo `json:"-" binding:"-"`
-	PostID     int64              `json:"post_id" binding:"required"`
-	Contents   []*PostContentItem `json:"contents" binding:"required,dive,required,structonly"`
-	Users      []string           `json:"users" binding:"required"`
-	ClientIP   string             `json:"-" binding:"-"`
+	CaptchaVerifyParam string          `json:"captcha_verify_param" form:"captcha_verify_param"`
+	RequestContext     context.Context `json:"-" form:"-" binding:"-"`
+	SimpleInfo         `json:"-" binding:"-"`
+	PostID             int64              `json:"post_id" binding:"required"`
+	Contents           []*PostContentItem `json:"contents" binding:"required,dive,required,structonly"`
+	Users              []string           `json:"users" binding:"required"`
+	ClientIP           string             `json:"-" binding:"-"`
 }
 
 type CreateCommentResp ms.Comment
 
 type CreateCommentReplyReq struct {
-	SimpleInfo `json:"-" binding:"-"`
-	CommentID  int64  `json:"comment_id" binding:"required"`
-	Content    string `json:"content" binding:"required"`
-	AtUserID   int64  `json:"at_user_id"`
-	ClientIP   string `json:"-" binding:"-"`
+	CaptchaVerifyParam string          `json:"captcha_verify_param" form:"captcha_verify_param"`
+	RequestContext     context.Context `json:"-" form:"-" binding:"-"`
+	SimpleInfo         `json:"-" binding:"-"`
+	CommentID          int64  `json:"comment_id" binding:"required"`
+	Content            string `json:"content" binding:"required"`
+	AtUserID           int64  `json:"at_user_id"`
+	ClientIP           string `json:"-" binding:"-"`
 }
 
 type CreateCommentReplyResp ms.CommentReply
@@ -290,16 +297,19 @@ func (r *DownloadAttachmentReq) Bind(c *gin.Context) error {
 }
 
 func (r *CreateTweetReq) Bind(c *gin.Context) error {
+	r.RequestContext = c.Request.Context()
 	r.ClientIP = c.ClientIP()
 	return bindAny(c, r)
 }
 
 func (r *CreateCommentReplyReq) Bind(c *gin.Context) error {
+	r.RequestContext = c.Request.Context()
 	r.ClientIP = c.ClientIP()
 	return bindAny(c, r)
 }
 
 func (r *CreateCommentReq) Bind(c *gin.Context) error {
+	r.RequestContext = c.Request.Context()
 	r.ClientIP = c.ClientIP()
 	return bindAny(c, r)
 }

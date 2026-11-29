@@ -8,6 +8,7 @@ import (
 	"crypto/md5"
 	"errors"
 	"fmt"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"strings"
 	"unicode/utf8"
 
@@ -138,7 +139,7 @@ func (s *chatSrv) GetChatContacts(req *web.GetChatContactsReq) (*web.GetChatCont
 				UserID:      u.ID,
 				Username:    u.Username,
 				Nickname:    u.Nickname,
-				Avatar:      u.Avatar,
+				Avatar:      dbr.ObjectURL(u.Avatar),
 				Roles:       u.RoleList(),
 				Identity:    u.DisplayIdentity(),
 				LastContent: m.Content,
@@ -227,7 +228,7 @@ func (s *chatSrv) GetChatHistory(req *web.GetChatHistoryReq) (*web.GetChatHistor
 		UserID:   peer.ID,
 		Username: peer.Username,
 		Nickname: peer.Nickname,
-		Avatar:   peer.Avatar,
+		Avatar:   dbr.ObjectURL(peer.Avatar),
 		Roles:    peer.RoleList(),
 		Identity: peer.DisplayIdentity(),
 	}

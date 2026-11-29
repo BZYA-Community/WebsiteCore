@@ -387,7 +387,7 @@ func (s *looseSrv) GetUserProfile(req *web.GetUserProfileReq) (*web.GetUserProfi
 		Nickname:    he.Nickname,
 		Username:    he.Username,
 		Status:      he.Status,
-		Avatar:      he.Avatar,
+		Avatar:      dbr.ObjectURL(he.Avatar),
 		IsAdmin:     currentUser.HasPermission("user.manage"),
 		Roles:       currentUser.RoleList(),
 		Identity:    currentUser.DisplayIdentity(),

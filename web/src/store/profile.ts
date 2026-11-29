@@ -6,6 +6,7 @@ const uploadHardLimits = { attachment_max_bytes: 15 * 1024 ** 2, course_attachme
 export const useStoreProfile = defineStore("profile", () => {
 
     const profile = ref({
+        writeCaptcha: undefined as NetReq.WriteCaptcha | undefined,
         coursesEnabled: false,
         projectsEnabled: false,
         accountVerifyMode: 'email' as 'email' | 'phone',
@@ -75,6 +76,7 @@ export const useStoreProfile = defineStore("profile", () => {
     }
 
     function updateCapabilities(data: Partial<NetReq.SiteProfile>) {
+        if ('write_captcha' in data) profile.value.writeCaptcha = data.write_captcha ?? undefined;
         profile.value.coursesEnabled = data.courses_enabled ?? profile.value.coursesEnabled;
         profile.value.projectsEnabled = data.projects_enabled ?? profile.value.projectsEnabled;
         profile.value.accountVerifyMode = data.account_verify_mode ?? profile.value.accountVerifyMode;

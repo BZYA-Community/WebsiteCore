@@ -16,6 +16,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
@@ -27,6 +28,7 @@ type coreSrv struct {
 	api.UnimplementedCoreServant
 	*base.DaoServant
 	oss            core.ObjectStorageService
+	captcha        captchaVerifier
 	wc             core.WebCache
 	messagesExpire int64
 	prefixMessages string
@@ -61,7 +63,7 @@ func (s *coreSrv) GetUserInfo(req *web.UserInfoReq) (*web.UserInfoResp, error) {
 		Nickname:        user.Nickname,
 		Username:        user.Username,
 		Status:          user.Status,
-		Avatar:          user.Avatar,
+		Avatar:          dbr.ObjectURL(user.Avatar),
 		IsAdmin:         req.User.HasPermission("user.manage"),
 		IsOperator:      req.User.IsOperator,
 		IdentityGroups:  req.User.GroupList(),
@@ -292,7 +294,7 @@ func (s *coreSrv) ChangeAvatar(req *web.ChangeAvatarReq) (*web.ChangeAvatarResp,
 		return nil, xerror.ServerError
 	}
 	user := req.User
-	result, err := s.Ds.SubmitProfileReview(user, ms.ReviewAvatar, req.Avatar)
+	result, err := s.Ds.SubmitProfileReview(user, ms.ReviewAvatar, s.oss.ObjectKey(req.Avatar))
 	if err != nil {
 		return nil, reviewError(err)
 	}
@@ -336,7 +338,12 @@ func (s *coreSrv) messagesFromCache(req *web.GetMessagesReq, limit int, offset i
 
 func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache) api.Core {
 	cs := conf.CacheSetting
+	gate, err := postcaptcha.Default()
+	if err != nil {
+		logrus.Fatalf("Invalid publishing CAPTCHA configuration: %s", err)
+	}
 	return &coreSrv{
+		captcha:        gate,
 		DaoServant:     s,
 		oss:            oss,
 		wc:             wc,

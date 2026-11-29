@@ -80,8 +80,9 @@ const initPlayer = () => {
   art.on('video:error', () => emit('error', art?.currentTime ?? 0));
   art.on('video:loadedmetadata', () => {
     fitSize();
-    if (props.startAt > 0 && art && Math.abs(art.currentTime - props.startAt) > 1) {
-      art.currentTime = props.startAt;
+    if (props.startAt > 0 && Number.isFinite(props.startAt) && art && Math.abs(art.currentTime - props.startAt) > 1) {
+      const duration = art.duration;
+      art.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(props.startAt, duration) : props.startAt;
     }
   });
 };
@@ -94,7 +95,6 @@ watch(
       initPlayer();
     } else {
       art.url = src;
-      if (props.startAt > 0) art.currentTime = props.startAt;
     }
   },
 );

@@ -16,10 +16,15 @@ import (
 // 持久化只保存对象键（或外部 http(s) 地址），完整 OSS 直链不再落库，见 #227。
 // 读取时按 conf.GetOssDomain() 展开，因此 Bucket/Endpoint 只由服务端配置决定。
 //
-// 兼容历史数据: 已是完整 URL 的记录原样返回, 等迁移 0039 转换。
+// 兼容历史数据: 已是完整 URL 的记录原样返回, 等迁移 0041 转换。
 // 本函数保持无 error 签名以适配既有 Format() 调用方; 测试环境可能未初始化
 // conf, 此时 GetOssDomain 会解引用 nil 配置, 用 recover 退化为原值。
 func ObjectURL(value string) string {
+	if key := ObjectKey(value); key != "" {
+		if link := conf.PublicMediaURL(key); link != "" {
+			return link
+		}
+	}
 	if value == "" || hasURLScheme(value) {
 		return value
 	}
@@ -39,6 +44,9 @@ func hasURLScheme(v string) bool {
 func ObjectKey(value string) string {
 	if value == "" {
 		return value
+	}
+	if key, ok := conf.PrivateMediaObjectKey(value); ok {
+		return key
 	}
 	domain, ok := ossDomain()
 	if !ok || !strings.HasPrefix(value, domain) {

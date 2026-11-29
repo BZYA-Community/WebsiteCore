@@ -100,6 +100,7 @@ func setupSetting(suite []string, noDefault bool) error {
 		"courses":           &CourseSetting,
 		"projects":          &ProjectSetting,
 		"account_verify":    &AccountVerifySetting,
+		"write_captcha":     &WriteCaptchaSetting,
 		"uploads":           &UploadSetting,
 	}
 	for k, v := range objects {
@@ -147,6 +148,10 @@ func setupSetting(suite []string, noDefault bool) error {
 	// Validate critical security settings
 	if JWTSetting.Secret == "" {
 		return errors.New("JWT Secret is not set. Generate one with: openssl rand -base64 32\nSet it in custom/config.yaml under JWT.Secret")
+	}
+
+	if err := validatePrivateMedia(); err != nil {
+		return err
 	}
 
 	return nil

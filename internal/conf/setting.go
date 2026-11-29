@@ -56,12 +56,13 @@ type loggerOtlponf struct {
 }
 
 type httpServerConf struct {
-	RunMode        string
-	HttpIp         string
-	HttpPort       string
-	ReadTimeout    time.Duration
-	WriteTimeout   time.Duration
-	TrustedProxies []string `mapstructure:"trusted_proxies"`
+	RunMode              string
+	HttpIp               string
+	HttpPort             string
+	ReadTimeout          time.Duration
+	WriteTimeout         time.Duration
+	TrustedProxies       []string `mapstructure:"trusted_proxies"`
+	MessageStreamOrigins []string `mapstructure:"message_stream_origins"`
 }
 
 // Addr returns the configured HTTP listen address.
@@ -192,16 +193,19 @@ func (s *databaseConf) GetMaxOpenConns() int {
 type postgresConf map[string]string
 
 type objectStorageConf struct {
-	RetainInDays int
-	TempDir      string
+	RetainInDays   int
+	TempDir        string
+	LegacyURLBases []string `mapstructure:"legacy_url_bases"`
 }
 
 type aliOSSConf struct {
-	AccessKeyID     string
-	AccessKeySecret string
-	Endpoint        string
-	Bucket          string
-	Domain          string
+	MediaBaseURL     string `mapstructure:"media_base_url"`
+	DownloadEndpoint string `mapstructure:"download_endpoint"`
+	AccessKeyID      string
+	AccessKeySecret  string
+	Endpoint         string
+	Bucket           string
+	Domain           string
 }
 
 type localossConf struct {

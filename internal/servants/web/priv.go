@@ -20,6 +20,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/pkg/utils"
@@ -46,7 +47,8 @@ type privSrv struct {
 	api.UnimplementedPrivServant
 	*base.DaoServant
 
-	oss core.ObjectStorageService
+	oss     core.ObjectStorageService
+	captcha captchaVerifier
 }
 
 type privChain struct {
@@ -230,8 +232,15 @@ func (s *privSrv) DownloadAttachment(req *web.DownloadAttachmentReq) (*web.Downl
 	if !s.CanViewTweet(req.User, post) {
 		return nil, web.ErrNoPermission
 	}
-	// 签发附件下载链接
+	if content.Type != ms.ContentTypeAttachment && content.Type != ms.ContentTypeChargeAttachment {
+		return nil, web.ErrInvalidDownloadReq
+	}
+	// Course files use the course-specific authorization and cannot be
+	// given capabilities by a community post attachment.
 	objectKey := s.oss.ObjectKey(content.Content)
+	if !communityDownloadKey(objectKey) {
+		return nil, web.ErrInvalidDownloadReq
+	}
 	signedURL, err := s.oss.SignURL(objectKey, 60)
 	if err != nil {
 		logrus.Errorf("client.SignURL err: %v", err)
@@ -277,6 +286,10 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 	}
 	// 基础内容校验(空/纯空白/文本超长直接拒绝, 避免先上传媒体再回滚)
 	if err := validTweetContents(req.Contents); err != nil {
+		return nil, err
+	}
+
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Post, req.CaptchaVerifyParam); err != nil {
 		return nil, err
 	}
 
@@ -411,7 +424,7 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	post := &ms.Post{UserID: req.User.ID, Tags: projectPostTag, IP: req.ClientIP, IPLoc: utils.GetIPLoc(req.ClientIP), Visibility: ms.PostVisitPublic}
 	contents := []*ms.PostContent{
 		{Content: title, Type: ms.ContentTypeTitle, Sort: 100},
-		{Content: req.Images[0], Type: ms.ContentTypeImage, Sort: 101},
+		{Content: images[0].URL, Type: ms.ContentTypeImage, Sort: 101},
 		{Content: "project:pending", Type: ms.ContentTypeLink, Sort: 102},
 	}
 	project, post, err := s.Ds.CreateProject(req.User, &core.ProjectCreateInput{
@@ -426,7 +439,7 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		s.PushPostToSearch(post)
 	}
 	onProjectCreated(req.User)
-	return formatCreatedProject(project, req.User, images, tags), nil
+	return formatCreatedProject(project, req.User, images, tags, s.oss), nil
 }
 
 var onProjectCreated = func(user *ms.User) {
@@ -514,10 +527,14 @@ var onProjectUpdated = func(s *privSrv, post *ms.Post) {
 	}
 }
 
-func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*ms.ProjectImage, tags []*ms.ProjectTag) *web.CreateProjectResp {
+func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*ms.ProjectImage, tags []*ms.ProjectTag, storage core.ObjectStorageService) *web.CreateProjectResp {
 	imageURLs := make([]string, 0, len(images))
 	for _, image := range images {
-		imageURLs = append(imageURLs, image.URL)
+		formatted := dbr.ObjectURL(image.URL)
+		if formatted == image.URL && !strings.HasPrefix(formatted, "https://") && !strings.HasPrefix(formatted, "http://") {
+			formatted = storage.ObjectURL(image.URL)
+		}
+		imageURLs = append(imageURLs, formatted)
 	}
 	tagNames := make([]string, 0, len(tags))
 	for _, tag := range tags {
@@ -637,6 +654,10 @@ func (s *privSrv) CreateCommentReply(req *web.CreateCommentReplyReq) (_ *web.Cre
 	if post.IsLock > 0 {
 		return nil, web.ErrNoPermission
 	}
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Comment, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
+
 	// Review and publication counters depend on the explicit exemption permission.
 	needAudit := conf.AuditSetting.Enabled && !user.HasPermission("content.publish_unreviewed") && post.Visibility != ms.PostVisitPrivate
 
@@ -752,20 +773,6 @@ func (s *privSrv) HighlightComment(req *web.HighlightCommentReq) (*web.Highlight
 }
 
 func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentResp, error) {
-	// Validate references before publishing them; they may be shared elsewhere.
-	validContents := make([]*web.PostContentItem, 0, len(req.Contents))
-	for _, item := range req.Contents {
-		if err := item.Check(s.Ds); err != nil {
-			logrus.Infof("comment contents check err: %s", err)
-			continue
-		}
-		validContents = append(validContents, item)
-	}
-
-	if err := persistMediaContents(s.oss, validContents); err != nil {
-		return nil, xerror.ServerError
-	}
-
 	// 加载Post
 	post, err := s.Ds.GetPostByID(req.PostID)
 	if err != nil {
@@ -787,6 +794,24 @@ func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentRe
 	if post.CommentCount >= conf.AppSetting.MaxCommentCount {
 		return nil, web.ErrMaxCommentCount
 	}
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Comment, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
+
+	// Validate references before publishing them; they may be shared elsewhere.
+	validContents := make([]*web.PostContentItem, 0, len(req.Contents))
+	for _, item := range req.Contents {
+		if err := item.Check(s.Ds); err != nil {
+			logrus.Infof("comment contents check err: %s", err)
+			continue
+		}
+		validContents = append(validContents, item)
+	}
+
+	if err := persistMediaContents(s.oss, validContents); err != nil {
+		return nil, xerror.ServerError
+	}
+
 	// Review and publication counters depend on the explicit exemption permission.
 	// 私密帖子仅作者可见 无需审核
 	needAudit := conf.AuditSetting.Enabled && !user.HasPermission("content.publish_unreviewed") && post.Visibility != ms.PostVisitPrivate
@@ -1195,9 +1220,14 @@ func (s *privSrv) deletePostCollection(collection *ms.PostCollection) error {
 }
 
 func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) api.Priv {
+	gate, err := postcaptcha.Default()
+	if err != nil {
+		logrus.Fatalf("Invalid publishing CAPTCHA configuration: %s", err)
+	}
 	return &privSrv{
 		DaoServant: s,
 		oss:        oss,
+		captcha:    gate,
 	}
 }
 
