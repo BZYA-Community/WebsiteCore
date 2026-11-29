@@ -1,9 +1,19 @@
+import highlight from 'highlight.js/lib/common';
+import katex from 'katex';
 import { config, XSSPlugin } from 'md-editor-v3';
 import type { Themes } from 'md-editor-v3';
 import 'md-editor-v3/lib/preview.css';
+import 'katex/dist/katex.min.css';
+import '@/assets/css/markdown-code.less';
 
 // markdown-it 渲染结果经 XSS 白名单过滤(script/事件属性等被移除)后才进入预览
 config({
+  // md-editor-v3 waits for both renderers. Bundling only KaTeX still leaves
+  // formulas blank on first render when the Highlight.js CDN is unavailable.
+  editorExtensions: {
+    katex: { instance: katex },
+    highlight: { instance: highlight },
+  },
   markdownItConfig(md) {
     md.use(XSSPlugin, {});
   },
