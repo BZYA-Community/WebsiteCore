@@ -1,0 +1,8 @@
+// Match md-editor-v3's default Atom code themes when using its local highlighter.
+.md-editor:not([data-theme='dark']) {
+  @import (less) 'highlight.js/styles/atom-one-light.min.css';
+}
+
+.md-editor[data-theme='dark'] {
+  @import (less) 'highlight.js/styles/atom-one-dark.min.css';
+}

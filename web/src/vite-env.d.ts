@@ -35,3 +35,8 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+// The common language build exports the same Highlight.js instance type.
+declare module 'highlight.js/lib/common' {
+  export { default } from 'highlight.js';
+}

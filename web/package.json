@@ -34,6 +34,8 @@
     "artplayer": "^5.4.0",
     "axios": "^1.8.4",
     "copy-to-clipboard": "^3.3.3",
+    "highlight.js": "11.12.0",
+    "katex": "0.18.5",
     "less": "^4.3.0",
     "lodash": "^4.17.21",
     "md-editor-v3": "^7.0.0",

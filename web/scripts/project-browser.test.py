@@ -445,6 +445,24 @@ async def cover_flow(bvt, page, fixtures):
     await expect(page.locator(".detail-gallery img")).to_have_count(6)
 
 
+async def offline_math_flow(bvt, page, fixtures):
+    # This fixture blocks external CDNs. Cold project pages must still render math.
+    fixtures.projects[1]["intro"] = (
+        "Inline $x^2$.\n\n"
+        "$$\n\\frac{2}{3}\n$$\n\n"
+        "```javascript\nconst answer = 42;\n```"
+    )
+    await page.goto(bvt.base + "/#/projects")
+    card = page.locator(".project-card").first
+    await expect(card.locator(".katex")).to_have_count(2)
+    await expect(card.locator(".hljs-keyword").first).to_have_text("const")
+    await page.goto(bvt.base + "/#/project?id=1")
+    detail = page.locator(".project-readme")
+    await expect(detail.locator(".katex")).to_have_count(2)
+    await expect(detail.locator(".hljs-keyword").first).to_have_text("const")
+    assert not any("katex@" in url or "@highlightjs/" in url for url in fixtures.blocked_external)
+
+
 async def main():
     if not (WEB / "dist" / "index.html").is_file():
         raise SystemExit("Build web/dist first with npm run build.")
@@ -460,6 +478,7 @@ async def main():
             browser = await playwright.chromium.launch(headless=True)
             try:
                 bvt = BVT(browser, base)
+                await bvt.run_case("projects-offline-math", lambda page, fixtures: offline_math_flow(bvt, page, fixtures))
                 await bvt.run_case("project-cover", lambda page, fixtures: cover_flow(bvt, page, fixtures))
                 await bvt.run_case("projects-create", lambda page, fixtures: create_flow(bvt, page, fixtures))
                 await bvt.run_case("project-detail-edit", lambda page, fixtures: edit_flow(bvt, page, fixtures))
