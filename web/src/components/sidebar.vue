@@ -142,6 +142,8 @@ const renderMenuLabel = (option: AnyObject) => {
   return option.label;
 };
 const renderMenuIcon = (option: AnyObject) => {
+  // Inherit the menu icon's animated colour, including its hover and selected states.
+  const icon = () => h(NIcon, null, { default: option.icon });
   if (option.key === 'messages') {
     return h(
       NBadge,
@@ -150,22 +152,10 @@ const renderMenuIcon = (option: AnyObject) => {
         show: hasUnreadMsg.value,
         processing: true,
       },
-      {
-        default: () =>
-          h(
-            NIcon,
-            {
-              color:
-                option.key === selectedPath.value
-                  ? 'var(--n-item-icon-color-active)'
-                  : 'var(--n-item-icon-color)',
-            },
-            { default: option.icon },
-          ),
-      },
+      { default: icon },
     );
   }
-  return h(NIcon, null, { default: option.icon });
+  return icon();
 };
 
 const goRouter = (name: string) => {
