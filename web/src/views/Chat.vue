@@ -1,6 +1,8 @@
 <template>
-    <div>
-        <main-nav :title="t('message.chat.title')" />
+    <div class="chat-view">
+        <div>
+            <main-nav :title="t('message.chat.title')" />
+        </div>
         <div class="chat-page">
             <!--
                 vue-advanced-chat 为 Web Component:
@@ -51,7 +53,7 @@
                 <!-- eslint-enable vue/no-deprecated-slot-attribute -->
             </vue-advanced-chat>
             <n-alert
-                v-if="activeRoomId && activeRoomId !== '0' && !canSend"
+                v-if="activeRoomId && activeRoomId !== '0' && !canSend && canSendTip"
                 class="chat-tip"
                 type="warning"
                 :bordered="false"
@@ -144,25 +146,21 @@ onMounted(async () => {
 </script>
 
 <style lang="less" scoped>
-.chat-page {
-    position: relative;
-    // 100vh 减去顶栏; 聊天窗铺满剩余高度
-    height: calc(100vh - 62px);
-
-    .chat-tip {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 10;
-        justify-content: center;
-    }
+.chat-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
 }
 
-@media screen and (max-width: 821px) {
-    .chat-page {
-        // 移动端顶栏更矮
-        height: calc(100vh - 54px);
+.chat-page {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+
+    .chat-tip {
+        justify-content: center;
     }
 }
 </style>
