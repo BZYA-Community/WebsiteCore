@@ -16,6 +16,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -163,6 +164,8 @@ func (s *courseLooseSrv) CourseComments(req *web.CourseCommentsReq) (*web.Course
 	}
 	contentsMap := make(map[int64][]*ms.CourseCommentContent, len(commentIds))
 	if contents, err := s.Ds.GetCourseCommentContentsByIDs(commentIds); err == nil {
+		// 存库是对象键, 返回前展开 (#227); 文字段落不受影响
+		dbr.FormatCourseCommentContents(contents)
 		for _, content := range contents {
 			contentsMap[content.CommentID] = append(contentsMap[content.CommentID], content)
 		}

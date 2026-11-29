@@ -109,6 +109,33 @@ SET content = regexp_replace(content, '^https?://[^/]+/', '')
 WHERE "type" IN (3, 4, 5, 7, 8)
   AND content ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/';
 
+-- 6b. 帖子评论内容(仅媒体类型; 写入路径同样经 persistMediaContents 归一化为键)
+INSERT INTO p_objectkey_migration_log (table_name, row_id, column_name, original_value, converted_value)
+SELECT 'p_comment_content', id, 'content', content, regexp_replace(content, '^https?://[^/]+/', '')
+FROM p_comment_content
+WHERE "type" IN (3, 4, 5, 7, 8)
+  AND content ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+ON CONFLICT (table_name, row_id, column_name) DO NOTHING;
+
+UPDATE p_comment_content
+SET content = regexp_replace(content, '^https?://[^/]+/', '')
+WHERE "type" IN (3, 4, 5, 7, 8)
+  AND content ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/';
+
+-- 6c. 课程评论/提问内容(同上)
+INSERT INTO p_objectkey_migration_log (table_name, row_id, column_name, original_value, converted_value)
+SELECT 'p_course_comment_content', id, 'content', content, regexp_replace(content, '^https?://[^/]+/', '')
+FROM p_course_comment_content
+WHERE "type" IN (3, 4, 5, 7, 8)
+  AND content ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/'
+ON CONFLICT (table_name, row_id, column_name) DO NOTHING;
+
+UPDATE p_course_comment_content
+SET content = regexp_replace(content, '^https?://[^/]+/', '')
+WHERE "type" IN (3, 4, 5, 7, 8)
+  AND content ~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/';
+
+
 -- 7. 专栏封面(仅登录作者上传的本站图片; 外链保留)
 INSERT INTO p_objectkey_migration_log (table_name, row_id, column_name, original_value, converted_value)
 SELECT 'p_column', id, 'cover', cover, regexp_replace(cover, '^https?://[^/]+/', '')

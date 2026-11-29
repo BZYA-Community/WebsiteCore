@@ -47,6 +47,21 @@ FROM p_objectkey_migration_log l
 WHERE l.table_name = 'p_post_content' AND l.column_name = 'content' AND l.row_id = t.id
   AND t.content = l.converted_value;
 
+-- 6b. p_comment_content.content
+UPDATE p_comment_content t
+SET content = l.original_value
+FROM p_objectkey_migration_log l
+WHERE l.table_name = 'p_comment_content' AND l.column_name = 'content' AND l.row_id = t.id
+  AND t.content = l.converted_value;
+
+-- 6c. p_course_comment_content.content
+UPDATE p_course_comment_content t
+SET content = l.original_value
+FROM p_objectkey_migration_log l
+WHERE l.table_name = 'p_course_comment_content' AND l.column_name = 'content' AND l.row_id = t.id
+  AND t.content = l.converted_value;
+
+
 -- 7. p_column.cover
 UPDATE p_column t
 SET cover = l.original_value
