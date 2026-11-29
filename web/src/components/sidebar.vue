@@ -65,7 +65,7 @@ import {
   NewspaperOutline,
 } from '@vicons/ionicons5';
 import { Hash } from '@vicons/tabler';
-import LOGO from '@/assets/img/logo.png';
+import LOGO from '@/assets/img/icon.svg';
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
 import { storeToRefs } from 'pinia';
