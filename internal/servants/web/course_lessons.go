@@ -2,7 +2,9 @@ package web
 
 import (
 	"errors"
+	"path"
 	"strings"
+	"unicode"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -50,7 +52,7 @@ func (s *courseLooseSrv) CourseAttachment(req *web.CourseAttachmentReq) (*web.Co
 	if !req.User.HasPermission(authz.CourseView) {
 		return nil, web.ErrNoPermission
 	}
-	upload, err := s.Ds.GetCourseLessonAttachment(req.ID)
+	upload, name, err := s.Ds.GetCourseLessonAttachment(req.ID)
 	if err != nil {
 		return nil, courseMutationError(err, web.ErrCourseVideoInvalid)
 	}
@@ -58,11 +60,46 @@ func (s *courseLooseSrv) CourseAttachment(req *web.CourseAttachmentReq) (*web.Co
 	if !strings.HasPrefix(key, courseVideoPrefix) {
 		return nil, web.ErrCourseVideoInvalid
 	}
-	signedURL, err := s.oss.SignURL(key, courseVideoSignExpireSec)
+	var signedURL string
+	if req.Download {
+		signedURL, err = s.oss.SignDownloadURL(key, courseVideoSignExpireSec, courseDownloadFilename(name, upload.Name, key))
+	} else {
+		signedURL, err = s.oss.SignURL(key, courseVideoSignExpireSec)
+	}
 	if err != nil {
 		return nil, web.ErrCourseVideoInvalid
 	}
 	return &web.CourseAttachmentResp{SignedURL: signedURL}, nil
+}
+
+// Keep the verified upload extension even if the lesson label is extensionless
+// or ends with a different suffix. Never use the label as a storage path.
+func courseDownloadFilename(label, original, key string) string {
+	clean := func(name string) string {
+		name = strings.Map(func(r rune) rune {
+			switch {
+			case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+				return -1
+			case strings.ContainsRune(`/\:*?"<>|`, r):
+				return '_'
+			default:
+				return r
+			}
+		}, name)
+		return strings.TrimFunc(name, func(r rune) bool { return unicode.IsSpace(r) || r == '.' })
+	}
+	name := clean(label)
+	if name == "" {
+		name = clean(original)
+	}
+	if name == "" {
+		name = "download"
+	}
+	ext := path.Ext(key)
+	if ext != "" && !strings.EqualFold(path.Ext(name), ext) {
+		name += ext
+	}
+	return name
 }
 
 func courseLessonFrom(req *web.CourseLessonReq, id int64) *ms.CourseLesson {

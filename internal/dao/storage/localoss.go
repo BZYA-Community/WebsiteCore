@@ -231,6 +231,14 @@ func (s *localossServant) IsObjectExist(objectKey string) (bool, error) {
 }
 
 func (s *localossServant) SignURL(objectKey string, expiredInSec int64) (string, error) {
+	return s.signURL(objectKey, expiredInSec, "")
+}
+
+func (s *localossServant) SignDownloadURL(objectKey string, expiredInSec int64, filename string) (string, error) {
+	return s.signURL(objectKey, expiredInSec, filename)
+}
+
+func (s *localossServant) signURL(objectKey string, expiredInSec int64, filename string) (string, error) {
 	if expiredInSec <= 0 || conf.JWTSetting == nil || conf.JWTSetting.Secret == "" {
 		return "", fmt.Errorf("invalid expires: %d, expires must bigger than 0", expiredInSec)
 	}
@@ -246,8 +254,22 @@ func (s *localossServant) SignURL(objectKey string, expiredInSec int64) (string,
 	if u, err := url.Parse(s.domain); err == nil {
 		signedPath = u.Path + objectKey
 	}
+	if filename != "" {
+		signedPath = localOSSDownloadPath(signedPath, filename)
+	}
 	uri := fmt.Sprintf("%s%s?expired=%d&sign=%s", s.domain, objectKey, expiration, LocalOSSSign(signedPath, expiration))
+	if filename != "" {
+		uri += "&download=" + url.QueryEscape(filename)
+	}
 	return uri, nil
+}
+
+func localOSSDownloadPath(reqPath, filename string) string {
+	return "GET-attachment:" + url.Values{"path": {reqPath}, "name": {filename}}.Encode()
+}
+
+func VerifyLocalOSSDownloadSign(reqPath, filename string, expired int64, sign string) bool {
+	return VerifyLocalOSSSign(localOSSDownloadPath(reqPath, filename), expired, sign)
 }
 
 // LocalOSSSign 使用服务端密钥对"请求路径+过期时间"生成HMAC-SHA256签名，

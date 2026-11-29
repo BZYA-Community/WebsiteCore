@@ -71,9 +71,19 @@ func serveLocalOSSObject(c *gin.Context, savePath string) {
 		namespace := strings.ToLower(parts[1])
 		privateObject = namespace != "public" && namespace != "image"
 	}
+	var filename string
 	if privateObject {
+		filename = c.Query("download")
 		expired, err := strconv.ParseInt(c.Query("expired"), 10, 64)
-		if err != nil || !storage.VerifyLocalOSSSign(reqPath, expired, c.Query("sign")) {
+		valid := false
+		if err == nil {
+			if filename == "" {
+				valid = storage.VerifyLocalOSSSign(reqPath, expired, c.Query("sign"))
+			} else {
+				valid = storage.VerifyLocalOSSDownloadSign(reqPath, filename, expired, c.Query("sign"))
+			}
+		}
+		if !valid {
 			c.String(http.StatusForbidden, "invalid or expired signature")
 			return
 		}
@@ -107,8 +117,11 @@ func serveLocalOSSObject(c *gin.Context, savePath string) {
 	c.Header("Content-Type", contentType)
 	privateDownload := privateObject && !strings.HasPrefix(contentType, "video/")
 	activeContent := !strings.HasPrefix(contentType, "image/") && !strings.HasPrefix(contentType, "video/") && !strings.HasPrefix(contentType, "audio/")
-	if privateDownload || activeContent {
-		c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": info.Name()}))
+	if filename != "" || privateDownload || activeContent {
+		if filename == "" {
+			filename = info.Name()
+		}
+		c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
 	}
 	http.ServeContent(c.Writer, c.Request, info.Name(), info.ModTime(), f)
 }

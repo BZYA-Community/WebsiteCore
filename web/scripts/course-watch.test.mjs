@@ -9,7 +9,7 @@ const source = fs
   .replace(/^import .*;\r?$/gm, '');
 const code = ts.transpileModule(
   source +
-    '\nmodule.exports = {course, lessons, lesson, videoUrl, videoError, videoLoading, selectedVideo, activeTab, comments, commentsLoaded, loadComments, loadVideo, loading};',
+    '\nmodule.exports = {course, lessons, lesson, videoUrl, videoError, videoLoading, selectedVideo, activeTab, comments, commentsLoaded, loadComments, loadVideo, downloadFile, loading};',
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 const route = vue.reactive({ query: { id: '1' } });
@@ -21,6 +21,8 @@ const deferred = () => {
   });
   return { promise, resolve, reject };
 };
+const downloadURLs = [];
+const downloadTab = { opener: {}, location: { replace: (url) => downloadURLs.push(url) }, close() {} };
 const videoCalls = [],
   questionCalls = [],
   replacements = [],
@@ -55,7 +57,7 @@ const context = {
   ...vue,
   URL,
   module: { exports: {} },
-  window: { location: { origin: 'http://localhost' }, open: () => null },
+  window: { location: { origin: 'http://localhost' }, open: () => downloadTab },
   onBeforeUnmount: (fn) => cleanup.push(fn),
   useI18n: () => ({ t: (key) => key }),
   useRoute: () => route,
@@ -74,9 +76,10 @@ const context = {
     course: { id, title: 'Course', group_id: 1, teacher_id: 1 },
   }),
   getCourseLessons: async (id) => ({ lessons: outline(id) }),
-  getCourseAttachment: (id) => {
+  resolveExternalWarningHref: () => undefined,
+  getCourseAttachment: (id, download) => {
     const call = deferred();
-    videoCalls.push({ id, ...call });
+    videoCalls.push({ id, download, ...call });
     return call.promise;
   },
   getCourseComments: (args) => {
@@ -110,6 +113,16 @@ const tick = async () => {
   assert.equal(page.videoUrl.value, 'http://localhost/video/second');
   videoCalls[0].resolve({ signed_url: '/video/stale' });
   await tick();
+  assert.equal(page.videoUrl.value, 'http://localhost/video/second');
+  assert.equal(videoCalls[1].download, undefined);
+  const download = page.downloadFile(video(101));
+  const downloadCall = videoCalls.at(-1);
+  assert.equal(downloadCall.id, 101);
+  assert.equal(downloadCall.download, true);
+  downloadCall.resolve({ signed_url: '/video/named-download' });
+  await download;
+  assert.deepEqual(downloadURLs, ['http://localhost/video/named-download']);
+  assert.equal(downloadTab.opener, null);
   assert.equal(page.videoUrl.value, 'http://localhost/video/second');
   page.activeTab.value = 'questions';
   await tick();

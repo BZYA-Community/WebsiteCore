@@ -225,7 +225,7 @@ async function downloadFile(file: LessonAttachment) {
   downloadingFile.value = file.id;
   downloadError.value = '';
   try {
-    const result = await getCourseAttachment(file.id);
+    const result = await getCourseAttachment(file.id, true);
     const resourceUrl = safeSignedUrl(result.signed_url);
     const destination = resolveExternalWarningHref(
       router,

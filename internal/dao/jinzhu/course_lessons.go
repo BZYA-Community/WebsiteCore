@@ -79,26 +79,26 @@ func (s *courseSrv) GetCourseLessons(courseID int64) ([]*ms.CourseLesson, error)
 	return lessons, nil
 }
 
-func (s *courseSrv) GetCourseLessonAttachment(id int64) (*ms.Attachment, error) {
+func (s *courseSrv) GetCourseLessonAttachment(id int64) (*ms.Attachment, string, error) {
 	var ref ms.CourseLessonAttachment
 	if err := s.db.Where("id = ?", id).First(&ref).Error; err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var lesson ms.CourseLesson
 	if err := s.db.Where("id = ?", ref.LessonID).First(&lesson).Error; err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if _, err := s.GetCourseByID(lesson.CourseID); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var upload ms.Attachment
 	if err := s.db.Where("id = ?", ref.AttachmentID).First(&upload).Error; err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if !courseAttachmentValid(&upload, ref.Kind) {
-		return nil, core.ErrCourseAttachmentInvalid
+		return nil, "", core.ErrCourseAttachmentInvalid
 	}
-	return &upload, nil
+	return &upload, ref.Name, nil
 }
 
 func (s *courseManageSrv) SaveCourseLesson(actor *ms.User, lesson *ms.CourseLesson) (*ms.CourseLesson, error) {

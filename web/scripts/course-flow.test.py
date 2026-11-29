@@ -157,6 +157,7 @@ def main(args):
         while not downloads and time.monotonic() < deadline:
             page.wait_for_timeout(100)
         check("Attachment opens a browser download", len(downloads) == 1)
+        check("Attachment download uses the lesson display filename", downloads[0].suggested_filename == "course-notes.txt")
         download_path = Path(downloads[0].path())
         check("Downloaded handout contains real text", "WebsiteCore 体验课程讲义" in download_path.read_text(encoding="utf-8"))
         page.get_by_role("tab", name="课程问答", exact=True).click()

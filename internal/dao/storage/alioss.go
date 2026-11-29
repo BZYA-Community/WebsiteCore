@@ -6,6 +6,7 @@ package storage
 
 import (
 	"io"
+	"mime"
 	"strings"
 	"time"
 
@@ -138,6 +139,11 @@ func (s *aliossServant) IsObjectExist(objectKey string) (bool, error) {
 
 func (s *aliossServant) SignURL(objectKey string, expiredInSec int64) (string, error) {
 	return s.bucket.SignURL(objectKey, oss.HTTPGet, expiredInSec)
+}
+
+func (s *aliossServant) SignDownloadURL(objectKey string, expiredInSec int64, filename string) (string, error) {
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename})
+	return s.bucket.SignURL(objectKey, oss.HTTPGet, expiredInSec, oss.ResponseContentDisposition(disposition))
 }
 
 func (s *aliossServant) ObjectURL(objetKey string) string {
