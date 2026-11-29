@@ -5,9 +5,6 @@
 -- 因此重跑 up/down 不会误伤迁移之后的新数据。
 --
 -- 注意: 转换日志表本身保留(不 DROP), 便于反复核对与再次回滚。
-
-BEGIN;
-
 -- 1. p_user.avatar
 UPDATE p_user t
 SET avatar = l.original_value
@@ -111,9 +108,6 @@ SET cover = l.original_value
 FROM p_objectkey_migration_log l
 WHERE l.table_name = 'p_column_submission' AND l.column_name = 'cover' AND l.row_id = t.id
   AND t.cover = l.converted_value;
-
-COMMIT;
-
 -- 说明: p_review_task.snapshot 是审核时的历史值副本, 用于「与提交时比对」,
 -- 不参与资源展示。up 迁移把它转成键后仍可读, 且 down 无法精确还原域名
 -- (原始域名属部署配置, 不应写死在迁移里)。如需连该列一起回滚, 用:

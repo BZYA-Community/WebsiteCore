@@ -13,9 +13,6 @@
 -- 幂等: 已转换的记录不再匹配 ^https?:// , 重跑为空操作。
 -- 回滚: 见 0039 的 down 文件; 逐行原始值记录在 p_objectkey_migration_log,
 --       便于核对与精确回滚。
-
-BEGIN;
-
 -- 逐行留痕: 记录转换前的完整直链, 支持回滚与人工核对。
 CREATE TABLE IF NOT EXISTS p_objectkey_migration_log (
     id              BIGSERIAL PRIMARY KEY,
@@ -191,5 +188,3 @@ WHERE cover ~ '^https?://[^/]+/' AND cover !~ '^https?://[^/]+/(public/avatar/de
 UNION ALL
 SELECT 'p_attachment', id, 'content', content FROM p_attachment
 WHERE content ~ '^https?://[^/]+/' AND content !~ '^https?://[^/]+/(public/avatar/default|public/image|image|attachment)/';
-
-COMMIT;
