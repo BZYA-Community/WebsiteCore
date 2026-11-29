@@ -427,7 +427,7 @@ onMounted(loadProjects);
 .project-toolbar h2 { margin: 0 0 4px; font-size: 20px; }
 .project-toolbar span { font-size: 13px; opacity: .58; }
 .project-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.project-skeleton { overflow: hidden; border-radius: 14px; }
+.project-skeleton { overflow: hidden; border-radius: 6px; }
 .project-empty { padding: 70px 0; }
 .project-pagination { justify-content: center; margin-top: 28px; }
 .project-editor { width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto; }

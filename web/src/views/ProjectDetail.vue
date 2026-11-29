@@ -440,12 +440,12 @@ watch(projectID, () => void loadProject(), { immediate: true });
 .detail-heading { min-width: 0; }
 .detail-heading h1 { overflow-wrap: anywhere; margin: 12px 0; font-size: clamp(28px, 5vw, 44px); line-height: 1.15; }
 .detail-tags, .project-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 620px; overflow: auto; border-radius: 14px; background: rgba(128, 128, 128, .1); }
+.detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 620px; overflow: auto; border-radius: 3px; background: rgba(128, 128, 128, .1); }
 .detail-gallery.single { display: block; }
 .detail-gallery :deep(.n-image), .detail-gallery :deep(img) { display: block; width: 100%; max-height: 440px; }
 .detail-gallery :deep(img) { object-fit: cover; }
 .detail-columns { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; margin-top: 28px; }
-.project-readme, .side-card { border: 1px solid rgba(128, 128, 128, .2); border-radius: 12px; background: rgba(128, 128, 128, .035); }
+.project-readme, .side-card { border: 1px solid rgba(128, 128, 128, .2); border-radius: 3px; background: rgba(128, 128, 128, .035); }
 .project-readme { padding: 24px; }
 .section-kicker { color: #18a058; font-size: 12px; font-weight: 700; letter-spacing: .1em; }
 .project-readme :deep(.md-editor) { --md-bk-color: transparent; }

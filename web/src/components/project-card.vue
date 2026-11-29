@@ -91,7 +91,7 @@ function openProject() {
 .project-card {
   overflow: hidden;
   border: 1px solid rgba(128, 128, 128, .2);
-  border-radius: 14px;
+  border-radius: 6px;
   background: var(--project-surface, rgba(255, 255, 255, .94));
   transition: transform .2s ease, box-shadow .2s ease;
 }
