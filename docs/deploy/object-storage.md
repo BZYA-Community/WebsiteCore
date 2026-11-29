@@ -112,6 +112,32 @@ ObjectStorage:
 
 The startup log tells you which mode is active (`use OSS:Direct feature` / `OSS:TempDir` / `OSS:Retention`).
 
+## Object keys and private buckets
+
+Database rows store **object keys**, not full OSS URLs. The read path expands a key with the configured storage domain (`dbr.ObjectURL`), so `Bucket`, `Endpoint` and `Domain` are decided by server configuration alone — nothing is hardcoded in the frontend, and no temporary URL is ever written back to the database (issue #227).
+
+Expansion is only applied to rows that hold a key. A stored value that already starts with `http://` or `https://` is returned unchanged, which keeps external references (project images, third-party links) working and makes the change compatible with pre-migration data.
+
+### Switching an existing deployment to a private bucket
+
+Order matters. Doing step 3 before 1 and 2 takes every avatar, cover and inline image offline.
+
+1. **Deploy the code and the migration.** `scripts/migration/postgres/0039_object_keys.up.sql` rewrites historical direct links into keys for `p_user.avatar`, `p_user.pending_avatar`, `p_course.cover`, `p_course.video_url`, `p_attachment.content`, `p_post_content.content` (media types only), `p_column.cover`, `p_column.attachments`, `p_column_submission`, `p_project_image.url`, and `p_review_task.snapshot`.
+   - It only touches values whose path begins with a known object namespace: `public/avatar/default/`, `public/image/`, `image/`, `attachment/`. Anything else — external images, unknown paths — is left exactly as it is.
+   - It is idempotent: a converted row no longer matches `^https?://`, so re-running is a no-op.
+   - Every rewrite is recorded in `p_objectkey_migration_log` (original and converted value, per row and column). Rows that look like ours but use an unrecognised path are listed in `p_objectkey_migration_unmatched` rather than being rewritten.
+2. **Verify before flipping access.** Check that avatars, post images, course covers, lesson attachments and course video all still render. Course video and lesson attachments are already served through signed URLs (`CourseVideo`, `CourseAttachment`), so they work against a private bucket as soon as the migration has run.
+3. **Change the bucket ACL** to private-read (or bind a CDN with signed access).
+4. **Roll back with the down migration** if needed: `0039_object_keys.down.sql` restores the exact original values from the log table. Rows with no log entry are untouched, so a rollback never clobbers data written after the migration.
+
+`p_review_task.snapshot` is a historical copy used for review comparison, not for display, so its rows are converted but not individually logged; the down file documents how to restore the domain prefix for that column if you need it.
+
+### Signed URLs and expiry
+
+Course video and lesson attachments are signed for `courseVideoSignExpireSec` (3600 s). Signing happens per request, after the caller's permission check (`CourseVideo`, `CourseAttachment` both require `authz.CourseView`), so a user without permission never receives a URL for a restricted resource.
+
+A lecture longer than the TTL needs the player to re-request the resource when playback fails; the frontend does this on the video element's error path. Increasing the TTL is not a substitute, because a longer TTL widens the window in which a leaked URL still works.
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |

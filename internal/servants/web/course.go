@@ -506,7 +506,7 @@ func (s *courseAdminSrv) buildCourse(groupID, teacherID int64, title, intro, tea
 		if exists, err := s.oss.IsObjectExist(key); err != nil || !exists {
 			return nil, web.ErrFileUploadFailed
 		}
-		cover = s.oss.ObjectURL(key)
+		cover = key // 存对象键 (#227); 读取时由 dbr.ObjectURL 展开
 	}
 	course := &ms.Course{
 		GroupID:      groupID,

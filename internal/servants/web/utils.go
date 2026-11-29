@@ -49,10 +49,13 @@ func persistMediaContents(oss core.ObjectStorageService, contents []*web.PostCon
 			ms.ContentTypeAudio,
 			ms.ContentTypeAttachment,
 			ms.ContentTypeChargeAttachment:
-			if err := oss.PersistObject(oss.ObjectKey(item.Content)); err != nil {
+			key := oss.ObjectKey(item.Content)
+			if err := oss.PersistObject(key); err != nil {
 				logrus.Errorf("service.persistMediaContents failed: %s", err)
 				return err
 			}
+			// 只存对象键, 不存 OSS 直链; 读取时由 dbr.ObjectURL 展开 (#227)。
+			item.Content = key
 		}
 	}
 	return nil

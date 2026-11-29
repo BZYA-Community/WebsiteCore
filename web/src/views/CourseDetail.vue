@@ -29,10 +29,10 @@
       <div class="learning-layout">
         <section class="watch-screen" :aria-label="t('courseWatch.player')" :aria-busy="videoLoading">
           <div class="player-stage">
-            <video-player v-if="videoUrl && !videoError" :key="`${lesson?.id}-${selectedVideo?.id}-${videoRevision}`" :src="videoUrl" :poster="course.cover" @play="onFirstPlay" @error="videoError = true" />
+            <video-player v-if="videoUrl && !videoError" :key="`${lesson?.id}-${selectedVideo?.id}-${videoRevision}`" :src="videoUrl" :poster="course.cover" :start-at="resumeAt" @play="onFirstPlay" @error="onVideoError" />
             <div v-else class="player-state" role="status">
               <template v-if="videoLoading"><n-spin size="large" /><p>{{ t('courseWatch.videoLoading') }}</p></template>
-              <template v-else-if="videoError"><h2>{{ t('courseWatch.videoError') }}</h2><p>{{ t('courseWatch.videoErrorHelp') }}</p><n-button strong secondary @click="loadVideo">{{ t('courseWatch.retryVideo') }}</n-button></template>
+              <template v-else-if="videoError"><h2>{{ t('courseWatch.videoError') }}</h2><p>{{ t('courseWatch.videoErrorHelp') }}</p><n-button strong secondary @click="loadVideo()">{{ t('courseWatch.retryVideo') }}</n-button></template>
               <template v-else-if="!lesson"><h2>{{ lessons.length ? t('courseWatch.lessonUnavailable') : t('courseWatch.noLessons') }}</h2><p>{{ lessons.length ? t('courseWatch.chooseFromList') : t('courseWatch.noLessonsHelp') }}</p></template>
               <template v-else><h2>{{ t('courseWatch.noVideo') }}</h2><p>{{ t('courseWatch.noVideoHelp') }}</p><n-button v-if="lesson.attachments.length" strong secondary @click="showAttachments">{{ t('courseWatch.viewAttachments') }}</n-button></template>
             </div>
@@ -130,6 +130,10 @@ const videoUrl = ref('');
 const videoLoading = ref(false);
 const videoError = ref(false);
 const videoRevision = ref(0);
+// Position to resume from after a re-sign, and whether this source has already
+// been retried (#227: one retry, then surface the error).
+const resumeAt = ref(0);
+const videoRetried = ref(false);
 const activeTab = ref('intro');
 const detailTabs = computed(() => [
   { id: 'intro', label: t('courseWatch.introduction') },
@@ -168,11 +172,12 @@ function safeSignedUrl(value: string) {
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid resource URL');
   return url.href;
 }
-async function loadVideo() {
+async function loadVideo(resumeFrom = 0) {
   const revision = ++videoRevision.value;
   videoUrl.value = '';
   videoError.value = false;
   videoLoading.value = false;
+  resumeAt.value = resumeFrom;
   const file = selectedVideo.value;
   if (!file) return;
   videoLoading.value = true;
@@ -182,9 +187,20 @@ async function loadVideo() {
   } catch { if (revision === videoRevision.value) videoError.value = true; }
   finally { if (revision === videoRevision.value) videoLoading.value = false; }
 }
+// A signed URL expires after an hour (#227). Re-sign once and resume where the
+// viewer stopped; a second failure is surfaced instead of retrying forever.
+function onVideoError(position: number) {
+  if (videoRetried.value) {
+    videoError.value = true;
+    return;
+  }
+  videoRetried.value = true;
+  loadVideo(position);
+}
 function selectVideo(file: LessonAttachment) {
   if (selectedVideo.value?.id === file.id) return;
   selectedVideo.value = file;
+  videoRetried.value = false; // a different source gets its own retry budget
   loadVideo();
 }
 function onFirstPlay() {

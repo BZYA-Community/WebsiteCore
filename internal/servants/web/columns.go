@@ -83,15 +83,27 @@ func (s *columnsPrivSrv) columnMedia(actor *ms.User, id int64, items []*web.Post
 		if err := item.Check(s.Ds); err != nil {
 			return nil, xerror.InvalidParams
 		}
-		contents = append(contents, &ms.ColumnContent{Content: item.Content, Type: item.Type, Sort: item.Sort})
 	}
-	if err := s.Ds.CheckColumnMedia(actor, id, contents); err != nil {
+	if err := s.Ds.CheckColumnMedia(actor, id, contentsOf(items)); err != nil {
 		return nil, reviewError(err)
 	}
+	// Normalize to object keys before building the stored rows, so the caller
+	// never persists an OSS direct link (#227).
 	if err := persistMediaContents(s.oss, items); err != nil {
 		return nil, xerror.ServerError
 	}
+	for _, item := range items {
+		contents = append(contents, &ms.ColumnContent{Content: item.Content, Type: item.Type, Sort: item.Sort})
+	}
 	return contents, nil
+}
+
+func contentsOf(items []*web.PostContentItem) []*ms.ColumnContent {
+	contents := make([]*ms.ColumnContent, 0, len(items))
+	for _, item := range items {
+		contents = append(contents, &ms.ColumnContent{Content: item.Content, Type: item.Type, Sort: item.Sort})
+	}
+	return contents
 }
 func (s *columnsPrivSrv) SubmitColumn(r *web.ColumnSubmitReq) (*web.ColumnResp, error) {
 	if r.User == nil || !r.User.HasPermission(authz.ColumnPublish) {

@@ -187,7 +187,7 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		Verified: true,
 		UserID:   req.Uid,
 		FileSize: req.FileSize,
-		Content:  objectUrl,
+		Content:  dbr.ObjectKey(objectUrl), // 存对象键 (#227), 读取时展开
 		Type:     _uploadAttachmentTypeMap[req.UploadType],
 	}
 	if attachment.Type == ms.AttachmentTypeImage {
@@ -210,7 +210,8 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		ImgWidth:  attachment.ImgWidth,
 		ImgHeight: attachment.ImgHeight,
 		Type:      attachment.Type,
-		Content:   attachment.Content,
+		// 存库是对象键, 响应给客户端仍需完整地址 (#227)。
+		Content: dbr.ObjectURL(attachment.Content),
 	}, nil
 }
 
