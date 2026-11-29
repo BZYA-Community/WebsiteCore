@@ -15,6 +15,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -198,6 +199,8 @@ func (s *auditSrv) ListAuditComments(req *web.AdminAuditCommentsReq) (*web.Admin
 	mediaMap := make(map[int64][]*web.PostContentItem, len(commentIds))
 	if len(commentIds) > 0 {
 		if contents, err := s.Ds.GetCommentContentsByIDs(commentIds); err == nil {
+			// 存库是对象键, 审核界面直接渲染图片/视频 (#227)
+			dbr.FormatCommentContents(contents)
 			for _, c := range contents {
 				mediaMap[c.CommentID] = append(mediaMap[c.CommentID], &web.PostContentItem{Content: c.Content, Type: c.Type, Sort: c.Sort})
 				switch c.Type {
@@ -218,6 +221,8 @@ func (s *auditSrv) ListAuditComments(req *web.AdminAuditCommentsReq) (*web.Admin
 	courseMediaMap := make(map[int64][]*web.PostContentItem, len(courseCommentIds))
 	if len(courseCommentIds) > 0 {
 		if contents, err := s.Ds.GetCourseCommentContentsByIDs(courseCommentIds); err == nil {
+			// 存库是对象键, 审核界面直接渲染图片/视频 (#227)
+			dbr.FormatCourseCommentContents(contents)
 			for _, c := range contents {
 				courseMediaMap[c.CommentID] = append(courseMediaMap[c.CommentID], &web.PostContentItem{Content: c.Content, Type: c.Type, Sort: c.Sort})
 				switch c.Type {
@@ -531,8 +536,8 @@ func (s *auditSrv) ListAuditAvatars(req *web.AdminAuditAvatarsReq) (*web.AdminAu
 			ReviewTask:    task,
 			UserID:        u.ID,
 			Username:      u.Username,
-			Avatar:        u.Avatar,
-			PendingAvatar: task.Snapshot,
+			Avatar:        dbr.ObjectURL(u.Avatar),
+			PendingAvatar: dbr.ObjectURL(task.Snapshot),
 			CreatedOn:     u.CreatedOn,
 		})
 	}

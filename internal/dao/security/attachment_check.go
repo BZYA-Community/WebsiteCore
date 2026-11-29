@@ -20,6 +20,9 @@ type attachmentCheckServant struct {
 func (s *attachmentCheckServant) CheckAttachment(uri string) error {
 	// Keep ordinary attachments on our configured storage origin and path.
 	// The project image endpoint handles external image references separately.
+	if key, ok := conf.PrivateMediaObjectKey(uri); ok {
+		uri = s.domain + key
+	}
 	base, err := url.ParseRequestURI(s.domain)
 	if err != nil || base.Host == "" || s.domain == "" || !strings.HasSuffix(s.domain, "/") || !strings.HasPrefix(uri, s.domain) {
 		return fmt.Errorf("附件非本站资源")

@@ -63,7 +63,7 @@ func (s *coreSrv) GetUserInfo(req *web.UserInfoReq) (*web.UserInfoResp, error) {
 		Nickname:        user.Nickname,
 		Username:        user.Username,
 		Status:          user.Status,
-		Avatar:          user.Avatar,
+		Avatar:          dbr.ObjectURL(user.Avatar),
 		IsAdmin:         req.User.HasPermission("user.manage"),
 		IsOperator:      req.User.IsOperator,
 		IdentityGroups:  req.User.GroupList(),
@@ -294,7 +294,7 @@ func (s *coreSrv) ChangeAvatar(req *web.ChangeAvatarReq) (*web.ChangeAvatarResp,
 		return nil, xerror.ServerError
 	}
 	user := req.User
-	result, err := s.Ds.SubmitProfileReview(user, ms.ReviewAvatar, req.Avatar)
+	result, err := s.Ds.SubmitProfileReview(user, ms.ReviewAvatar, s.oss.ObjectKey(req.Avatar))
 	if err != nil {
 		return nil, reviewError(err)
 	}

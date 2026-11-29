@@ -152,7 +152,7 @@ func (s *courseUploadSrv) CompleteCourseUpload(actor *ms.User, id int64, oss cor
 		if err := oss.PromoteObject(stage, final, info.ETag); err != nil {
 			return err
 		}
-		a.Content, a.Verified = oss.ObjectURL(final), true
+		a.Content, a.Verified = final, true
 		if err := tx.Model(&a).Updates(map[string]any{"content": a.Content, "verified": true}).Error; err != nil {
 			return err
 		}

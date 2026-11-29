@@ -61,7 +61,7 @@ func (u *User) Format() *UserFormated {
 			Nickname:   u.Nickname,
 			Username:   u.Username,
 			Status:     u.Status,
-			Avatar:     u.Avatar,
+			Avatar:     ObjectURL(u.Avatar),
 			IsAdmin:    u.HasPermission("user.manage"),
 			Roles:      u.RoleList(),
 			Identity:   u.DisplayIdentity(),

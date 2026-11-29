@@ -193,16 +193,19 @@ func (s *databaseConf) GetMaxOpenConns() int {
 type postgresConf map[string]string
 
 type objectStorageConf struct {
-	RetainInDays int
-	TempDir      string
+	RetainInDays   int
+	TempDir        string
+	LegacyURLBases []string `mapstructure:"legacy_url_bases"`
 }
 
 type aliOSSConf struct {
-	AccessKeyID     string
-	AccessKeySecret string
-	Endpoint        string
-	Bucket          string
-	Domain          string
+	MediaBaseURL     string `mapstructure:"media_base_url"`
+	DownloadEndpoint string `mapstructure:"download_endpoint"`
+	AccessKeyID      string
+	AccessKeySecret  string
+	Endpoint         string
+	Bucket           string
+	Domain           string
 }
 
 type localossConf struct {

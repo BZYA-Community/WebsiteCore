@@ -52,6 +52,11 @@ Meili:
   ApiKey: paopao-meilisearch
   Secure: false
 
+# ObjectStorage:
+#   legacy_url_bases: [] # Exact owned historical HTTP(S) storage URL bases, ending in /
+# AliOSS:
+#   media_base_url: "" # Optional site HTTPS origin for private bucket public media
+#   download_endpoint: "" # HTTPS public-region OSS endpoint for signed browser reads
 LocalOSS:
   SavePath: custom/data/paopao-ce/oss
   Secure: false

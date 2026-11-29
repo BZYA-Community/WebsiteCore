@@ -108,12 +108,10 @@ func TestCourseCoverPublicationPrecedesCatalogWrite(t *testing.T) {
 			if original != nil && (original.Cover != oldCover || original.Title != "Original") {
 				t.Fatal("mutated the original course before saving")
 			}
-			wantCover := ""
-			if tc.wantKey != "" {
-				wantCover = storage.ObjectURL(tc.wantKey)
-			}
-			if !tc.wantError && (ds.course == nil || ds.course.Cover != wantCover) {
-				t.Fatalf("wrong public cover URL: %+v", ds.course)
+			// #227: the catalog stores the object key, not a full OSS URL.
+			// Expansion happens on read (dbr.ObjectURL), covered by objecturl_test.go.
+			if !tc.wantError && (ds.course == nil || ds.course.Cover != tc.wantKey) {
+				t.Fatalf("wrong stored cover key: %+v", ds.course)
 			}
 			if len(storage.deleted) != 0 {
 				t.Fatalf("deleted a shared cover: %v", storage.deleted)

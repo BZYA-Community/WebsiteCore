@@ -150,6 +150,10 @@ func setupSetting(suite []string, noDefault bool) error {
 		return errors.New("JWT Secret is not set. Generate one with: openssl rand -base64 32\nSet it in custom/config.yaml under JWT.Secret")
 	}
 
+	if err := validatePrivateMedia(); err != nil {
+		return err
+	}
+
 	return nil
 }
 
