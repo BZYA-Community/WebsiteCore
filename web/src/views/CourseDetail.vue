@@ -1,5 +1,5 @@
 <template>
-  <main-nav :title="t('courseWatch.lessonDetails')" :back="true" />
+  <main-nav :title="t('courseWatch.lessonDetails')" :back="true" :back-to="catalogLocation" :back-label="t('courseWatch.backToCatalog')" />
   <div class="course-watch">
     <nav class="watch-breadcrumb" :aria-label="t('courseWatch.breadcrumb')">
       <router-link :to="{ name: 'courses' }">{{ t('courseWatch.courses') }}</router-link>
