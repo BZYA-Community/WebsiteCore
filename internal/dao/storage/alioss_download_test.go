@@ -44,3 +44,32 @@ func TestAliOSSDownloadURLSignsDispositionWithoutChangingPlayback(t *testing.T) 
 		t.Fatal("response disposition is not covered by the AliOSS signature")
 	}
 }
+
+func TestAliOSSSignsOnPublicEndpointWithoutChangingWriteEndpoint(t *testing.T) {
+	private, err := oss.New("https://oss-cn-test-internal.aliyuncs.com", "fixture-id", "fixture-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := oss.New("https://oss-cn-test.aliyuncs.com", "fixture-id", "fixture-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write, err := private.Bucket("fixture-bucket")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := public.Bucket("fixture-bucket")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &aliossServant{bucket: write, signedBucket: read}
+	raw, err := s.SignURL("public/image/test.png", 300)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host != "fixture-bucket.oss-cn-test.aliyuncs.com" ||
+		u.Query().Get("Signature") == "" || u.Query().Get("Expires") == "" {
+		t.Fatalf("unexpected signed download: %v, %v", u, err)
+	}
+}

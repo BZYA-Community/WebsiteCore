@@ -189,7 +189,7 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		Verified: true,
 		UserID:   req.Uid,
 		FileSize: req.FileSize,
-		Content:  objectUrl,
+		Content:  dbr.ObjectKey(objectUrl), // 存对象键 (#227), 读取时展开
 		Type:     _uploadAttachmentTypeMap[req.UploadType],
 	}
 	if attachment.Type == ms.AttachmentTypeImage {
@@ -212,7 +212,8 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		ImgWidth:  attachment.ImgWidth,
 		ImgHeight: attachment.ImgHeight,
 		Type:      attachment.Type,
-		Content:   attachment.Content,
+		// 存库是对象键, 响应给客户端仍需完整地址 (#227)。
+		Content: dbr.ObjectURL(attachment.Content),
 	}, nil
 }
 
@@ -231,8 +232,15 @@ func (s *privSrv) DownloadAttachment(req *web.DownloadAttachmentReq) (*web.Downl
 	if !s.CanViewTweet(req.User, post) {
 		return nil, web.ErrNoPermission
 	}
-	// 签发附件下载链接
+	if content.Type != ms.ContentTypeAttachment && content.Type != ms.ContentTypeChargeAttachment {
+		return nil, web.ErrInvalidDownloadReq
+	}
+	// Course files use the course-specific authorization and cannot be
+	// given capabilities by a community post attachment.
 	objectKey := s.oss.ObjectKey(content.Content)
+	if !communityDownloadKey(objectKey) {
+		return nil, web.ErrInvalidDownloadReq
+	}
 	signedURL, err := s.oss.SignURL(objectKey, 60)
 	if err != nil {
 		logrus.Errorf("client.SignURL err: %v", err)
@@ -416,7 +424,7 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	post := &ms.Post{UserID: req.User.ID, Tags: projectPostTag, IP: req.ClientIP, IPLoc: utils.GetIPLoc(req.ClientIP), Visibility: ms.PostVisitPublic}
 	contents := []*ms.PostContent{
 		{Content: title, Type: ms.ContentTypeTitle, Sort: 100},
-		{Content: req.Images[0], Type: ms.ContentTypeImage, Sort: 101},
+		{Content: images[0].URL, Type: ms.ContentTypeImage, Sort: 101},
 		{Content: "project:pending", Type: ms.ContentTypeLink, Sort: 102},
 	}
 	project, post, err := s.Ds.CreateProject(req.User, &core.ProjectCreateInput{
@@ -431,7 +439,7 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		s.PushPostToSearch(post)
 	}
 	onProjectCreated(req.User)
-	return formatCreatedProject(project, req.User, images, tags), nil
+	return formatCreatedProject(project, req.User, images, tags, s.oss), nil
 }
 
 var onProjectCreated = func(user *ms.User) {
@@ -519,10 +527,14 @@ var onProjectUpdated = func(s *privSrv, post *ms.Post) {
 	}
 }
 
-func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*ms.ProjectImage, tags []*ms.ProjectTag) *web.CreateProjectResp {
+func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*ms.ProjectImage, tags []*ms.ProjectTag, storage core.ObjectStorageService) *web.CreateProjectResp {
 	imageURLs := make([]string, 0, len(images))
 	for _, image := range images {
-		imageURLs = append(imageURLs, image.URL)
+		formatted := dbr.ObjectURL(image.URL)
+		if formatted == image.URL && !strings.HasPrefix(formatted, "https://") && !strings.HasPrefix(formatted, "http://") {
+			formatted = storage.ObjectURL(image.URL)
+		}
+		imageURLs = append(imageURLs, formatted)
 	}
 	tagNames := make([]string, 0, len(tags))
 	for _, tag := range tags {

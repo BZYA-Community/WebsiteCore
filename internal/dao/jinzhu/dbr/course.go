@@ -118,7 +118,7 @@ func (c *Course) Format() *CourseFormated {
 		Teacher:      &UserFormated{},
 		Title:        c.Title,
 		Intro:        c.Intro,
-		Cover:        c.Cover,
+		Cover:        ObjectURL(c.Cover),
 		PlayCount:    c.PlayCount,
 		CommentCount: c.CommentCount,
 		CreatedOn:    c.CreatedOn,

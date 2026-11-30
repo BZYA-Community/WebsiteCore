@@ -33,6 +33,17 @@ var mediaContentType = []PostContentT{
 	ContentTypeChargeAttachment,
 }
 
+// isMediaContentType reports whether the row's Content is a storage object key.
+// Text, link, title and markdown rows store literal content instead (#227).
+func isMediaContentType(t PostContentT) bool {
+	for _, media := range mediaContentType {
+		if t == media {
+			return true
+		}
+	}
+	return false
+}
+
 type PostContent struct {
 	*Model
 	PostID  int64        `json:"post_id"`
@@ -72,10 +83,16 @@ func (p *PostContent) Format() *PostContentFormated {
 	if p.Model == nil {
 		return nil
 	}
+	// Only media rows hold an object key; text, link and title rows keep their
+	// literal content and must not be expanded (#227).
+	content := p.Content
+	if isMediaContentType(p.Type) {
+		content = ObjectURL(p.Content)
+	}
 	return &PostContentFormated{
 		ID:      p.ID,
 		PostID:  p.PostID,
-		Content: p.Content,
+		Content: content,
 		Type:    p.Type,
 		Sort:    p.Sort,
 	}

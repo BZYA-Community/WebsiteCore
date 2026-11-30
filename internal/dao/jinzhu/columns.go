@@ -11,6 +11,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -135,6 +136,8 @@ func (s *columnSrv) ListColumns(actor *ms.User, q core.ColumnQuery) ([]*ms.Colum
 			}
 		}
 		row.Body, row.Attachments = "", nil
+		// 对象键在读取时展开 (#227); 列表页只带封面, 附件已清空
+		dbr.FormatColumn(row)
 	}
 	return rows, total, nil
 }
@@ -170,7 +173,7 @@ func (s *columnSrv) GetColumn(actor *ms.User, id int64, submission bool) (*ms.Co
 		return nil, gorm.ErrRecordNotFound
 	}
 	row.User = columnUser(s.db, row.UserID)
-	return row, nil
+	return dbr.FormatColumn(row), nil
 }
 
 func normalizeColumnSubmission(kind string, r *ms.ColumnSubmission) error {
@@ -454,6 +457,7 @@ func (s *columnSrv) ColumnEntries(actor *ms.User, id int64, editing bool) ([]*ms
 		}
 		row.Body, row.Attachments = "", nil
 		row.User = columnUser(s.db, row.UserID)
+		dbr.FormatColumn(row)
 		rows = append(rows, row)
 	}
 	return rows, nil

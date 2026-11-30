@@ -387,7 +387,7 @@ func (s *looseSrv) GetUserProfile(req *web.GetUserProfileReq) (*web.GetUserProfi
 		Nickname:    he.Nickname,
 		Username:    he.Username,
 		Status:      he.Status,
-		Avatar:      he.Avatar,
+		Avatar:      dbr.ObjectURL(he.Avatar),
 		IsAdmin:     currentUser.HasPermission("user.manage"),
 		Roles:       currentUser.RoleList(),
 		Identity:    currentUser.DisplayIdentity(),
@@ -483,6 +483,8 @@ func (s *looseSrv) TweetComments(req *web.TweetCommentsReq) (res *web.TweetComme
 		logrus.Errorf("looseSrv.TweetComments occurs error[3]: %s", xerr)
 		return nil, web.ErrGetCommentsFailed
 	}
+	// 存库是对象键, 返回前展开 (#227); 文字段落不受影响
+	dbr.FormatCommentContents(contents)
 
 	replies, xerr := s.Ds.GetCommentRepliesByID(commentIDs, req.Uid, viewerIsAuditor)
 	if xerr != nil {

@@ -72,7 +72,9 @@ func ensureGhostAvatar() {
 		logrus.Errorf("generate ghost avatar failure by err: %v", err)
 		return
 	}
-	ms.GhostUserFormated.Avatar = url
+	// avatar.Generate 返回对象键 (#227); GhostUserFormated 已是「已格式化」结构,
+	// 没有 Format() 步骤可展开, 因此这里直接展开为可访问地址。
+	ms.GhostUserFormated.Avatar = dbr.ObjectURL(url)
 }
 
 // ensureOperatorAccount 幂等确保配置的运维账号可用:

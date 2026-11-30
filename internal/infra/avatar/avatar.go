@@ -50,11 +50,12 @@ func Generate(seed string) (string, error) {
 
 	oss := dao.ObjectStorageService()
 	if exist, eerr := oss.IsObjectExist(objectKey); eerr == nil && exist {
-		return oss.ObjectURL(objectKey), nil
+		return objectKey, nil
 	}
 	data := buf.Bytes()
 	if _, err = oss.PutObject(objectKey, bytes.NewReader(data), int64(len(data)), "image/png", true); err != nil {
 		return "", fmt.Errorf("avatar.Generate put object %q: %w", objectKey, err)
 	}
-	return oss.ObjectURL(objectKey), nil
+	// 返回对象键, 存库时不再写 OSS 直链 (#227); 读取由 dbr.ObjectURL 展开。
+	return objectKey, nil
 }
