@@ -138,7 +138,10 @@ Meili: # Meili搜索配置
 ObjectStorage: # 对象存储通用配置
   RetainInDays: 2   # 临时对象过期时间多少天
   TempDir: tmp      # 临时对象存放目录名
+  legacy_url_bases: [] # 精确历史 OSS URL 前缀，须以斜杠结尾（迁移 0041）
 AliOSS: # 阿里云OSS存储配置
+  media_base_url: "" # 启用公共媒体按请求签发时填写站点 HTTPS origin
+  download_endpoint: "" # HTTPS OSS 公网区域 Endpoint；私有桶模式必填
   Endpoint: 
   AccessKeyID: 
   AccessKeySecret: 

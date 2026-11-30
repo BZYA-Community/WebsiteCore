@@ -83,15 +83,27 @@ func (s *columnsPrivSrv) columnMedia(actor *ms.User, id int64, items []*web.Post
 		if err := item.Check(s.Ds); err != nil {
 			return nil, xerror.InvalidParams
 		}
-		contents = append(contents, &ms.ColumnContent{Content: item.Content, Type: item.Type, Sort: item.Sort})
 	}
-	if err := s.Ds.CheckColumnMedia(actor, id, contents); err != nil {
+	if err := s.Ds.CheckColumnMedia(actor, id, contentsOf(items)); err != nil {
 		return nil, reviewError(err)
 	}
+	// Normalize to object keys before building the stored rows, so the caller
+	// never persists an OSS direct link (#227).
 	if err := persistMediaContents(s.oss, items); err != nil {
 		return nil, xerror.ServerError
 	}
+	for _, item := range items {
+		contents = append(contents, &ms.ColumnContent{Content: item.Content, Type: item.Type, Sort: item.Sort})
+	}
 	return contents, nil
+}
+
+func contentsOf(items []*web.PostContentItem) []*ms.ColumnContent {
+	contents := make([]*ms.ColumnContent, 0, len(items))
+	for _, item := range items {
+		contents = append(contents, &ms.ColumnContent{Content: item.Content, Type: item.Type, Sort: item.Sort})
+	}
+	return contents
 }
 func (s *columnsPrivSrv) SubmitColumn(r *web.ColumnSubmitReq) (*web.ColumnResp, error) {
 	if r.User == nil || !r.User.HasPermission(authz.ColumnPublish) {
@@ -113,8 +125,14 @@ func (s *columnsPrivSrv) SubmitColumn(r *web.ColumnSubmitReq) (*web.ColumnResp, 
 		if !r.User.HasPermission(authz.ContentUpload) {
 			return nil, web.ErrNoPermission
 		}
-		if _, err := s.columnMedia(r.User, r.ID, []*web.PostContentItem{{Content: r.Cover, Type: ms.ContentTypeImage, Sort: 1}}); err != nil {
+		// columnMedia 会把传入项归一化为对象键 (#227); 用返回值回写 r.Cover,
+		// 否则下面提交的仍是完整直链。
+		cover, err := s.columnMedia(r.User, r.ID, []*web.PostContentItem{{Content: r.Cover, Type: ms.ContentTypeImage, Sort: 1}})
+		if err != nil {
 			return nil, err
+		}
+		if len(cover) > 0 {
+			r.Cover = cover[0].Content
 		}
 	}
 	if r.Kind == ms.ColumnArticle {
@@ -157,6 +175,12 @@ func (s *columnsPrivSrv) CreateColumnComment(r *web.ColumnCommentReq) (*web.Colu
 		content = strings.Join(texts, "\n")
 	}
 	c := &ms.ColumnComment{ColumnID: r.ColumnID, ParentID: r.ParentID, AtUserID: r.AtUserID, Content: content, Mentions: r.Users, IPLoc: utils.GetIPLoc(r.ClientIP)}
+	// Validate all references before committing a comment containing them.
+	// columnMedia normalizes r.Contents to object keys in place (#227), so the
+	// stored rows must be copied *after* it runs.
+	if _, err := s.columnMedia(r.User, 0, r.Contents); err != nil {
+		return nil, err
+	}
 	for _, item := range r.Contents {
 		if item != nil {
 			c.Contents = append(c.Contents, &ms.ColumnContent{Content: item.Content, Type: item.Type, Sort: item.Sort})
@@ -166,10 +190,6 @@ func (s *columnsPrivSrv) CreateColumnComment(r *web.ColumnCommentReq) (*web.Colu
 		if item.Type == ms.ContentTypeImage && !r.User.HasPermission(authz.ContentUpload) {
 			return nil, web.ErrNoPermission
 		}
-	}
-	// Validate all references before committing a comment containing them.
-	if _, err := s.columnMedia(r.User, 0, r.Contents); err != nil {
-		return nil, err
 	}
 	row, err := s.Ds.CreateColumnComment(r.User, c)
 	return &web.ColumnCommentResp{Item: row}, reviewError(err)
@@ -206,7 +226,7 @@ func (s *columnsLooseSrv) ColumnAttachment(r *web.ColumnsReq) (*web.DownloadAtta
 
 func signColumnDownload(oss core.ObjectStorageService, content string) (*web.DownloadAttachmentResp, error) {
 	key := oss.ObjectKey(content)
-	if key == "" {
+	if !communityDownloadKey(key) {
 		return nil, xerror.InvalidParams
 	}
 	signed, err := oss.SignURL(key, 600)

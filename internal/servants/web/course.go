@@ -16,6 +16,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -163,6 +164,8 @@ func (s *courseLooseSrv) CourseComments(req *web.CourseCommentsReq) (*web.Course
 	}
 	contentsMap := make(map[int64][]*ms.CourseCommentContent, len(commentIds))
 	if contents, err := s.Ds.GetCourseCommentContentsByIDs(commentIds); err == nil {
+		// 存库是对象键, 返回前展开 (#227); 文字段落不受影响
+		dbr.FormatCourseCommentContents(contents)
 		for _, content := range contents {
 			contentsMap[content.CommentID] = append(contentsMap[content.CommentID], content)
 		}
@@ -249,9 +252,6 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 	if !user.HasPermission("course.view") || !user.HasPermission("comment.create") {
 		return nil, web.ErrNoPermission
 	}
-	if err := persistMediaContents(s.oss, req.Contents); err != nil {
-		return nil, web.ErrCreateCourseCommentFailed
-	}
 	// Course questions are always reviewed, including teacher/operator submissions.
 	comment := &ms.CourseComment{
 		CourseID:    course.ID,
@@ -263,10 +263,16 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 	questionContents := make([]*ms.CourseCommentContent, 0, len(req.Contents))
 	for _, item := range req.Contents {
 		// 检查附件是否是本站资源
-		if item.Type == ms.ContentTypeImage || item.Type == ms.ContentTypeVideo || item.Type == ms.ContentTypeAttachment {
+		switch item.Type {
+		case ms.ContentTypeImage, ms.ContentTypeVideo, ms.ContentTypeAudio, ms.ContentTypeAttachment, ms.ContentTypeChargeAttachment:
 			if err := s.Ds.CheckAttachment(item.Content); err != nil {
 				continue
 			}
+			key := s.oss.ObjectKey(item.Content)
+			if err := s.oss.PersistObject(key); err != nil {
+				return nil, web.ErrFileUploadFailed
+			}
+			item.Content = key
 		}
 		questionContents = append(questionContents, &ms.CourseCommentContent{
 			UserID:  req.Uid,
@@ -506,7 +512,7 @@ func (s *courseAdminSrv) buildCourse(groupID, teacherID int64, title, intro, tea
 		if exists, err := s.oss.IsObjectExist(key); err != nil || !exists {
 			return nil, web.ErrFileUploadFailed
 		}
-		cover = s.oss.ObjectURL(key)
+		cover = key // 存对象键 (#227); 读取时由 dbr.ObjectURL 展开
 	}
 	course := &ms.Course{
 		GroupID:      groupID,

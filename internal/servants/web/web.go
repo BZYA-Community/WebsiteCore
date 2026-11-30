@@ -48,6 +48,7 @@ func RouteWeb(e *gin.Engine) {
 	api.RegisterChatServant(e, newChatSrv(ds, _ac))
 	registerMessageStream(e, _ds)
 	registerWriteCaptcha(e)
+	registerPublicMedia(e, _oss)
 	api.RegisterRelaxServant(e, newRelaxSrv(ds, _wc), newRelaxChain())
 	api.RegisterLooseServant(e, newLooseSrv(ds, _ac))
 	api.RegisterPrivServant(e, newPrivSrv(ds, _oss), newPrivChain())

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
@@ -36,13 +37,16 @@ func projectImages(check core.AttachmentCheckService, oss core.ObjectStorageServ
 		}
 		// Match the parsed storage authority, not a substring in the path or
 		// query. Same-host URLs still have to satisfy the storage path policy.
-		if strings.EqualFold(parsed.Host, base.Host) {
+		_, routed := conf.PrivateMediaObjectKey(raw)
+		stored := raw
+		if routed || strings.EqualFold(parsed.Host, base.Host) {
 			if err := check.CheckAttachment(raw); err != nil {
 				return nil, nil, web.ErrProjectInputInvalid.WithDetails("项目概述图不合法")
 			}
+			stored = oss.ObjectKey(raw)
 			local = append(local, &web.PostContentItem{Content: raw, Type: ms.ContentTypeImage, Sort: int64(index)})
 		}
-		images = append(images, &ms.ProjectImage{URL: raw, Sort: int64(index)})
+		images = append(images, &ms.ProjectImage{URL: stored, Sort: int64(index)})
 	}
 	return images, local, nil
 }
