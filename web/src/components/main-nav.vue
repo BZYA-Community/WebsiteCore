@@ -33,6 +33,7 @@
                 <n-button
                     class="back-btn"
                     v-if="back"
+                    :aria-label="backLabel || t('nav.back')"
                     @click="goBack"
                     quaternary
                     circle
@@ -68,7 +69,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useStoreMain } from '@/store/main';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { useMessage, useOsTheme, DrawerPlacement } from 'naive-ui';
 import type { ButtonInst } from 'naive-ui';
 import {
@@ -112,6 +113,8 @@ const props = withDefaults(
   defineProps<{
     title: string;
     back?: boolean;
+    backTo?: RouteLocationRaw;
+    backLabel?: string;
     theme?: boolean;
   }>(),
   {
@@ -130,6 +133,10 @@ const switchTheme = (theme: boolean) => {
   }
 };
 const goBack = () => {
+  if (props.backTo) {
+    void router.push(props.backTo);
+    return;
+  }
   if (window.history.length <= 1) {
     router.push({
       path: '/',

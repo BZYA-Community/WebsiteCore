@@ -7,6 +7,7 @@
                 <n-spin :show="loading">
                     <div class="detail-wrap" v-if="post.id > 0">
                         <post-detail :post="post" @reload="reloadPost" />
+                        <p v-if="isProject" class="project-discussion-hint">{{ t('project.discussionHint') }}</p>
                     </div>
                     <div class="empty-wrap" v-else>
                         <n-empty size="large" :description="t('common.noData')" />
@@ -22,10 +23,6 @@
                     <n-tab-pane name="hots"><template #tab>{{ t('post.postDetail.sortHot') }}</template></n-tab-pane>
                     <n-tab-pane name="newest"><template #tab>{{ t('post.postDetail.sortNewest') }}</template></n-tab-pane>
                 </n-tabs>
-            </div>
-            <div v-if="post.id > 0 && isProject" class="project-discussion-hint">
-                <strong>{{ t('project.discussionLabel') }}</strong>
-                <span>{{ t('project.discussionHint') }}</span>
             </div>
             <n-list-item v-if="post.id > 0">
                 <compose-comment :lock="post.is_lock" :post-id="post.id" @post-success="reloadComments" />
@@ -381,22 +378,10 @@ watch(postId, () => {
 }
 
 .project-discussion-hint {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    margin: 2px 16px 0;
-    padding: 10px 12px;
-    border-radius: 8px;
-    color: #137c45;
-    background: rgba(24, 160, 88, 0.08);
-
-    strong {
-        flex: none;
-    }
-    span {
-        font-size: 13px;
-        opacity: 0.78;
-    }
+    margin: 8px 0 0;
+    font-size: 14px;
+    opacity: .75;
+    line-height: 1.7;
 }
 
 .main-content-wrap {

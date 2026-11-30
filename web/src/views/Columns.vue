@@ -1,31 +1,33 @@
 <template>
   <div>
     <main-nav :title="t('nav.columns')" :back="!!view" />
-    <n-card size="small" class="main-content-wrap columns-page">
+    <article class="main-content-wrap columns-page">
       <column-editor v-if="view === 'edit' && user.userLogined" :id="id" :key="screenKey" :kind="kind" :draft-id="draftId" :source-id="sourceId" />
       <column-returned v-else-if="view === 'returned' && user.userLogined" :id="id" :key="screenKey" />
       <collection-entries v-else-if="view === 'entries' && user.userLogined" :id="id" :key="screenKey" />
       <column-detail v-else-if="view === 'read'" :id="id" :key="screenKey" />
       <template v-else>
-        <n-tabs :value="tab" @update:value="changeTab">
-          <n-tab name="articles">{{ t('columns.articles') }}</n-tab><n-tab name="collections">{{ t('columns.collections') }}</n-tab>
-          <n-tab v-if="user.userLogined" name="mine">{{ t('columns.mine') }}</n-tab>
-          <n-tab v-if="user.hasPermission('content.manage')" name="manage">{{ t('columns.manage') }}</n-tab>
-        </n-tabs>
-        <n-space v-if="tab === 'mine' || tab === 'manage'" class="list-controls" align="center">
-          <n-select :value="kind" :options="kinds" style="width: 150px" @update:value="changeKind" />
-          <n-button v-if="user.hasPermission('column.publish')" type="primary" @click="create">{{ kind === 'article' ? t('columns.newArticle') : t('columns.newCollection') }}</n-button>
-        </n-space>
-        <template v-if="tab === 'mine' && drafts.length">
-          <h2>{{ t('columns.localDrafts') }}</h2>
-          <ul><li v-for="draft in drafts" :key="draft.key"><n-button text @click="openDraft(draft)">{{ draft.title || t('columns.untitled') }}</n-button><n-popconfirm @positive-click="deleteDraft(draft.key)"><template #trigger><n-button size="tiny" quaternary>{{ t('columns.delete') }}</n-button></template>{{ t('columns.confirmDraftDelete') }}</n-popconfirm></li></ul>
-        </template>
-        <form class="list-controls" @submit.prevent="search">
-          <n-input-group style="margin-bottom: 12px;"><n-input v-model:value="keyword" :placeholder="kind === 'article' ? t('columns.search') : t('columns.collectionSearchPlaceholder')" clearable /><n-button attr-type="submit">{{ kind === 'article' ? t('columns.search') : t('columns.searchCollections') }}</n-button></n-input-group>
-          <n-checkbox v-if="kind === 'article'" :disabled="returned" v-model:checked="official" @update:checked="search">{{ t('columns.officialOnly') }}</n-checkbox>
-          <n-checkbox v-if="tab === 'mine' && kind === 'article'" :checked="returned" @update:checked="changeReturned">{{ t('columns.returned') }}</n-checkbox>
-        </form>
-        <n-alert v-if="error" type="error">{{ t('columns.loadFailed') }} <n-button @click="load">{{ t('columns.retry') }}</n-button></n-alert>
+        <section class="columns-control-wrap">
+          <n-tabs :value="tab" @update:value="changeTab">
+            <n-tab name="articles">{{ t('columns.articles') }}</n-tab><n-tab name="collections">{{ t('columns.collections') }}</n-tab>
+            <n-tab v-if="user.userLogined" name="mine">{{ t('columns.mine') }}</n-tab>
+            <n-tab v-if="user.hasPermission('content.manage')" name="manage">{{ t('columns.manage') }}</n-tab>
+          </n-tabs>
+          <n-space v-if="tab === 'mine' || tab === 'manage'" class="list-controls" align="center">
+            <n-select :value="kind" :options="kinds" style="width: 150px" @update:value="changeKind" />
+            <n-button v-if="user.hasPermission('column.publish')" type="primary" @click="create">{{ kind === 'article' ? t('columns.newArticle') : t('columns.newCollection') }}</n-button>
+          </n-space>
+          <template v-if="tab === 'mine' && drafts.length">
+            <h2>{{ t('columns.localDrafts') }}</h2>
+            <ul><li v-for="draft in drafts" :key="draft.key"><n-button text @click="openDraft(draft)">{{ draft.title || t('columns.untitled') }}</n-button><n-popconfirm @positive-click="deleteDraft(draft.key)"><template #trigger><n-button size="tiny" quaternary>{{ t('columns.delete') }}</n-button></template>{{ t('columns.confirmDraftDelete') }}</n-popconfirm></li></ul>
+          </template>
+          <form class="list-controls" @submit.prevent="search">
+            <n-input-group style="margin-bottom: 12px;"><n-input v-model:value="keyword" :placeholder="kind === 'article' ? t('columns.search') : t('columns.collectionSearchPlaceholder')" clearable /><n-button attr-type="submit">{{ kind === 'article' ? t('columns.search') : t('columns.searchCollections') }}</n-button></n-input-group>
+            <n-checkbox v-if="kind === 'article'" :disabled="returned" v-model:checked="official" @update:checked="search">{{ t('columns.officialOnly') }}</n-checkbox>
+            <n-checkbox v-if="tab === 'mine' && kind === 'article'" :checked="returned" @update:checked="changeReturned">{{ t('columns.returned') }}</n-checkbox>
+          </form>
+          <n-alert v-if="error" type="error">{{ t('columns.loadFailed') }} <n-button @click="load">{{ t('columns.retry') }}</n-button></n-alert>
+        </section>
         <n-spin :show="loading">
           <n-empty v-if="!loading && !error && !items.length" :description="t('common.noData')" />
           <div v-for="item in items" :key="item.id" class="column-row">
@@ -45,7 +47,7 @@
         </n-spin>
         <n-pagination v-if="total > 20" v-model:page="page" :page-size="20" :item-count="total" @update:page="load" />
       </template>
-    </n-card>
+    </article>
   </div>
 </template>
 <script setup lang="ts">
@@ -268,9 +270,10 @@ onBeforeUnmount(() => {
 });
 </script>
 <style scoped>
-.columns-page { box-sizing: border-box; }
+.columns-page { box-sizing: border-box; padding: 16px 0; border: 1px solid rgba(128, 128, 128, .2); border-top: 0; }
+.columns-control-wrap { padding: 16px; }
 .list-controls { margin: 16px 0; }
-.column-row { padding: 20px 0; border-bottom: 1px solid var(--n-border-color, #ddd); }
+.column-row { padding: 16px; border-top: 1px solid var(--n-border-color, rgba(128, 128, 128, 0.2)); }
 h2 { font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
 a { color: var(--primary-color); text-decoration: none; }
 p { white-space: pre-wrap; overflow-wrap: anywhere; }
