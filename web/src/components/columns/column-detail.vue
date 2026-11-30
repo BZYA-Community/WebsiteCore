@@ -29,7 +29,7 @@
     </article>
     <section v-if="item?.kind === 'article'" class="column-discussion">
       <div class="comment-opts-wrap">
-        <n-tabs type="bar" justify-content="end" size="small" tab-style="margin-left: -24px;" animated @update:value="resetComments">
+        <n-tabs type="bar" v-model:value="sort" justify-content="end" size="small" tab-style="margin-left: -24px;" animated @update:value="resetComments">
           <template #prefix>
             <span class="comment-title-item">{{ t('post.postDetail.commentTitle') }}</span>
           </template>
