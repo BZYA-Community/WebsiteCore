@@ -1,7 +1,7 @@
 <template>
   <n-spin :show="loading">
     <n-alert v-if="error" type="error">{{ t('columns.loadFailed') }} <n-button @click="load">{{ t('columns.retry') }}</n-button></n-alert>
-    <article v-else-if="item">
+    <article v-else-if="item" class="column-article-wrap">
       <n-image v-if="item.kind === 'collection' && item.cover" :src="item.cover" width="200" />
       <h1>{{ item.title }}</h1>
       <div class="column-meta-row">
@@ -26,16 +26,24 @@
         <n-empty v-if="!entries.length" :description="t('common.noData')" />
         <ol class="collection-articles"><li v-for="entry in entries" :key="entry.id"><router-link :to="{ name: 'columns', query: { view: 'read', id: entry.id } }">{{ entry.title }}</router-link><span> · {{ entry.user?.nickname || entry.user?.username }}</span></li></ol>
       </template>
-      <section v-if="item.kind === 'article'" class="column-discussion">
-        <h2>{{ t('post.postDetail.commentTitle') }}</h2>
-        <n-select v-model:value="sort" :options="sorts" style="width: 160px" @update:value="resetComments" />
-        <compose-comment :post-id="0" :column-id="id" :lock="item.locked ? 1 : 0" @post-success="resetComments" />
-        <n-alert v-if="commentError" type="error">{{ t('columns.loadFailed') }} <n-button @click="loadComments">{{ t('columns.retry') }}</n-button></n-alert>
-        <comment-item v-for="comment in comments" :key="`${sort}-${comment.id}-${commentVersion}`" :comment="comment" :post-user-id="item.user_id" :column-id="id" :locked="item.locked" @reload="resetComments" />
-        <n-empty v-if="!commentLoading && !commentError && !comments.length" :description="t('post.postDetail.emptyComments')" />
-        <n-button v-if="commentLoading || comments.length < commentTotal" :loading="commentLoading" @click="loadComments">{{ t('columns.more') }}</n-button>
-      </section>
     </article>
+    <section v-if="item?.kind === 'article'" class="column-discussion">
+      <div class="comment-opts-wrap">
+        <n-tabs type="bar" justify-content="end" size="small" tab-style="margin-left: -24px;" animated @update:value="resetComments">
+          <template #prefix>
+            <span class="comment-title-item">{{ t('post.postDetail.commentTitle') }}</span>
+          </template>
+          <n-tab-pane name="default"><template #tab>{{ t('post.postDetail.sortRecommended') }}</template></n-tab-pane>
+          <n-tab-pane name="hots"><template #tab>{{ t('post.postDetail.sortHot') }}</template></n-tab-pane>
+          <n-tab-pane name="newest"><template #tab>{{ t('post.postDetail.sortNewest') }}</template></n-tab-pane>
+        </n-tabs>
+      </div>
+      <compose-comment :post-id="0" :column-id="id" :lock="item.locked ? 1 : 0" @post-success="resetComments" />
+      <n-alert v-if="commentError" type="error">{{ t('columns.loadFailed') }} <n-button @click="loadComments">{{ t('columns.retry') }}</n-button></n-alert>
+      <comment-item v-for="comment in comments" :key="`${sort}-${comment.id}-${commentVersion}`" :comment="comment" :post-user-id="item.user_id" :column-id="id" :locked="item.locked" @reload="resetComments" />
+      <n-empty v-if="!commentLoading && !commentError && !comments.length" :description="t('post.postDetail.emptyComments')" />
+      <n-button v-if="commentLoading || comments.length < commentTotal" :loading="commentLoading" @click="loadComments">{{ t('columns.more') }}</n-button>
+    </section>
   </n-spin>
 </template>
 <script setup lang="ts">
@@ -76,12 +84,7 @@ const canOrganize = computed(
     (!item.value.curated || manager.value) &&
     (manager.value || (owner.value && user.hasPermission('column.publish'))),
 );
-const sort = ref('default');
-const sorts = computed(() => [
-  { label: t('post.postDetail.sortRecommended'), value: 'default' },
-  { label: t('post.postDetail.sortHot'), value: 'hots' },
-  { label: t('post.postDetail.sortNewest'), value: 'newest' },
-]);
+const sort = ref<'default' | 'hots' | 'newest'>('default');
 const comments = ref<Item.CommentProps[]>([]),
   commentTotal = ref(0),
   commentLoading = ref(false),
@@ -190,16 +193,40 @@ onBeforeUnmount(() => {
   revision++;
 });
 </script>
-<style scoped>
-h1 { font-size: 24px; line-height: 1.5; overflow-wrap: anywhere; }
-h2 { font-size: 18px; }
-a { color: var(--primary-color); }
-.column-meta-row { display: flex; align-items: flex-start; gap: 12px; }
-.column-author-info { flex: 1; min-width: 0; min-height: 28px; }
-.column-share { flex-shrink: 0; }
-.column-summary { white-space: pre-wrap; opacity: .8; }
-.column-actions { margin: 18px 0; }
-.collection-articles { padding-left: 24px; }
-.collection-articles li { padding: 12px 0; }
-.column-discussion { border-top: 1px solid var(--n-border-color, #ddd); margin-top: 24px; padding-top: 12px; }
+<style lang="less" scoped>
+.column-article-wrap {
+    padding: 0 16px;
+
+    h1 { font-size: 24px; line-height: 1.5; overflow-wrap: anywhere; }
+    a { color: var(--primary-color); }
+    .column-meta-row { display: flex; align-items: flex-start; gap: 12px; }
+    .column-author-info { flex: 1; min-width: 0; min-height: 28px; }
+    .column-share { flex-shrink: 0; }
+    .column-summary { white-space: pre-wrap; opacity: .8; }
+    .column-actions { margin: 18px 0; }
+    .collection-articles { padding-left: 24px; }
+    .collection-articles li { padding: 12px 0; }
+}
+.column-discussion { 
+    border-top: 1px solid var(--n-border-color, rgba(128, 128, 128, 0.2)); 
+    margin-top: 24px; 
+    padding-top: 12px; 
+    
+    .comment-opts-wrap {
+        padding-top: 6px;
+        padding-left: 16px;
+        padding-right: 16px;
+        opacity: 0.75;
+
+        .comment-title-item {
+            padding-top: 4px;
+            font-size: 16px;
+            text-align: center;
+        }
+    }
+
+    .comment-item {
+        border-top: 1px solid var(--n-border-color, rgba(128, 128, 128, 0.2));
+    }
+}
 </style>

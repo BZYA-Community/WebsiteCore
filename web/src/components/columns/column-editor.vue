@@ -1,45 +1,47 @@
 <template>
-  <n-spin :show="loading">
-    <n-alert v-if="error" type="error">{{ t('columns.loadFailed') }} <n-button @click="load">{{ t('columns.retry') }}</n-button></n-alert>
-    <template v-else>
-      <n-alert v-if="!canPublish" type="info">{{ t('identity.accessDenied') }}</n-alert>
-      <n-alert v-if="pending" type="warning">{{ t('columns.pendingHint') }}</n-alert>
-      <n-alert v-if="row?.submission?.reason" type="info">{{ row.submission.reason }}</n-alert>
-      <n-alert v-if="draftConflict" type="warning">{{ t('columns.draftConflict') }}
-        <n-space><n-button @click="restoreConflict">{{ t('columns.restoreLocal') }}</n-button><n-button @click="discard">{{ t('columns.discardLocal') }}</n-button></n-space>
-      </n-alert>
-      <n-alert v-if="storageError" type="warning">{{ t('columns.storageFailed') }}</n-alert>
-      <n-alert v-if="sourceId" type="info">{{ t('columns.recreateHint') }}</n-alert>
-      <n-form label-placement="top" class="column-form" :disabled="readonly || saving">
-        <n-form-item :label="t('columns.titleLabel')" required><n-input v-model:value="draft.title" :maxlength="200" show-count /></n-form-item>
-        <n-form-item v-if="kind === 'collection'" :label="t('columns.introduction')"><n-input v-model:value="draft.summary" type="textarea" :maxlength="2000" show-count /></n-form-item>
-        <template v-if="kind === 'article'">
-          <label class="import-label"><span>{{ t('columns.import') }}</span><input type="file" accept=".md,text/markdown,text/plain" :disabled="readonly || saving" @change="importFile"></label>
-          <n-space v-if="narrowEditor" class="editor-mode" role="group" :aria-label="t('columns.editorMode')">
-            <n-button :aria-pressed="!mobilePreview" :type="mobilePreview ? 'default' : 'primary'" @click="mobilePreview = false">{{ t('columns.editBody') }}</n-button>
-            <n-button :aria-pressed="mobilePreview" :type="mobilePreview ? 'primary' : 'default'" @click="mobilePreview = true">{{ t('columns.previewBody') }}</n-button>
-          </n-space>
-          <md-editor ref="markdownEditor" v-show="!showMobilePreview" v-model="draft.body" :preview="!narrowEditor"
-            :theme="mdTheme(main.theme)" :language="locale === 'en' ? 'en-US' : 'zh-CN'"
-            :disabled="readonly || saving" :toolbars-exclude="editorExcluded" no-mermaid no-html />
-          <md-preview v-if="showMobilePreview" class="mobile-body-preview" :model-value="draft.body"
-            :theme="mdTheme(main.theme)" :language="locale === 'en' ? 'en-US' : 'zh-CN'" no-mermaid no-html />
-          <p :class="{ 'length-error': length > MD_MAX_LENGTH }">{{ length }} / {{ MD_MAX_LENGTH }}</p>
-          <column-media v-model="draft.attachments" :disabled="readonly || saving" @busy="uploading = $event" />
-        </template>
-        <template v-else>
-          <p>{{ t('columns.cover') }}</p>
-          <column-media v-model="coverMedia" image-only :disabled="readonly || saving" @busy="uploading = $event" />
-        </template>
-      </n-form>
-      <p class="draft-tip">{{ t('columns.localDraftHint') }}</p>
-      <div class="editor-actions">
-        <n-button v-if="pending && canPublish" key="withdraw" :loading="saving" @click="withdraw">{{ t('columns.withdraw') }}</n-button>
-        <n-button v-if="!pending && canPublish && !row?.blocked" key="submit" type="primary" :loading="saving" :disabled="loading || uploading || !!draftConflict || !valid" @click="submit">{{ t('columns.submit') }}</n-button>
-        <n-button v-if="!pending" key="discard" @click="discard">{{ t('columns.discardLocal') }}</n-button>
-      </div>
-    </template>
-  </n-spin>
+  <section class="column-editor-wrap">
+    <n-spin :show="loading">
+      <n-alert v-if="error" type="error">{{ t('columns.loadFailed') }} <n-button @click="load">{{ t('columns.retry') }}</n-button></n-alert>
+      <template v-else>
+        <n-alert v-if="!canPublish" type="info">{{ t('identity.accessDenied') }}</n-alert>
+        <n-alert v-if="pending" type="warning">{{ t('columns.pendingHint') }}</n-alert>
+        <n-alert v-if="row?.submission?.reason" type="info">{{ row.submission.reason }}</n-alert>
+        <n-alert v-if="draftConflict" type="warning">{{ t('columns.draftConflict') }}
+          <n-space><n-button @click="restoreConflict">{{ t('columns.restoreLocal') }}</n-button><n-button @click="discard">{{ t('columns.discardLocal') }}</n-button></n-space>
+        </n-alert>
+        <n-alert v-if="storageError" type="warning">{{ t('columns.storageFailed') }}</n-alert>
+        <n-alert v-if="sourceId" type="info">{{ t('columns.recreateHint') }}</n-alert>
+        <n-form label-placement="top" class="column-form" :disabled="readonly || saving">
+          <n-form-item :label="t('columns.titleLabel')" required><n-input v-model:value="draft.title" :maxlength="200" show-count /></n-form-item>
+          <n-form-item v-if="kind === 'collection'" :label="t('columns.introduction')"><n-input v-model:value="draft.summary" type="textarea" :maxlength="2000" show-count /></n-form-item>
+          <template v-if="kind === 'article'">
+            <label class="import-label"><span>{{ t('columns.import') }}</span><input type="file" accept=".md,text/markdown,text/plain" :disabled="readonly || saving" @change="importFile"></label>
+            <n-space v-if="narrowEditor" class="editor-mode" role="group" :aria-label="t('columns.editorMode')">
+              <n-button :aria-pressed="!mobilePreview" :type="mobilePreview ? 'default' : 'primary'" @click="mobilePreview = false">{{ t('columns.editBody') }}</n-button>
+              <n-button :aria-pressed="mobilePreview" :type="mobilePreview ? 'primary' : 'default'" @click="mobilePreview = true">{{ t('columns.previewBody') }}</n-button>
+            </n-space>
+            <md-editor ref="markdownEditor" v-show="!showMobilePreview" v-model="draft.body" :preview="!narrowEditor"
+              :theme="mdTheme(main.theme)" :language="locale === 'en' ? 'en-US' : 'zh-CN'"
+              :disabled="readonly || saving" :toolbars-exclude="editorExcluded" no-mermaid no-html />
+            <md-preview v-if="showMobilePreview" class="mobile-body-preview" :model-value="draft.body"
+              :theme="mdTheme(main.theme)" :language="locale === 'en' ? 'en-US' : 'zh-CN'" no-mermaid no-html />
+            <p :class="{ 'length-error': length > MD_MAX_LENGTH }">{{ length }} / {{ MD_MAX_LENGTH }}</p>
+            <column-media v-model="draft.attachments" :disabled="readonly || saving" @busy="uploading = $event" />
+          </template>
+          <template v-else>
+            <p>{{ t('columns.cover') }}</p>
+            <column-media v-model="coverMedia" image-only :disabled="readonly || saving" @busy="uploading = $event" />
+          </template>
+        </n-form>
+        <p class="draft-tip">{{ t('columns.localDraftHint') }}</p>
+        <div class="editor-actions">
+          <n-button v-if="pending && canPublish" key="withdraw" :loading="saving" @click="withdraw">{{ t('columns.withdraw') }}</n-button>
+          <n-button v-if="!pending && canPublish && !row?.blocked" key="submit" type="primary" :loading="saving" :disabled="loading || uploading || !!draftConflict || !valid" @click="submit">{{ t('columns.submit') }}</n-button>
+          <n-button v-if="!pending" key="discard" @click="discard">{{ t('columns.discardLocal') }}</n-button>
+        </div>
+      </template>
+    </n-spin>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -316,6 +318,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.column-editor-wrap { padding: 0 16px; }
 .editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .column-form { margin-top: 18px; }
 .draft-tip { color: var(--n-text-color, #888); font-size: 12px; }

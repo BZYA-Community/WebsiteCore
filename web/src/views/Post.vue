@@ -24,8 +24,7 @@
                 </n-tabs>
             </div>
             <div v-if="post.id > 0 && isProject" class="project-discussion-hint">
-                <strong>{{ t('project.discussionLabel') }}</strong>
-                <span>{{ t('project.discussionHint') }}</span>
+                <p>{{ t('project.discussionHint') }}</p>
             </div>
             <n-list-item v-if="post.id > 0">
                 <compose-comment :lock="post.is_lock" :post-id="post.id" @post-success="reloadComments" />
@@ -381,21 +380,11 @@ watch(postId, () => {
 }
 
 .project-discussion-hint {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
     margin: 2px 16px 0;
-    padding: 10px 12px;
-    border-radius: 8px;
-    color: #137c45;
-    background: rgba(24, 160, 88, 0.08);
-
-    strong {
-        flex: none;
-    }
-    span {
-        font-size: 13px;
-        opacity: 0.78;
+    p {
+        font-size: 14px; 
+        color: rgb(118, 124, 130); 
+        line-height: 1.7;
     }
 }
 

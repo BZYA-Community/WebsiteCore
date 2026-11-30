@@ -115,5 +115,5 @@ onMounted(load);
 .ordered-entries { padding-left: 24px; }
 .ordered-entries li { margin: 16px 0; overflow-wrap: anywhere; }
 .candidates { list-style: none; padding: 0; }
-.candidates li { display: flex; gap: 12px; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--n-border-color, #ddd); }
+.candidates li { display: flex; gap: 12px; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--n-border-color, rgba(128, 128, 128, 0.2)d); }
 </style>

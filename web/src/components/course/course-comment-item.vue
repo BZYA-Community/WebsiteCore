@@ -213,7 +213,7 @@ const execDelAction = () => {
 <style lang="less" scoped>
 .comment-item {
     width: 100%;
-    padding: 16px;
+    padding: 16px 0;
     box-sizing: border-box;
 
     &.comment-pending {

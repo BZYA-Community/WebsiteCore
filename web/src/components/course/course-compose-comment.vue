@@ -371,7 +371,7 @@ const triggerAuth = (key: string) => {
 <style lang="less" scoped>
 .compose-wrap {
     width: 100%;
-    padding: 16px;
+    padding: 16px 0;
     box-sizing: border-box;
 
     .compose-line {
