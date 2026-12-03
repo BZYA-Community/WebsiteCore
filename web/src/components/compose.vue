@@ -669,10 +669,16 @@ onMounted(() => {
                 display: flex;
                 align-items: center;
                 .text-statistic {
+                    flex: 0 0 20px;
                     margin-right: 8px;
                     width: 20px;
                     height: 20px;
                     transform: rotate(180deg);
+
+                    // Keep the ring out of the text line box before rotation.
+                    svg {
+                        display: block;
+                    }
                 }
             }
         }
