@@ -10,64 +10,134 @@ const require = createRequire(import.meta.url);
 const Schema = require('async-validator').default;
 const source = fs.readFileSync(new URL('../src/components/auth.vue', import.meta.url), 'utf8');
 const script = parse(source).descriptor.scriptSetup.content.replace(/^import .*;\r?$/gm, '');
-const code = ts.transpileModule(`${script}\nmodule.exports = { registerForm, registerRule, registerRef, handleRegister };`, {
+const code = ts.transpileModule(`${script}\nmodule.exports = { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, loading };`, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 const submitted = [];
+const loginRequests = [];
+const actions = [];
 const navigations = [];
-const profile = vue.ref({ contactVerificationAvailable: true });
+const messages = [];
+const profile = vue.ref({ accountVerifyMode: 'phone', allowPhoneBind: true, contactVerificationAvailable: true });
 let contactVerified = false;
+let cancelCaptcha = false;
+let issueRegistrationToken = true;
+let sessionRequests = 0;
+let token = null;
 const store = {
-  triggerAuth() {}, updateUserinfo() {},
+  authModelTab: vue.ref('signup'),
+  triggerAuthKey(value) { this.authModelTab.value = value; },
+  triggerAuth() {},
+  updateUserinfo() {},
+  doRefresh() {},
+  userLogout() { token = null; },
 };
 const module = { exports: {} };
 vm.runInNewContext(code, {
   ...vue, module, useI18n: () => ({ t: (key) => key }),
   useStoreMain: () => store, useStoreUser: () => store,
   useStoreProfile: () => ({ profile }),
-  useRouter: () => ({ push: (route) => { navigations.push(route.name); return Promise.resolve(); } }), storeToRefs: (value) => value,
+  useRouter: () => ({ push: ({name, query}) => { navigations.push([name, query?.onboarding]); return Promise.resolve(); } }),
+  storeToRefs: (value) => value,
+  withWriteCaptcha: async (action, submit) => {
+    actions.push(action);
+    if (cancelCaptcha) throw new Error('CAPTCHA cancelled');
+    return submit('fixture-proof-' + action);
+  },
   Api: { v1: { auth: { post: {
-    register: (value) => { submitted.push({ ...value }); return Promise.resolve({}); },
-    login: () => Promise.resolve({ token: 'synthetic-token' }),
+    register: async (value) => {
+      submitted.push({ ...value });
+      return issueRegistrationToken ? { token: 'synthetic-register-token' } : {};
+    },
+    login: async (value) => {
+      loginRequests.push({ ...value });
+      return { token: 'synthetic-login-token' };
+    },
   } } } },
-  TOKEN_KEY: 'test', localStorage: { setItem() {} },
-  userInfo: () => Promise.resolve({ id: 1, contact_verified: contactVerified }), window: { $message: { success() {} } },
+  TOKEN_KEY: 'test', localStorage: { setItem(_key, value) { token = value; }, getItem: () => token },
+  userInfo: async (requestToken) => {
+    sessionRequests++;
+    assert.equal(requestToken, token);
+    return { id: 1, contact_verified: contactVerified };
+  },
+  window: { $message: { success: (message) => messages.push(message) } },
 });
-const { registerForm, registerRule, registerRef, handleRegister } = module.exports;
+const { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, loading } = module.exports;
 // Naive UI submits all rules through async-validator, independently of input triggers.
 registerRef.value = {
-  validate(callback) {
-    new Schema(registerRule.value).validate(registerForm).then(() => callback(null), ({ errors }) => callback(errors));
-  },
+  validate() { return new Schema(registerRule.value).validate(registerForm); },
 };
+loginRef.value = { validate: async () => {} };
 const event = { preventDefault() {}, stopPropagation() {} };
+const registration = { username: 'normaluser', password: 'LocalTest42', repassword: 'LocalTest42' };
+
 for (const confirmation of ['', 'L', 'LocalTest4', 'Different42']) {
-  Object.assign(registerForm, { username: 'normaluser', password: 'LocalTest42', repassword: confirmation });
-  handleRegister(event);
-  await new Promise(setImmediate);
-  assert.equal(submitted.length, 0, `confirmation ${JSON.stringify(confirmation)} must prevent submission`);
+  Object.assign(registerForm, { ...registration, repassword: confirmation });
+  await handleRegister(event);
 }
-Object.assign(registerForm, { username: 'normaluser', password: 'LocalTest42', repassword: 'LocalTest42' });
-// Editing the original password must also be checked at submit, even before another confirmation input event.
+Object.assign(registerForm, registration);
+// Editing the original password must also be checked at submit before another confirmation input event.
 registerForm.password = 'UpdatedTest42';
-handleRegister(event);
-await new Promise(setImmediate);
+await handleRegister(event);
 assert.equal(submitted.length, 0);
+assert.equal(actions.length, 0, 'invalid forms should not open a challenge');
 registerForm.repassword = 'UpdatedTest42';
-handleRegister(event);
-await new Promise(setImmediate);
-assert.equal(submitted.length, 1);
+cancelCaptcha = true;
+await handleRegister(event);
+assert.equal(submitted.length, 0, 'cancelled verification must not register');
+assert.equal(registerForm.password, 'UpdatedTest42', 'cancel must retain the registration draft');
+assert.equal(loading.value, false);
+
+cancelCaptcha = false;
+await Promise.all([handleRegister(event), handleRegister(event)]);
+assert.equal(submitted.length, 1, 'parallel clicks cannot submit twice');
 assert.equal(submitted[0].password, 'UpdatedTest42');
-assert.equal(registerForm.repassword, '', 'successful registration still clears the form');
-assert.deepEqual(navigations, ['setting'], 'unverified registration must lead to verification settings');
-for (const available of [false, true]) {
-  profile.value.contactVerificationAvailable = available;
-  contactVerified = available;
-  Object.assign(registerForm, { username: 'normaluser', password: 'LocalTest42', repassword: 'LocalTest42' });
-  handleRegister(event);
-  await new Promise(setImmediate);
-  assert.equal(navigations.length, 1, 'unavailable service or already verified account must not redirect');
+assert.equal(submitted[0].captcha_verify_param, 'fixture-proof-register');
+assert.equal(registerForm.repassword, '', 'successful registration clears the form');
+assert.deepEqual(navigations, [['setting', 'contact']], 'unverified registration must lead to contact onboarding');
+assert.equal(loginRequests.length, 0, 'registration receives a session without a second CAPTCHA');
+assert.equal(sessionRequests, 1);
+
+for (const mode of [
+  { contactVerificationAvailable: false, contactVerified: false, allowPhoneBind: true, accountVerifyMode: 'phone' },
+  { contactVerificationAvailable: true, contactVerified: true, allowPhoneBind: true, accountVerifyMode: 'phone' },
+  { contactVerificationAvailable: true, contactVerified: false, allowPhoneBind: false, accountVerifyMode: 'phone' },
+]) {
+  Object.assign(profile.value, mode);
+  contactVerified = mode.contactVerified;
+  Object.assign(registerForm, registration);
+  await handleRegister(event);
+  assert.equal(navigations.length, 1, 'unavailable phone binding or an already verified account must not redirect');
 }
+Object.assign(profile.value, { accountVerifyMode: 'email', allowPhoneBind: false, contactVerificationAvailable: true });
+Object.assign(registerForm, registration);
+contactVerified = false;
+await handleRegister(event);
+assert.deepEqual(navigations.at(-1), ['setting', 'contact'], 'email-only setups retain their existing onboarding');
+
+issueRegistrationToken = false;
+Object.assign(registerForm, registration);
+await handleRegister(event);
+assert.equal(messages.at(-1), 'auth.msg.registerSignIn');
+assert.equal(store.authModelTab.value, 'signin');
+assert.equal(loginForm.username, registration.username);
+assert.equal(loginForm.password, '', 'the password is not transferred to a different form');
+assert.equal(loginRequests.length, 0);
+
+Object.assign(loginForm, { username: registration.username, password: registration.password });
+cancelCaptcha = true;
+await handleLogin(event);
+assert.equal(loginRequests.length, 0, 'cancelled verification must not log in');
+assert.equal(loginForm.password, registration.password);
+cancelCaptcha = false;
+await handleLogin(event);
+assert.equal(loginRequests.length, 1);
+assert.equal(loginRequests[0].captcha_verify_param, 'fixture-proof-login');
+assert.equal(actions.at(-1), 'login');
+assert.equal(loginForm.password, '');
+assert.equal(token, 'synthetic-login-token');
+
+assert.match(source, /auth.msg.phoneVerificationNext/);
 assert.match(source, /auth.msg.verificationNext/);
 assert.match(source, /identity.guestVerifyUnavailable/);
-console.log('Registration validation and verification onboarding passed.');
+console.log('Login and registration CAPTCHA, recovery, and contact onboarding passed.');

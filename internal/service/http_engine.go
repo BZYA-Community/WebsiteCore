@@ -23,7 +23,7 @@ func newHTTPEngine(options httpEngineOptions) *gin.Engine {
 		e.HandleMethodNotAllowed = true
 		config := cors.DefaultConfig()
 		config.AllowAllOrigins = true
-		config.AddAllowHeaders("Authorization")
+		config.AddAllowHeaders("Authorization", trafficHeader)
 		e.Use(cors.New(config))
 	}
 	if options.Sentry {

@@ -44,6 +44,7 @@ func newWebEngine() *gin.Engine {
 	if err := e.SetTrustedProxies(trustedProxies); err != nil {
 		panic(fmt.Errorf("configure trusted proxies: %w", err))
 	}
+	registerTrafficCaptcha(e)
 	return e
 }
 

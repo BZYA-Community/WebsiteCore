@@ -123,7 +123,7 @@ test('V2 popup waits for initialization, allows user retry, then submits once', 
     if (proof === 'rejected') throw { code: 23101 };
     return 'created';
   });
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(f.options().SceneId, 'comment_test');
   assert.equal(f.options().mode, 'popup');
   f.tick(2099);
@@ -145,7 +145,7 @@ test('cancel or account switch before activation never submits a draft', async (
   const f = fixture();
   const submit = () => assert.fail('cannot submit cancelled draft');
   const cancelled = assert.rejects(f.submit('post', submit), /cancelled/);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(f.options().SceneId, 'post_test');
   f.tick(1000);
   f.cancel();
@@ -154,7 +154,7 @@ test('cancel or account switch before activation never submits a draft', async (
   assert.deepEqual(f.activations, []);
 
   const switched = assert.rejects(f.submit('post', submit), /cancelled/);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   f.setToken('bob-test');
   f.tick(2100);
   await switched;
@@ -164,7 +164,7 @@ test('cancel or account switch before activation never submits a draft', async (
 test('SDK error closes verification without making the write request', async () => {
   const f = fixture();
   const failed = assert.rejects(f.submit('post', () => assert.fail('cannot submit before provider pass')), /unavailable/);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   f.options().onError();
   f.tick(2100);
   await failed;
