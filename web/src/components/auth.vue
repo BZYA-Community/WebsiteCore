@@ -5,6 +5,9 @@
         preset="card"
         size="small"
         :mask-closable="false"
+        :close-on-esc="!loading"
+        :trap-focus="!loading"
+        :closable="!loading"
         :bordered="false"
         :style="{
             width: '360px',
@@ -17,6 +20,7 @@
                     <n-form
                             ref="loginRef"
                             :model="loginForm"
+                            :disabled="loading"
                             :rules="{
                                 username: {
                                     required: true,
@@ -58,14 +62,16 @@
                 </div>
                 <n-tabs
                     v-if="profile.allowUserRegister" 
-                    :default-value="authModelTab"
+                    :value="authModelTab"
+                    @update:value="changeTab"
                     size="large"
                     justify-content="space-evenly"
                 >
-                    <n-tab-pane name="signin"><template #tab>{{ t('auth.tab.signin') }}</template>
+                    <n-tab-pane name="signin" :disabled="loading"><template #tab>{{ t('auth.tab.signin') }}</template>
                         <n-form
                             ref="loginRef"
                             :model="loginForm"
+                            :disabled="loading"
                             :rules="{
                                 username: {
                                     required: true,
@@ -105,13 +111,14 @@
                             {{ t('auth.action.login') }}
                         </n-button>
                     </n-tab-pane>
-                    <n-tab-pane name="signup"><template #tab>{{ t('auth.tab.signup') }}</template>
-                        <n-alert :type="profile.contactVerificationAvailable ? 'info' : 'warning'" style="margin-bottom: 16px">
-                            {{ t(profile.contactVerificationAvailable ? 'auth.msg.verificationNext' : 'identity.guestVerifyUnavailable') }}
+                    <n-tab-pane name="signup" :disabled="loading"><template #tab>{{ t('auth.tab.signup') }}</template>
+                        <n-alert :type="onboardingMode ? 'info' : 'warning'" style="margin-bottom: 16px">
+                            {{ onboardingMode === 'phone' ? t('auth.msg.phoneVerificationNext') : onboardingMode === 'email' ? t('auth.msg.verificationNext') : t('identity.guestVerifyUnavailable') }}
                         </n-alert>
                         <n-form
                             ref="registerRef"
                             :model="registerForm"
+                            :disabled="loading"
                             :rules="registerRule"
                         >
                             <n-form-item-row :label="t('auth.field.registerUsername')" path="username">
@@ -167,6 +174,7 @@ import type { FormInst, FormItemRule } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
 import { useStoreProfile } from '@/store/profile';
+import { withWriteCaptcha } from '@/utils/write-captcha';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -176,7 +184,13 @@ const storeProfile = useStoreProfile();
 const { authModalShow, authModelTab } = storeToRefs(storeMain);
 const { profile } = storeToRefs(storeProfile);
 
+const onboardingMode = computed(() => {
+  if (!profile.value.contactVerificationAvailable) return undefined;
+  if (profile.value.accountVerifyMode === 'phone') return profile.value.allowPhoneBind ? 'phone' : undefined;
+  return 'email';
+});
 const loading = ref(false);
+const changeTab = (tab: string) => { if (!loading.value) storeMain.triggerAuthKey(tab); };
 const loginRef = ref<FormInst>();
 const loginForm = reactive({
   username: '',
@@ -210,85 +224,84 @@ const registerRule = computed(() => ({
     },
   ],
 }));
-const handleLogin = (e: Event) => {
+async function establishSession(token: string) {
+  localStorage.setItem(TOKEN_KEY, token);
+  try {
+    const session = await userInfo(token);
+    if (!session?.id || localStorage.getItem(TOKEN_KEY) !== token) throw new Error('Session unavailable');
+    storeUser.updateUserinfo(session);
+    return session;
+  } catch (err) {
+    if (localStorage.getItem(TOKEN_KEY) === token) storeUser.userLogout();
+    throw err;
+  }
+}
+
+const handleLogin = async (e: Event) => {
   e.preventDefault();
   e.stopPropagation();
-
-  loginRef.value?.validate((errors) => {
-    if (!errors) {
-      loading.value = true;
-
-      Api.v1.auth.post.login({
-        username: loginForm.username,
-        password: loginForm.password,
-      })
-        .then((res) => {
-          const token = res?.token || '';
-          // 写入用户信息
-          localStorage.setItem(TOKEN_KEY, token);
-
-          return userInfo(token);
-        })
-        .then((res) => {
-          window.$message.success(t('auth.msg.loginSuccess'));
-          loading.value = false;
-
-          storeUser.updateUserinfo(res);
-          storeMain.triggerAuth(false);
-          storeMain.doRefresh();
-          loginForm.username = '';
-          loginForm.password = '';
-        })
-        .catch((err) => {
-          loading.value = false;
-        });
-    }
-  });
+  const form = loginRef.value;
+  if (loading.value || !form) return;
+  loading.value = true;
+  try {
+    await form.validate();
+    const data = { username: loginForm.username, password: loginForm.password };
+    const response = await withWriteCaptcha('login', (proof) => Api.v1.auth.post.login(
+      proof === undefined ? data : { ...data, captcha_verify_param: proof },
+    ));
+    await establishSession(response.token);
+    window.$message.success(t('auth.msg.loginSuccess'));
+    storeMain.triggerAuth(false);
+    storeMain.doRefresh();
+    loginForm.username = '';
+    loginForm.password = '';
+  } catch {
+    // The API/widget reports errors. Leave the form ready to retry or cancel.
+  } finally {
+    loading.value = false;
+  }
 };
 
-const handleRegister = (e: Event) => {
+const handleRegister = async (e: Event) => {
   e.preventDefault();
   e.stopPropagation();
-
-  registerRef.value?.validate((errors) => {
-    if (!errors) {
-      loading.value = true;
-
-      Api.v1.auth.post.register({
-        username: registerForm.username,
-        password: registerForm.password,
-      })
-        .then((res) => {
-          return Api.v1.auth.post.login({
-            username: registerForm.username,
-            password: registerForm.password,
-          });
-        })
-        .then((res) => {
-          const token = res?.token || '';
-          // 写入用户信息
-          localStorage.setItem(TOKEN_KEY, token);
-
-          return userInfo(token);
-        })
-        .then((res) => {
-          window.$message.success(t('auth.msg.registerSuccess'));
-          loading.value = false;
-
-          storeUser.updateUserinfo(res);
-          storeMain.triggerAuth(false);
-          registerForm.username = '';
-          registerForm.password = '';
-          registerForm.repassword = '';
-          if (!res.contact_verified && profile.value.contactVerificationAvailable) {
-            void router.push({ name: 'setting' });
-          }
-        })
-        .catch((err) => {
-          loading.value = false;
-        });
+  const form = registerRef.value;
+  if (loading.value || !form) return;
+  loading.value = true;
+  try {
+    await form.validate();
+    const data = { username: registerForm.username, password: registerForm.password };
+    const response = await withWriteCaptcha('register', (proof) => Api.v1.auth.post.register(
+      proof === undefined ? data : { ...data, captcha_verify_param: proof },
+    ));
+    registerForm.username = '';
+    registerForm.password = '';
+    registerForm.repassword = '';
+    let session: Awaited<ReturnType<typeof establishSession>> | undefined;
+    if (response.token) {
+      try {
+        session = await establishSession(response.token);
+      } catch {
+        // The account was created. Offer sign-in instead of retrying registration.
+      }
     }
-  });
+    if (!session) {
+      loginForm.username = data.username;
+      storeMain.triggerAuthKey('signin');
+      window.$message.success(t('auth.msg.registerSignIn'));
+      return;
+    }
+    window.$message.success(t('auth.msg.registerSuccess'));
+    storeMain.triggerAuth(false);
+    storeMain.doRefresh();
+    if (!session.contact_verified && onboardingMode.value) {
+      await router.push({ name: 'setting', query: { onboarding: 'contact' } });
+    }
+  } catch {
+    // Leave values intact if verification or registration was not completed.
+  } finally {
+    loading.value = false;
+  }
 };
 
 </script>

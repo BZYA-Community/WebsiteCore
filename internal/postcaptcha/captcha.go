@@ -22,31 +22,39 @@ const (
 	Post Action = iota + 1
 	Comment
 	SMS
+	Login
+	Register
+	Traffic
 )
 
 var (
-	ErrRejected    = errors.New("publishing captcha was rejected")
-	ErrUnavailable = errors.New("publishing captcha is unavailable")
+	ErrRejected    = errors.New("captcha was rejected")
+	ErrUnavailable = errors.New("captcha is unavailable")
 	opaqueProof    = regexp.MustCompile(`^[A-Za-z0-9_+/-]+={0,2}$`)
 	captchaID      = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 )
 
 // PublicConfig contains widget settings only. Never serialize server credentials.
 type PublicConfig struct {
-	Region         string `json:"region"`
-	Prefix         string `json:"prefix"`
-	PostSceneID    string `json:"post_scene_id,omitempty"`
-	CommentSceneID string `json:"comment_scene_id,omitempty"`
-	SMSSceneID     string `json:"sms_scene_id,omitempty"`
-	Encrypted      bool   `json:"encrypted,omitempty"`
+	Region          string `json:"region"`
+	Prefix          string `json:"prefix"`
+	PostSceneID     string `json:"post_scene_id,omitempty"`
+	CommentSceneID  string `json:"comment_scene_id,omitempty"`
+	SMSSceneID      string `json:"sms_scene_id,omitempty"`
+	LoginSceneID    string `json:"login_scene_id,omitempty"`
+	RegisterSceneID string `json:"register_scene_id,omitempty"`
+	LoginEnabled    bool   `json:"login_enabled,omitempty"`
+	RegisterEnabled bool   `json:"register_enabled,omitempty"`
+	Encrypted       bool   `json:"encrypted,omitempty"`
 }
 
 type gateVerifier func(context.Context, string, string) error
 
 type Gate struct {
-	public PublicConfig
-	verify gateVerifier
-	ekey   []byte
+	public       PublicConfig
+	trafficScene string
+	verify       gateVerifier
+	ekey         []byte
 }
 
 var loadDefault = sync.OnceValues(func() (*Gate, error) {
@@ -79,11 +87,13 @@ func load(settings *conf.WriteCaptchaConf, debug bool) (*Gate, error) {
 		return nil, errors.New("write_captcha.allow_test_result requires App.RunMode debug")
 	}
 	public := PublicConfig{
-		Region:         strings.TrimSpace(settings.Region),
-		Prefix:         strings.TrimSpace(settings.Prefix),
-		PostSceneID:    strings.TrimSpace(settings.PostSceneID),
-		CommentSceneID: strings.TrimSpace(settings.CommentSceneID),
-		SMSSceneID:     strings.TrimSpace(settings.SMSSceneID),
+		Region:          strings.TrimSpace(settings.Region),
+		Prefix:          strings.TrimSpace(settings.Prefix),
+		PostSceneID:     strings.TrimSpace(settings.PostSceneID),
+		CommentSceneID:  strings.TrimSpace(settings.CommentSceneID),
+		SMSSceneID:      strings.TrimSpace(settings.SMSSceneID),
+		LoginSceneID:    strings.TrimSpace(settings.LoginSceneID),
+		RegisterSceneID: strings.TrimSpace(settings.RegisterSceneID),
 	}
 	if public.Region == "" {
 		public.Region = "cn"
@@ -103,6 +113,29 @@ func load(settings *conf.WriteCaptchaConf, debug bool) (*Gate, error) {
 	if public.SMSSceneID != "" && !captchaID.MatchString(public.SMSSceneID) {
 		return nil, errors.New("write_captcha.sms_scene_id is invalid")
 	}
+	if settings.TrafficLimit < 0 || settings.TrafficLimit > 1000000 {
+		return nil, errors.New("write_captcha.traffic_requests_per_minute must be between 0 and 1000000")
+	}
+	trafficScene := strings.TrimSpace(settings.TrafficSceneID)
+	if settings.TrafficLimit > 0 && trafficScene == "" {
+		return nil, errors.New("write_captcha.traffic_scene_id is required when traffic CAPTCHA is enabled")
+	}
+	seen := map[string]bool{public.PostSceneID: true, public.CommentSceneID: true, public.SMSSceneID: true}
+	for _, field := range []struct{ name, id string }{
+		{"login_scene_id", public.LoginSceneID}, {"register_scene_id", public.RegisterSceneID}, {"traffic_scene_id", trafficScene},
+	} {
+		if field.id == "" {
+			continue
+		}
+		if !captchaID.MatchString(field.id) || seen[field.id] {
+			return nil, errors.New("write_captcha." + field.name + " must be a valid, distinct CAPTCHA scene")
+		}
+		seen[field.id] = true
+	}
+	if settings.TrafficLimit == 0 {
+		trafficScene = ""
+	}
+	public.LoginEnabled, public.RegisterEnabled = public.LoginSceneID != "", public.RegisterSceneID != ""
 	id, secret := strings.TrimSpace(settings.AccessKeyID), strings.TrimSpace(settings.AccessKeySecret)
 	if id == "" || secret == "" {
 		return nil, errors.New("CAPTCHA RAM credentials are required")
@@ -128,7 +161,7 @@ func load(settings *conf.WriteCaptchaConf, debug bool) (*Gate, error) {
 		// SDK errors can include request or configuration details.
 		return nil, errors.New("cannot initialize the CAPTCHA provider")
 	}
-	return &Gate{public: public, ekey: ekey, verify: aliyunVerifier(client, settings.AllowTestResult)}, nil
+	return &Gate{public: public, trafficScene: trafficScene, ekey: ekey, verify: aliyunVerifier(client, settings.AllowTestResult)}, nil
 }
 
 func (g *Gate) Public() *PublicConfig {
@@ -139,8 +172,14 @@ func (g *Gate) Public() *PublicConfig {
 	if len(g.ekey) > 0 {
 		public.Encrypted = true
 		public.PostSceneID, public.CommentSceneID, public.SMSSceneID = "", "", ""
+		public.LoginSceneID, public.RegisterSceneID = "", ""
 	}
 	return &public
+}
+
+// Enabled reports whether an optional action has a configured CAPTCHA scene.
+func (g *Gate) Enabled(action Action) bool {
+	return g != nil && g.scene(action) != ""
 }
 
 func (g *Gate) scene(action Action) string {
@@ -151,6 +190,12 @@ func (g *Gate) scene(action Action) string {
 		return g.public.CommentSceneID
 	case SMS:
 		return g.public.SMSSceneID
+	case Login:
+		return g.public.LoginSceneID
+	case Register:
+		return g.public.RegisterSceneID
+	case Traffic:
+		return g.trafficScene
 	default:
 		return ""
 	}

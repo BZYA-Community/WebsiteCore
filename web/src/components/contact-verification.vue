@@ -1,5 +1,10 @@
 <template>
   <n-card :title="title" size="small" class="contact-card">
+    <div v-if="showOnboarding" ref="onboardingTarget" class="contact-onboarding">
+      <n-alert type="info" :title="t('auth.msg.registerSuccess')">
+        {{ mode === 'phone' ? t('auth.msg.phoneBindingPrompt') : t('auth.msg.emailBindingPrompt') }}
+      </n-alert>
+    </div>
     <n-space align="center" justify="space-between">
       <span>{{ currentAddress || t('setting.contact.notBound') }}</span>
       <n-tag :type="storeUser.userInfo.contact_verified ? 'success' : 'warning'" size="small">{{ storeUser.userInfo.contact_verified ? t('setting.contact.verified') : t('setting.contact.unverified') }}</n-tag>
@@ -23,7 +28,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
@@ -31,10 +37,17 @@ import { request } from '@/utils/request';
 import { withWriteCaptcha } from '@/utils/write-captcha';
 
 const { t } = useI18n();
+const route = useRoute();
 const storeUser = useStoreUser();
 const storeProfile = useStoreProfile();
 const profile = computed(() => storeProfile.profile);
 const mode = computed(() => profile.value.accountVerifyMode);
+const showOnboarding = computed(() => route.query.onboarding === 'contact'
+  && profile.value.contactVerificationAvailable
+  && (mode.value !== 'phone' || profile.value.allowPhoneBind)
+  && !storeUser.userInfo.contact_verified);
+const onboardingTarget = ref<HTMLElement>();
+watch(onboardingTarget, (target) => target?.scrollIntoView({ block: 'center' }), { flush: 'post' });
 const title = computed(() => mode.value === 'email' ? t('setting.contact.email') : t('setting.contact.phone'));
 const currentAddress = computed(() => mode.value === 'email' ? storeUser.userInfo.email : storeUser.userInfo.phone);
 const address = ref('');
@@ -79,7 +92,7 @@ onBeforeUnmount(() => clearInterval(timer));
 <style scoped>
 .contact-card { margin-top: -1px; border-radius: 0; }
 .code-row { display: flex; gap: 8px; width: 100%; }
-.contact-message { margin-bottom: 12px; }
+.contact-message, .contact-onboarding { margin-bottom: 12px; }
 p { line-height: 1.6; }
 @media (max-width: 420px) { .code-row { flex-wrap: wrap; } }
 </style>

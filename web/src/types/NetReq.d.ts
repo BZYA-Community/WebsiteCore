@@ -110,6 +110,10 @@ declare namespace NetReq {
     post_scene_id?: string;
     comment_scene_id?: string;
     sms_scene_id?: string;
+    login_scene_id?: string;
+    register_scene_id?: string;
+    login_enabled?: boolean;
+    register_enabled?: boolean;
     encrypted?: boolean;
   }
 
