@@ -92,10 +92,9 @@ func (s *chatSrv) GetChatContacts(req *web.GetChatContactsReq) (*web.GetChatCont
 		}
 	}
 
-	// 私信会话: 最近行按对端分组(行序 id DESC, 首次出现即该会话最新一条)
-	rows, err := s.Ds.GetRecentWhispers(req.Uid, 500)
+	rows, err := s.Ds.GetLatestWhispers(req.Uid)
 	if err != nil {
-		logrus.Errorf("Ds.GetRecentWhispers err: %s", err)
+		logrus.Errorf("Ds.GetLatestWhispers err: %s", err)
 		return nil, web.ErrGetMessagesFailed
 	}
 	unreadBySender, err := s.Ds.CountWhisperUnreadBySender(req.Uid)
@@ -103,17 +102,13 @@ func (s *chatSrv) GetChatContacts(req *web.GetChatContactsReq) (*web.GetChatCont
 		logrus.Errorf("Ds.CountWhisperUnreadBySender err: %s", err)
 		return nil, web.ErrGetMessagesFailed
 	}
-	seen := make(map[int64]bool, len(rows))
 	otherIDs := make([]int64, 0, len(rows))
 	for _, m := range rows {
 		otherID := m.SenderUserID
 		if otherID == req.Uid {
 			otherID = m.ReceiverUserID
 		}
-		if !seen[otherID] {
-			seen[otherID] = true
-			otherIDs = append(otherIDs, otherID)
-		}
+		otherIDs = append(otherIDs, otherID)
 	}
 	users, err := s.Ds.GetUsersByIDs(otherIDs)
 	if err != nil {
@@ -124,30 +119,24 @@ func (s *chatSrv) GetChatContacts(req *web.GetChatContactsReq) (*web.GetChatCont
 	for _, u := range users {
 		userMap[u.ID] = u
 	}
-	for _, m := range rows {
-		otherID := m.SenderUserID
-		if otherID == req.Uid {
-			otherID = m.ReceiverUserID
+	for i, m := range rows {
+		otherID := otherIDs[i]
+		u := userMap[otherID]
+		if u == nil {
+			continue
 		}
-		if seen[otherID] {
-			seen[otherID] = false // 只取首次出现(最新一条)
-			u := userMap[otherID]
-			if u == nil {
-				continue
-			}
-			resp.Contacts = append(resp.Contacts, web.ChatContactItem{
-				UserID:      u.ID,
-				Username:    u.Username,
-				Nickname:    u.Nickname,
-				Avatar:      dbr.ObjectURL(u.Avatar),
-				Roles:       u.RoleList(),
-				Identity:    u.DisplayIdentity(),
-				LastContent: m.Content,
-				LastTime:    m.CreatedOn,
-				LastFromMe:  m.SenderUserID == req.Uid,
-				Unread:      unreadBySender[otherID],
-			})
-		}
+		resp.Contacts = append(resp.Contacts, web.ChatContactItem{
+			UserID:      u.ID,
+			Username:    u.Username,
+			Nickname:    u.Nickname,
+			Avatar:      dbr.ObjectURL(u.Avatar),
+			Roles:       u.RoleList(),
+			Identity:    u.DisplayIdentity(),
+			LastContent: m.Content,
+			LastTime:    m.CreatedOn,
+			LastFromMe:  m.SenderUserID == req.Uid,
+			Unread:      unreadBySender[otherID],
+		})
 	}
 	return resp, nil
 }

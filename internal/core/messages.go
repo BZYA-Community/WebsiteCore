@@ -22,8 +22,8 @@ type MessageService interface {
 	ReadAllMessage(userId int64) error
 	GetMessages(userId int64, style cs.MessageStyle, limit, offset int) ([]*ms.MessageFormated, int64, error)
 
-	// GetRecentWhispers 我参与的全部私信最近limit行(会话列表分组用)
-	GetRecentWhispers(userID int64, limit int) ([]*ms.Message, error)
+	// GetLatestWhispers 每个私信会话的最新消息，按消息 ID 倒序
+	GetLatestWhispers(userID int64) ([]*ms.Message, error)
 	// CountWhisperUnreadBySender 按发送方统计我的私信未读数(会话角标)
 	CountWhisperUnreadBySender(userID int64) (map[int64]int64, error)
 	// GetWhisperHistory 与某人的私信双向历史(id倒序分页)

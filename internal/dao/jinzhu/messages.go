@@ -150,11 +150,15 @@ func (s *messageSrv) GetMessages(userId int64, style cs.MessageStyle, limit int,
 	return
 }
 
-// GetRecentWhispers 我参与的全部私信最近limit行(会话列表分组用)
-func (s *messageSrv) GetRecentWhispers(userID int64, limit int) (res []*ms.Message, err error) {
-	err = s.db.Table(_message_).
-		Where("(receiver_user_id=? OR sender_user_id=?) AND type=4 AND is_del=0", userID, userID).
-		Order("id DESC").Limit(limit).Find(&res).Error
+// GetLatestWhispers returns one latest message per peer across both directions.
+func (s *messageSrv) GetLatestWhispers(userID int64) (res []*ms.Message, err error) {
+	latest := s.db.Model(&dbr.Message{}).
+		Select("CASE WHEN sender_user_id = ? THEN receiver_user_id ELSE sender_user_id END AS peer, MAX(id) AS last_id", userID).
+		Where("(receiver_user_id = ? OR sender_user_id = ?) AND type = ? AND is_del = 0", userID, userID, ms.MsgTypeWhisper).
+		Group("peer")
+	err = s.db.Model(&dbr.Message{}).
+		Joins("JOIN (?) AS latest ON id = latest.last_id", latest).
+		Order("id DESC").Find(&res).Error
 	return
 }
 
