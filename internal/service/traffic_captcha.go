@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -91,16 +92,22 @@ func newTrafficGuard(limit int, provider trafficProvider) *trafficGuard {
 	return g
 }
 
-func registerTrafficCaptcha(e *gin.Engine) {
-	cfg := conf.WriteCaptchaSetting
-	if cfg == nil || strings.TrimSpace(cfg.Provider) != "aliyun" || cfg.TrafficLimit == 0 {
-		return
-	}
-	provider, err := postcaptcha.Default()
+// captchaWebEngineFactory validates the effective configuration before any Web
+// engine is constructed. Keep a distinct traffic guard for each HTTP engine.
+func captchaWebEngineFactory(settings *conf.WriteCaptchaConf, load func() (*postcaptcha.Gate, error)) (func() *gin.Engine, error) {
+	provider, err := load()
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("invalid write_captcha startup configuration: %w", err)
 	}
-	newTrafficGuard(cfg.TrafficLimit, provider).register(e)
+	if provider == nil || settings == nil || settings.TrafficLimit == 0 {
+		return newWebEngine, nil
+	}
+	limit := settings.TrafficLimit
+	return func() *gin.Engine {
+		e := newWebEngine()
+		newTrafficGuard(limit, provider).register(e)
+		return e
+	}, nil
 }
 
 func (g *trafficGuard) register(e *gin.Engine) {

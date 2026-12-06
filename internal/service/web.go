@@ -44,12 +44,11 @@ func newWebEngine() *gin.Engine {
 	if err := e.SetTrustedProxies(trustedProxies); err != nil {
 		panic(fmt.Errorf("configure trusted proxies: %w", err))
 	}
-	registerTrafficCaptcha(e)
 	return e
 }
 
-func newWebService() Service {
-	server := sharedHTTPServer(conf.WebServerSetting, newWebEngine)
+func newWebService(makeEngine func() *gin.Engine) Service {
+	server := sharedHTTPServer(conf.WebServerSetting, makeEngine)
 	return &webService{
 		baseHttpService: &baseHttpService{
 			server: server,
