@@ -17,6 +17,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/infra/avatar"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/web/assets"
 	"github.com/BZYA-Community/WebsiteCore/pkg/app"
@@ -32,9 +33,26 @@ const (
 	_MaxLoginErrTimes = 10
 )
 
+type authCaptchaGate interface {
+	captchaVerifier
+	Enabled(postcaptcha.Action) bool
+}
+
 type pubSrv struct {
 	api.UnimplementedPubServant
 	*base.DaoServant
+	captcha    authCaptchaGate
+	captchaErr error
+}
+
+func (s *pubSrv) checkAuthCaptcha(ctx context.Context, action postcaptcha.Action, proof string) error {
+	if s.captchaErr != nil {
+		return web.ErrWriteCaptchaUnavailable
+	}
+	if s.captcha == nil || !s.captcha.Enabled(action) {
+		return nil
+	}
+	return checkWriteCaptcha(ctx, s.captcha, action, proof)
 }
 
 // Contact codes require an authenticated account, including in phone mode.
@@ -71,6 +89,9 @@ func (s *pubSrv) Register(req *web.RegisterReq) (*web.RegisterResp, error) {
 	if _disallowUserRegister {
 		return nil, web.ErrDisallowUserRegister
 	}
+	if err := s.checkAuthCaptcha(req.RequestContext, postcaptcha.Register, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
 	// 用户名检查
 	if err := s.validUsername(req.Username); err != nil {
 		return nil, err
@@ -100,14 +121,29 @@ func (s *pubSrv) Register(req *web.RegisterReq) (*web.RegisterResp, error) {
 		logrus.Errorf("Ds.CreateUser err: %s", err)
 		return nil, web.ErrUserRegisterFailed
 	}
+	// A successful signup can start the session directly; do not ask the
+	// browser to submit another CAPTCHA immediately after signup.
+	token, err := app.GenerateToken(user)
+	if err != nil {
+		// The account already exists; keep registration successful and let the
+		// browser offer sign-in if the initial session could not be issued.
+		logrus.Errorf("registration token generation failed: %v", err)
+	}
 	return &web.RegisterResp{
 		UserId:   user.ID,
 		Username: user.Username,
+		Token:    token,
 	}, nil
 }
 
 func (s *pubSrv) Login(req *web.LoginReq) (*web.LoginResp, error) {
-	ctx := context.Background()
+	ctx := req.RequestContext
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := s.checkAuthCaptcha(ctx, postcaptcha.Login, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
 	user, err := s.Ds.GetUserByUsername(req.Username)
 	if err != nil {
 		logrus.Errorf("Ds.GetUserByUsername err:%s", err)
@@ -170,7 +206,10 @@ func (s *pubSrv) validUsername(username string) error {
 }
 
 func newPubSrv(s *base.DaoServant) api.Pub {
-	return &pubSrv{
-		DaoServant: s,
+	gate, err := postcaptcha.Default()
+	srv := &pubSrv{DaoServant: s, captchaErr: err}
+	if gate != nil {
+		srv.captcha = gate
 	}
+	return srv
 }

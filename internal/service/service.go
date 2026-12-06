@@ -5,8 +5,10 @@
 package service
 
 import (
-	"log"
+	"fmt"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/pkg/types"
 	"github.com/Masterminds/semver/v3"
 	"github.com/alimy/tryst/cfg"
@@ -34,25 +36,37 @@ func (baseService) String() string {
 	return ""
 }
 
-// MustInitService Initial service
-func MustInitService() []Service {
-	ss := newService()
+// InitService constructs and initializes the configured services before they listen.
+func InitService() ([]Service, error) {
+	ss, err := newService()
+	if err != nil {
+		return nil, err
+	}
 	for _, s := range ss {
 		if err := s.OnInit(); err != nil {
-			log.Fatalf("initial %s service error: %s", s.Name(), err)
+			return nil, fmt.Errorf("initialize %s: %w", s.Name(), err)
 		}
 	}
-	return ss
+	return ss, nil
 }
 
-func newService() (ss []Service) {
+func newService() ([]Service, error) {
+	var ss []Service
+	makeWebEngine := newWebEngine
+	if cfg.If("Web") || cfg.If("Frontend:Web") {
+		var err error
+		makeWebEngine, err = captchaWebEngineFactory(conf.WriteCaptchaSetting, postcaptcha.Default)
+		if err != nil {
+			return nil, err
+		}
+	}
 	// add all service if declared in features on config.yaml
 	cfg.In(cfg.Actions{
 		"Web": func() {
-			ss = append(ss, newWebService())
+			ss = append(ss, newWebService(makeWebEngine))
 		},
 		"Frontend:Web": func() {
-			ss = append(ss, newFrontendWebServiceService())
+			ss = append(ss, newFrontendWebServiceService(makeWebEngine))
 		},
 		"Docs": func() {
 			ss = append(ss, newDocsService())
@@ -64,5 +78,5 @@ func newService() (ss []Service) {
 			ss = append(ss, newMetricsService())
 		},
 	})
-	return
+	return ss, nil
 }

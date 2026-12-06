@@ -116,6 +116,10 @@ write_captcha:
   post_scene_id: ""
   comment_scene_id: ""
   sms_scene_id: "" # required when phone verification and write_captcha are enabled
+  login_scene_id: "" # separate scene; empty keeps the old login behavior
+  register_scene_id: "" # separate scene; empty keeps the old registration behavior
+  traffic_scene_id: "" # separate scene; required when the threshold is positive
+  traffic_requests_per_minute: 0 # 0 disables high-traffic challenges
   access_key_id: ""
   access_key_secret: ""
   ekey: "" # optional Base64 scene key; set for Alibaba V3 encrypted mode

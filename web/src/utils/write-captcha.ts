@@ -4,7 +4,9 @@ import i18n from '@/locales';
 import './write-captcha.css';
 import { request } from '@/utils/request';
 
-type Action = 'post' | 'comment' | 'sms';
+type Action = 'post' | 'comment' | 'sms' | 'login' | 'register';
+type Scene = { scene_id: string; encrypted_scene_id?: string };
+type TrafficScene = Scene & { region: string; prefix: string };
 type VerifyResult = { captchaResult: boolean; bizResult?: boolean };
 type Widget = { destroyCaptcha(): void };
 type Options = {
@@ -36,7 +38,7 @@ const SDK_TIMEOUT = 12000;
 const CHALLENGE_TIMEOUT = 120000;
 const FIRST_ACTIVATION_DELAY = 2100;
 let sdkRequest: Promise<Init> | undefined;
-let active = false;
+let active: Promise<void> | undefined;
 
 function loadSDK(region: string, prefix: string): Promise<Init> {
   if (sdk.initAliyunCaptcha) return Promise.resolve(sdk.initAliyunCaptcha);
@@ -225,48 +227,84 @@ function openPopup<T>(
   });
 }
 
-/** A protected write submits with the provider proof; only HTTP success clears the draft. */
-export async function withWriteCaptcha<T>(action: Action, submit: (proof?: string) => Promise<T>): Promise<T> {
-  const config = useStoreProfile().profile.writeCaptcha;
-  if (!config) return submit();
+async function runPopup<T>(
+  getWidget: () => Promise<{ init: Init; scene: string; encrypted?: string }>,
+  submit: (proof: string) => Promise<T>,
+): Promise<T> {
   if (active) throw new Error('CAPTCHA is already open');
-  active = true;
+  let release!: () => void;
+  active = new Promise<void>((resolve) => { release = resolve; });
   const token = localStorage.getItem(TOKEN_KEY);
   const route = window.location.href;
   try {
-    let init: Init;
-    try {
-      init = await loadSDK(config.region, config.prefix);
-    } catch (err) {
+    const { init, scene, encrypted } = await getWidget();
+    if (!scene) {
       unavailable();
-      throw err;
+      throw new Error('Missing CAPTCHA scene');
     }
     if (localStorage.getItem(TOKEN_KEY) !== token || window.location.href !== route) {
       throw new Error('CAPTCHA cancelled');
     }
-    let scene = { post: config.post_scene_id, comment: config.comment_scene_id, sms: config.sms_scene_id }[action];
+    return await openPopup(init, scene, encrypted, submit, token, route);
+  } finally {
+    active = undefined;
+    release();
+  }
+}
+
+async function initialize(region: string, prefix: string) {
+  try {
+    return await loadSDK(region, prefix);
+  } catch (err) {
+    unavailable();
+    throw err;
+  }
+}
+
+/** A protected write submits with the provider proof; only HTTP success clears the draft. */
+export async function withWriteCaptcha<T>(action: Action, submit: (proof?: string) => Promise<T>): Promise<T> {
+  const config = useStoreProfile().profile.writeCaptcha;
+  if (!config || (action === 'login' && !config.login_enabled) ||
+      (action === 'register' && !config.register_enabled)) return submit();
+  return runPopup(async () => {
+    const init = await initialize(config.region, config.prefix);
+    let scene = {
+      post: config.post_scene_id, comment: config.comment_scene_id, sms: config.sms_scene_id,
+      login: config.login_scene_id, register: config.register_scene_id,
+    }[action];
     let encrypted: string | undefined;
     if (config.encrypted) {
-      const widget = await request<never, { scene_id: string; encrypted_scene_id: string }>({
-        method: 'get',
-        url: '/v1/write-captcha/' + action,
-      });
+      const widget = await request<never, Scene>({ method: 'get', url: '/v1/write-captcha/' + action });
       scene = widget?.scene_id;
       encrypted = widget?.encrypted_scene_id;
       if (!encrypted) {
         unavailable();
         throw new Error('Missing encrypted CAPTCHA scene');
       }
-      if (localStorage.getItem(TOKEN_KEY) !== token || window.location.href !== route) {
-        throw new Error('CAPTCHA cancelled');
-      }
     }
-    if (!scene) {
-      unavailable();
-      throw new Error('Missing CAPTCHA scene');
-    }
-    return await openPopup(init, scene, encrypted, submit, token, route);
-  } finally {
-    active = false;
+    return { init, scene: scene || '', encrypted };
+  }, submit);
+}
+
+export async function verifyTrafficCaptcha(): Promise<{ clearance: string; expires_in: number }> {
+  // A blocked business write unwinds its own CAPTCHA first. Never display
+  // two provider widgets or require a write callback to wait for itself.
+  const route = window.location.href;
+  const token = localStorage.getItem(TOKEN_KEY);
+  while (active) await active;
+  if (window.location.href !== route || localStorage.getItem(TOKEN_KEY) !== token) {
+    throw new Error('CAPTCHA cancelled');
   }
+  return runPopup(async () => {
+    const widget = await request<never, TrafficScene>({ method: 'get', url: '/v1/write-captcha/traffic' });
+    return {
+      init: await initialize(widget.region, widget.prefix),
+      scene: widget.scene_id,
+      encrypted: widget.encrypted_scene_id || undefined,
+    };
+  }, (proof) => request({
+    method: 'post',
+    url: '/v1/write-captcha/traffic',
+    data: { captcha_verify_param: proof },
+  }));
 }

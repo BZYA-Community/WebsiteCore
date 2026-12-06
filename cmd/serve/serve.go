@@ -213,7 +213,11 @@ func serveRun(_cmd *cobra.Command, _args []string) {
 	sitesetting.Bootstrap(_cmd.Context(), conf.MustGormDB())
 	ensureGhostAvatar()
 	ensureOperatorAccount()
-	ss := service.MustInitService()
+	ss, err := service.InitService()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	if len(ss) < 1 {
 		fmt.Fprintln(color.Output, "no service need start so just exit")
 		return
