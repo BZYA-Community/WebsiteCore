@@ -101,6 +101,7 @@ func setupSetting(suite []string, noDefault bool) error {
 		"projects":          &ProjectSetting,
 		"account_verify":    &AccountVerifySetting,
 		"write_captcha":     &WriteCaptchaSetting,
+		"account_security":  &AccountSecuritySetting,
 		"uploads":           &UploadSetting,
 	}
 	for k, v := range objects {

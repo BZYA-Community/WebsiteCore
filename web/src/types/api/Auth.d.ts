@@ -27,7 +27,8 @@ declare namespace Api {
 
         namespace NetReq {
             interface AuthUserLogin {
-                token: string;
+                token?: string;
+                two_factor_ticket?: string;
             }
 
             interface AuthUserRegister {

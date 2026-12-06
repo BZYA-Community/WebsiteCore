@@ -28,6 +28,11 @@ var routeRules = func() map[string]routeRule {
 	add(authz.ProfileEdit, true, "GET /v1/user/info", "GET /v1/user/messages", "POST /v1/user/message/read", "POST /v1/user/message/readall", "POST /v1/user/phone", "POST /v1/user/password", "POST /v1/user/nickname", "POST /v1/user/avatar", "GET /v1/user/msgcount/unread", "GET /v1/user/chat/contacts", "GET /v1/user/chat/history")
 	// Session introspection remains available even when all feature grants are revoked.
 	rules["GET /v1/user/info"] = routeRule{Login: true}
+	for _, route := range []string{"GET /v1/user/security",
+		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
+		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove"} {
+		rules[route] = routeRule{Login: true}
+	}
 	rules["POST /v1/user/contact/code"] = routeRule{Login: true}
 	rules["GET /v1/write-captcha/sms"] = routeRule{Login: true}
 	rules["POST /v1/user/contact/verify"] = routeRule{Login: true}

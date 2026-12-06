@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const Schema = require('async-validator').default;
 const source = fs.readFileSync(new URL('../src/components/auth.vue', import.meta.url), 'utf8');
 const script = parse(source).descriptor.scriptSetup.content.replace(/^import .*;\r?$/gm, '');
-const code = ts.transpileModule(`${script}\nmodule.exports = { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, loading };`, {
+const code = ts.transpileModule(`${script}\nmodule.exports = { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, handleTwoFactor, twoFactorTicket, twoFactorCode, loading };`, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 const submitted = [];
@@ -22,10 +22,13 @@ const profile = vue.ref({ accountVerifyMode: 'phone', allowPhoneBind: true, cont
 let contactVerified = false;
 let cancelCaptcha = false;
 let issueRegistrationToken = true;
+let requireTwoFactor = false;
+let rejectTwoFactor = false;
 let sessionRequests = 0;
 let token = null;
 const store = {
   authModelTab: vue.ref('signup'),
+  authModalShow: vue.ref(true),
   triggerAuthKey(value) { this.authModelTab.value = value; },
   triggerAuth() {},
   updateUserinfo() {},
@@ -39,6 +42,13 @@ vm.runInNewContext(code, {
   useStoreProfile: () => ({ profile }),
   useRouter: () => ({ push: ({name, query}) => { navigations.push([name, query?.onboarding]); return Promise.resolve(); } }),
   storeToRefs: (value) => value,
+  supportsPasskeys: () => false,
+  finishTwoFactor: async (ticket, code) => {
+    assert.equal(ticket, 'fixture-stage-token');
+    assert.equal(code, '123456');
+    if (rejectTwoFactor) throw new Error('invalid code');
+    return { token: 'synthetic-verified-token' };
+  },
   withWriteCaptcha: async (action, submit) => {
     actions.push(action);
     if (cancelCaptcha) throw new Error('CAPTCHA cancelled');
@@ -51,7 +61,7 @@ vm.runInNewContext(code, {
     },
     login: async (value) => {
       loginRequests.push({ ...value });
-      return { token: 'synthetic-login-token' };
+      return requireTwoFactor ? { two_factor_ticket: 'fixture-stage-token' } : { token: 'synthetic-login-token' };
     },
   } } } },
   TOKEN_KEY: 'test', localStorage: { setItem(_key, value) { token = value; }, getItem: () => token },
@@ -62,7 +72,7 @@ vm.runInNewContext(code, {
   },
   window: { $message: { success: (message) => messages.push(message) } },
 });
-const { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, loading } = module.exports;
+const { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, handleTwoFactor, twoFactorTicket, twoFactorCode, loading } = module.exports;
 // Naive UI submits all rules through async-validator, independently of input triggers.
 registerRef.value = {
   validate() { return new Schema(registerRule.value).validate(registerForm); },
@@ -141,3 +151,22 @@ assert.match(source, /auth.msg.phoneVerificationNext/);
 assert.match(source, /auth.msg.verificationNext/);
 assert.match(source, /identity.guestVerifyUnavailable/);
 console.log('Login and registration CAPTCHA, recovery, and contact onboarding passed.');
+
+requireTwoFactor = true;
+token = null;
+Object.assign(loginForm, { username: registration.username, password: registration.password });
+await handleLogin(event);
+assert.equal(twoFactorTicket.value, 'fixture-stage-token');
+assert.equal(token, null, 'the first factor does not write a session token');
+twoFactorCode.value = '123456';
+rejectTwoFactor = true;
+await handleTwoFactor();
+assert.equal(token, null);
+assert.equal(twoFactorTicket.value, '', 'failed step-up consumes the ticket');
+rejectTwoFactor = false;
+Object.assign(loginForm, { username: registration.username, password: registration.password });
+await handleLogin(event);
+twoFactorCode.value = '123456';
+await handleTwoFactor();
+assert.equal(twoFactorTicket.value, '');
+assert.equal(token, 'synthetic-verified-token');

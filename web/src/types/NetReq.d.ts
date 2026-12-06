@@ -119,6 +119,8 @@ declare namespace NetReq {
 
   interface SiteProfile {
     write_captcha?: WriteCaptcha | null;
+    passkey_available?: boolean;
+    totp_available?: boolean;
     courses_enabled: boolean;
     projects_enabled: boolean;
     account_verify_mode: 'email' | 'phone';

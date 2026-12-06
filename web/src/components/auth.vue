@@ -15,7 +15,16 @@
     >
         <div class="auth-wrap">
             <n-card :bordered="false">
-                <div v-if="!profile.allowUserRegister">
+                <n-space v-if="twoFactorTicket" vertical>
+                    <p>{{ t('security.loginHelp') }}</p>
+                    <n-input v-model:value="twoFactorCode" :placeholder="t('security.code')"
+                        :input-props="{ autocomplete: 'one-time-code', 'aria-label': t('security.code') }"
+                        :maxlength="40" :disabled="loading" @keyup.enter.prevent="handleTwoFactor" />
+                    <n-button type="primary" block :loading="loading" :disabled="!twoFactorCode.trim()"
+                        @click="handleTwoFactor">{{ t('security.verify') }}</n-button>
+                    <n-button text :disabled="loading" @click="clearTwoFactor">{{ t('security.backToLogin') }}</n-button>
+                </n-space>
+                <div v-else-if="!profile.allowUserRegister">
                     <n-space justify="center"><n-h3><n-text type="success">{{ t('auth.title.login') }}</n-text></n-h3></n-space>
                     <n-form
                             ref="loginRef"
@@ -61,7 +70,7 @@
                         </n-button>
                 </div>
                 <n-tabs
-                    v-if="profile.allowUserRegister" 
+                    v-else
                     :value="authModelTab"
                     @update:value="changeTab"
                     size="large"
@@ -158,13 +167,18 @@
                         </n-button>
                     </n-tab-pane>
                 </n-tabs>
+                <n-button v-if="!twoFactorTicket && profile.passkeyAvailable && passkeySupported
+                    && (!profile.allowUserRegister || authModelTab === 'signin')"
+                    block secondary class="passkey-action" :loading="loading" @click="handlePasskeyLogin">
+                    {{ t('security.passkeyLogin') }}
+                </n-button>
             </n-card>
         </div>
     </n-modal>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useStoreMain } from '@/store/main';
@@ -175,6 +189,7 @@ import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
 import { useStoreProfile } from '@/store/profile';
 import { withWriteCaptcha } from '@/utils/write-captcha';
+import { finishTwoFactor, loginWithPasskey, supportsPasskeys, type LoginResult } from '@/utils/account-security';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -190,6 +205,14 @@ const onboardingMode = computed(() => {
   return 'email';
 });
 const loading = ref(false);
+const twoFactorTicket = ref('');
+const twoFactorCode = ref('');
+const passkeySupported = supportsPasskeys();
+function clearTwoFactor() {
+  twoFactorTicket.value = '';
+  twoFactorCode.value = '';
+}
+watch(authModalShow, (show) => { if (!show) clearTwoFactor(); });
 const changeTab = (tab: string) => { if (!loading.value) storeMain.triggerAuthKey(tab); };
 const loginRef = ref<FormInst>();
 const loginForm = reactive({
@@ -249,18 +272,52 @@ const handleLogin = async (e: Event) => {
     const response = await withWriteCaptcha('login', (proof) => Api.v1.auth.post.login(
       proof === undefined ? data : { ...data, captcha_verify_param: proof },
     ));
-    await establishSession(response.token);
-    window.$message.success(t('auth.msg.loginSuccess'));
-    storeMain.triggerAuth(false);
-    storeMain.doRefresh();
-    loginForm.username = '';
-    loginForm.password = '';
+    await handleFirstFactor(response);
   } catch {
     // The API/widget reports errors. Leave the form ready to retry or cancel.
   } finally {
     loading.value = false;
   }
 };
+
+async function handleFirstFactor(result: LoginResult) {
+  loginForm.password = '';
+  if (result.two_factor_ticket) {
+    twoFactorTicket.value = result.two_factor_ticket;
+    return;
+  }
+  if (!result.token) throw new Error('Session unavailable');
+  await establishSession(result.token);
+  clearTwoFactor();
+  window.$message.success(t('auth.msg.loginSuccess'));
+  storeMain.triggerAuth(false);
+  storeMain.doRefresh();
+  loginForm.username = '';
+}
+async function handlePasskeyLogin() {
+  if (loading.value || !passkeySupported) return;
+  loading.value = true;
+  try {
+    await handleFirstFactor(await withWriteCaptcha('login', (proof) => loginWithPasskey(proof)));
+  } catch (error) {
+    if (error instanceof DOMException && error.name !== 'NotAllowedError' && error.name !== 'AbortError') {
+      window.$message.error(t('security.passkeyError'));
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+async function handleTwoFactor() {
+  if (loading.value || !twoFactorTicket.value || !twoFactorCode.value.trim()) return;
+  loading.value = true;
+  try {
+    await handleFirstFactor(await finishTwoFactor(twoFactorTicket.value, twoFactorCode.value.trim()));
+  } catch {
+    clearTwoFactor();
+  } finally {
+    loading.value = false;
+  }
+}
 
 const handleRegister = async (e: Event) => {
   e.preventDefault();
@@ -307,6 +364,7 @@ const handleRegister = async (e: Event) => {
 </script>
 
 <style lang="less" scoped>
+.passkey-action { margin-top: 12px; }
 .auth-wrap {
     margin-top: -30px;
 }
