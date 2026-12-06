@@ -19,6 +19,7 @@ type siteSrv struct {
 	api.UnimplementedSiteServant
 	*base.BaseServant
 	settings *sitesetting.Service
+	security *accountSecurity
 }
 
 func (s *siteSrv) Profile() (*web.SiteProfileResp, error) {
@@ -31,6 +32,10 @@ func (s *siteSrv) Profile() (*web.SiteProfileResp, error) {
 		return nil, err
 	}
 	profile.WriteCaptcha = gate.Public()
+	if s.security != nil {
+		profile.PasskeyAvailable = s.security.config.WebAuthn != nil
+		profile.TOTPAvailable = s.security.config.TOTP != nil
+	}
 	return profile, nil
 }
 
@@ -40,9 +45,10 @@ func (*siteSrv) Version() (*web.VersionResp, error) {
 	}, nil
 }
 
-func newSiteSrv(settings *sitesetting.Service) api.Site {
+func newSiteSrv(settings *sitesetting.Service, security *accountSecurity) api.Site {
 	return &siteSrv{
 		BaseServant: base.NewBaseServant(),
 		settings:    settings,
+		security:    security,
 	}
 }
