@@ -45,7 +45,7 @@ func TestObjectKeysMigrationAfterMessageStream(t *testing.T) {
 			(902,2,'https://bucket.example.test/public/image/literal.png'),
 			(903,3,'https://third.example.test/public/image/external.png')`)
 	}
-	if err := runner.Up(); err != nil {
+	if err := runner.Migrate(41); err != nil {
 		t.Fatal(err)
 	}
 	if v, dirty, err := runner.Version(); v != 41 || dirty || err != nil {
@@ -80,7 +80,7 @@ func TestObjectKeysMigrationAfterMessageStream(t *testing.T) {
 	for _, table := range []string{"p_comment_content", "p_course_comment_content"} {
 		check("https://bucket.example.test/public/image/comment.png", "SELECT content FROM "+table+" WHERE id=901")
 	}
-	if err := runner.Up(); err != nil {
+	if err := runner.Migrate(41); err != nil {
 		t.Fatal(err)
 	}
 	check("public/avatar/default/a.png", "SELECT snapshot FROM p_review_task WHERE target_id=901 AND kind='avatar'")

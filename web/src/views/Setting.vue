@@ -62,6 +62,7 @@
         </n-card>
 
         <contact-verification />
+        <account-security />
 
         <n-card v-if="allowActivation" :title="t('setting.activation.title')" size="small" class="setting-card">
             <div
@@ -237,6 +238,7 @@ import type {
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
 import ContactVerification from '@/components/contact-verification.vue';
+import AccountSecurity from '@/components/account-security.vue';
 import { storeToRefs } from 'pinia';
 import { Api, request } from '@/utils/request';
 import { userInfo as fetchUserInfo } from '@/api/auth';

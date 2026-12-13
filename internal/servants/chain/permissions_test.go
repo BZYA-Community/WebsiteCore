@@ -74,6 +74,14 @@ func TestEveryProtectedRouteHasPolicy(t *testing.T) {
 	// These non-cacheable, bootstrap-only endpoints are registered directly
 	// in the web servant rather than by the resource-route generator.
 	found := map[string]bool{"GET /v1/write-captcha/post": true, "GET /v1/write-captcha/comment": true, "GET /v1/write-captcha/sms": true}
+	for _, route := range []string{"GET /v1/user/security",
+		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
+		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove"} {
+		found[route] = true
+		if !routeRules[route].Login {
+			t.Errorf("account security route does not require login: %s", route)
+		}
+	}
 	for _, path := range files {
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {

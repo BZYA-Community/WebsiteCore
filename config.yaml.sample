@@ -125,3 +125,9 @@ write_captcha:
   ekey: "" # optional Base64 scene key; set for Alibaba V3 encrypted mode
   security_token: "" # only for temporary STS credentials
   allow_test_result: false # isolated debug tests only
+
+# Optional account login security. Set the full browser origin with no trailing slash.
+account_security:
+  passkey_origin: "" # e.g. https://forum.example.com
+  passkey_rp_id: "" # e.g. forum.example.com
+  totp_encryption_key: "" # openssl rand -base64 32; keep a secure backup

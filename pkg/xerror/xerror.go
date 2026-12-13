@@ -99,17 +99,17 @@ func HttpStatusCode(e error) (statusCode int, code int) {
 		UnauthorizedTokenGenerate.StatusCode(),
 		UnauthorizedTokenTimeout.StatusCode(), 20006: // Disabled accounts cannot authenticate.
 		statusCode = http.StatusUnauthorized
-	case TooManyRequests.StatusCode():
+	case TooManyRequests.StatusCode(), 23204:
 		statusCode = http.StatusTooManyRequests
 	case 20007, 20022, 20023, 23101, 30018:
 		// 无权限执行请求/无管理权限/无审核权限/功能未启用
 		statusCode = http.StatusForbidden
-	case 23102:
+	case 23102, 23202:
 		statusCode = http.StatusServiceUnavailable
 	case 11003:
 		// 运维角色保护(web.ErrRoleChangeNoPermission) 非运维账号无权变更 HTTP映射403
 		statusCode = http.StatusForbidden
-	case 20001, 20002, 20003:
+	case 20001, 20002, 20003, 23201, 23203:
 		// 注册用户名校验(已存在/长度/字符) 属客户端输入问题 HTTP映射400
 		statusCode = http.StatusBadRequest
 	case 30016, 30017, 30019, 30024:
