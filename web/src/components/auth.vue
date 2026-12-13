@@ -1,4 +1,5 @@
 <template>
+    <!-- Suspending the focus trap for CAPTCHA re-creates the card. Keep it in place on submit. -->
     <n-modal
         v-model:show="authModalShow"
         class="auth-card"
@@ -7,171 +8,170 @@
         :mask-closable="false"
         :close-on-esc="!loading"
         :trap-focus="!loading"
+        :internal-appear="false"
         :closable="!loading"
         :bordered="false"
-        :style="{
-            width: '360px',
-        }"
+        :aria-label="twoFactorTicket ? t('security.title') : t(gitHubIntent === 'signup' ? 'auth.tab.signup' : 'auth.title.login')"
+        :aria-busy="loading"
+        style="width: min(360px, calc(100vw - 24px))"
+        header-style="min-height: 40px; padding: 0 16px"
     >
-        <div class="auth-wrap">
-            <n-card :bordered="false">
-                <two-factor-proof v-if="twoFactorTicket" v-model:code="twoFactorCode" :busy="loading"
-                    @verify="handleTwoFactor" @cancel="clearTwoFactor" />
-                <div v-else-if="!profile.allowUserRegister">
-                    <n-space justify="center"><n-h3><n-text type="success">{{ t('auth.title.login') }}</n-text></n-h3></n-space>
-                    <n-form
-                            ref="loginRef"
-                            :model="loginForm"
-                            :disabled="loading"
-                            :rules="{
-                                username: {
-                                    required: true,
-                                    message: t('auth.rule.usernameRequired'),
-                                },
-                                password: {
-                                    required: true,
-                                    message: t('auth.rule.passwordRequired'),
-                                },
-                            }"
-                        >
-                            <n-form-item-row :label="t('auth.field.username')" path="username">
-                                <n-input
-                                    v-model:value="loginForm.username"
-                                    :placeholder="t('auth.placeholder.username')"
-                                    @keyup.enter.prevent="handleLogin"
-                                />
-                            </n-form-item-row>
-                            <n-form-item-row :label="t('auth.field.password')" path="password">
-                                <n-input
-                                    type="password"
-                                    show-password-on="click"
-                                    v-model:value="loginForm.password"
-                                    :placeholder="t('auth.placeholder.password')"
-                                    @keyup.enter.prevent="handleLogin"
-                                />
-                            </n-form-item-row>
-                        </n-form>
-                        <n-button
-                            type="primary"
-                            block
-                            secondary
-                            strong
-                            :loading="loading"
-                            @click="handleLogin"
-                        >
-                            {{ t('auth.action.login') }}
-                        </n-button>
-                </div>
-                <n-tabs
-                    v-else
-                    :value="authModelTab"
-                    @update:value="changeTab"
-                    size="large"
-                    justify-content="space-evenly"
+        <template #header><span aria-hidden="true" /></template>
+        <two-factor-proof v-if="twoFactorTicket" v-model:code="twoFactorCode" :busy="loading"
+            @verify="handleTwoFactor" @cancel="clearTwoFactor" />
+        <div v-else-if="!profile.allowUserRegister">
+            <n-space justify="center"><n-h3><n-text type="success">{{ t('auth.title.login') }}</n-text></n-h3></n-space>
+            <n-form
+                    ref="loginRef"
+                    :model="loginForm"
+                    :disabled="loading"
+                    :rules="{
+                        username: {
+                            required: true,
+                            message: t('auth.rule.usernameRequired'),
+                        },
+                        password: {
+                            required: true,
+                            message: t('auth.rule.passwordRequired'),
+                        },
+                    }"
                 >
-                    <n-tab-pane name="signin" :disabled="loading"><template #tab>{{ t('auth.tab.signin') }}</template>
-                        <n-form
-                            ref="loginRef"
-                            :model="loginForm"
-                            :disabled="loading"
-                            :rules="{
-                                username: {
-                                    required: true,
-                                    message: t('auth.rule.usernameRequired'),
-                                },
-                                password: {
-                                    required: true,
-                                    message: t('auth.rule.passwordRequired'),
-                                },
-                            }"
-                        >
-                            <n-form-item-row :label="t('auth.field.username')" path="username">
-                                <n-input
-                                    v-model:value="loginForm.username"
-                                    :placeholder="t('auth.placeholder.username')"
-                                    @keyup.enter.prevent="handleLogin"
-                                />
-                            </n-form-item-row>
-                            <n-form-item-row :label="t('auth.field.password')" path="password">
-                                <n-input
-                                    type="password"
-                                    show-password-on="click"
-                                    v-model:value="loginForm.password"
-                                    :placeholder="t('auth.placeholder.password')"
-                                    @keyup.enter.prevent="handleLogin"
-                                />
-                            </n-form-item-row>
-                        </n-form>
-                        <n-button
-                            type="primary"
-                            block
-                            secondary
-                            strong
-                            :loading="loading"
-                            @click="handleLogin"
-                        >
-                            {{ t('auth.action.login') }}
-                        </n-button>
-                    </n-tab-pane>
-                    <n-tab-pane name="signup" :disabled="loading"><template #tab>{{ t('auth.tab.signup') }}</template>
-                        <n-alert :type="onboardingMode ? 'info' : 'warning'" style="margin-bottom: 16px">
-                            {{ onboardingMode === 'phone' ? t('auth.msg.phoneVerificationNext') : onboardingMode === 'email' ? t('auth.msg.verificationNext') : t('identity.guestVerifyUnavailable') }}
-                        </n-alert>
-                        <n-form
-                            ref="registerRef"
-                            :model="registerForm"
-                            :disabled="loading"
-                            :rules="registerRule"
-                        >
-                            <n-form-item-row :label="t('auth.field.registerUsername')" path="username">
-                                <n-input
-                                    v-model:value="registerForm.username"
-                                    :placeholder="t('auth.placeholder.registerUsername')"
-                                />
-                            </n-form-item-row>
-                            <n-form-item-row :label="t('auth.field.password')" path="password">
-                                <n-input
-                                    type="password"
-                                    show-password-on="click"
-                                    :placeholder="t('auth.placeholder.registerPassword')"
-                                    v-model:value="registerForm.password"
-                                    @keyup.enter.prevent="handleRegister"
-                                />
-                            </n-form-item-row>
-                            <n-form-item-row :label="t('auth.field.repassword')" path="repassword">
-                                <n-input
-                                    type="password"
-                                    show-password-on="click"
-                                    :placeholder="t('auth.placeholder.repassword')"
-                                    v-model:value="registerForm.repassword"
-                                    @keyup.enter.prevent="handleRegister"
-                                />
-                            </n-form-item-row>
-                        </n-form>
-                        <n-button
-                            type="primary"
-                            block
-                            secondary
-                            strong
-                            :loading="loading"
-                            @click="handleRegister"
-                        >
-                            {{ t('auth.action.register') }}
-                        </n-button>
-                    </n-tab-pane>
-                </n-tabs>
-                <n-button v-if="!twoFactorTicket && profile.passkeyAvailable && passkeySupported
-                    && (!profile.allowUserRegister || authModelTab === 'signin')"
-                    block secondary class="auth-provider-action" :loading="loading" @click="handlePasskeyLogin">
-                    {{ t('security.passkeyLogin') }}
+                    <n-form-item-row :label="t('auth.field.username')" path="username">
+                        <n-input
+                            v-model:value="loginForm.username"
+                            :placeholder="t('auth.placeholder.username')"
+                            @keyup.enter.prevent="handleLogin"
+                        />
+                    </n-form-item-row>
+                    <n-form-item-row :label="t('auth.field.password')" path="password">
+                        <n-input
+                            type="password"
+                            show-password-on="click"
+                            v-model:value="loginForm.password"
+                            :placeholder="t('auth.placeholder.password')"
+                            @keyup.enter.prevent="handleLogin"
+                        />
+                    </n-form-item-row>
+                </n-form>
+                <n-button
+                    type="primary"
+                    block
+                    secondary
+                    strong
+                    :loading="loading"
+                    @click="handleLogin"
+                >
+                    {{ t('auth.action.login') }}
                 </n-button>
-                <n-button v-if="!twoFactorTicket && profile.githubOAuthAvailable" block secondary
-                    class="auth-provider-action" :loading="loading" @click="handleGitHubAuth">
-                    <template #icon><n-icon :component="LogoGithub" /></template>
-                    {{ gitHubIntent === 'signup' ? t('githubOAuth.signUp') : t('githubOAuth.signIn') }}
-                </n-button>
-            </n-card>
         </div>
+        <n-tabs
+            v-else
+            :value="authModelTab"
+            @update:value="changeTab"
+            size="large"
+            justify-content="space-evenly"
+        >
+            <n-tab-pane name="signin" :disabled="loading"><template #tab>{{ t('auth.tab.signin') }}</template>
+                <n-form
+                    ref="loginRef"
+                    :model="loginForm"
+                    :disabled="loading"
+                    :rules="{
+                        username: {
+                            required: true,
+                            message: t('auth.rule.usernameRequired'),
+                        },
+                        password: {
+                            required: true,
+                            message: t('auth.rule.passwordRequired'),
+                        },
+                    }"
+                >
+                    <n-form-item-row :label="t('auth.field.username')" path="username">
+                        <n-input
+                            v-model:value="loginForm.username"
+                            :placeholder="t('auth.placeholder.username')"
+                            @keyup.enter.prevent="handleLogin"
+                        />
+                    </n-form-item-row>
+                    <n-form-item-row :label="t('auth.field.password')" path="password">
+                        <n-input
+                            type="password"
+                            show-password-on="click"
+                            v-model:value="loginForm.password"
+                            :placeholder="t('auth.placeholder.password')"
+                            @keyup.enter.prevent="handleLogin"
+                        />
+                    </n-form-item-row>
+                </n-form>
+                <n-button
+                    type="primary"
+                    block
+                    secondary
+                    strong
+                    :loading="loading"
+                    @click="handleLogin"
+                >
+                    {{ t('auth.action.login') }}
+                </n-button>
+            </n-tab-pane>
+            <n-tab-pane name="signup" :disabled="loading"><template #tab>{{ t('auth.tab.signup') }}</template>
+                <n-alert :type="onboardingMode ? 'info' : 'warning'" style="margin-bottom: 16px">
+                    {{ onboardingMode === 'phone' ? t('auth.msg.phoneVerificationNext') : onboardingMode === 'email' ? t('auth.msg.verificationNext') : t('identity.guestVerifyUnavailable') }}
+                </n-alert>
+                <n-form
+                    ref="registerRef"
+                    :model="registerForm"
+                    :disabled="loading"
+                    :rules="registerRule"
+                >
+                    <n-form-item-row :label="t('auth.field.registerUsername')" path="username">
+                        <n-input
+                            v-model:value="registerForm.username"
+                            :placeholder="t('auth.placeholder.registerUsername')"
+                        />
+                    </n-form-item-row>
+                    <n-form-item-row :label="t('auth.field.password')" path="password">
+                        <n-input
+                            type="password"
+                            show-password-on="click"
+                            :placeholder="t('auth.placeholder.registerPassword')"
+                            v-model:value="registerForm.password"
+                            @keyup.enter.prevent="handleRegister"
+                        />
+                    </n-form-item-row>
+                    <n-form-item-row :label="t('auth.field.repassword')" path="repassword">
+                        <n-input
+                            type="password"
+                            show-password-on="click"
+                            :placeholder="t('auth.placeholder.repassword')"
+                            v-model:value="registerForm.repassword"
+                            @keyup.enter.prevent="handleRegister"
+                        />
+                    </n-form-item-row>
+                </n-form>
+                <n-button
+                    type="primary"
+                    block
+                    secondary
+                    strong
+                    :loading="loading"
+                    @click="handleRegister"
+                >
+                    {{ t('auth.action.register') }}
+                </n-button>
+            </n-tab-pane>
+        </n-tabs>
+        <n-button v-if="!twoFactorTicket && profile.passkeyAvailable && passkeySupported
+            && (!profile.allowUserRegister || authModelTab === 'signin')"
+            block secondary class="auth-provider-action" :loading="loading" @click="handlePasskeyLogin">
+            {{ t('security.passkeyLogin') }}
+        </n-button>
+        <n-button v-if="!twoFactorTicket && profile.githubOAuthAvailable" block secondary
+            class="auth-provider-action" :loading="loading" @click="handleGitHubAuth">
+            <template #icon><n-icon :component="LogoGithub" /></template>
+            {{ gitHubIntent === 'signup' ? t('githubOAuth.signUp') : t('githubOAuth.signIn') }}
+        </n-button>
     </n-modal>
 </template>
 
@@ -365,12 +365,4 @@ const handleRegister = async (e: Event) => {
 
 <style lang="less" scoped>
 .auth-provider-action { margin-top: 12px; }
-.auth-wrap {
-    margin-top: -30px;
-}
-.dark {
-    .auth-wrap {
-        background-color: var(--dark-surface);
-    }
-}
 </style>
