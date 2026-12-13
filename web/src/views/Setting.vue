@@ -1,33 +1,8 @@
 <template>
   <n-config-provider namespace="settings-ui" :theme-overrides="settingsTheme">
-    <main-nav :title="t('setting.title')" />
-    <div v-if="userInfo.id" class="settings-index">
-      <section
-        v-for="group in groups"
-        :key="group.id"
-        class="settings-group"
-        :aria-labelledby="'settings-' + group.id"
-      >
-        <h2 :id="'settings-' + group.id">{{ group.title }}</h2>
-        <n-card size="small" :content-style="{ padding: 0 }" class="settings-card">
-          <button
-            v-for="row in group.rows"
-            :key="row.id"
-            type="button"
-            class="settings-row"
-            aria-haspopup="dialog"
-            @click="openDialog(row.id)"
-          >
-            <span>
-              {{ row.title }}
-              <span v-if="row.expression" class="row-expression" aria-hidden="true">{{ row.expression }}</span>
-            </span>
-            <n-avatar v-if="row.id === 'avatar'" :size="30" :src="userInfo.avatar" round />
-            <n-text v-else-if="row.detail" depth="3" class="row-detail">{{ row.detail }}</n-text>
-            <n-icon :component="ChevronRight" :size="18" class="row-chevron" aria-hidden="true" />
-          </button>
-        </n-card>
-      </section>
+    <div class="settings-page">
+      <main-nav :title="t('setting.title')" />
+      <settings-index v-if="userInfo.id" :groups="groups" :avatar="userInfo.avatar" @open="openDialog" />
     </div>
 
     <n-modal
@@ -192,7 +167,6 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronRight } from '@vicons/tabler';
 import type { FormInst, FormItemRule, GlobalThemeOverrides, UploadFileInfo, UploadInst } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { userInfo as fetchUserInfo } from '@/api/auth';
@@ -207,6 +181,7 @@ import CustomUiSettings from '@/components/custom-ui-settings.vue';
 import InitialPassword from '@/components/initial-password.vue';
 import OauthAccount from '@/components/oauth-account.vue';
 import UiBundleSettings from '@/components/ui-bundle-settings.vue';
+import SettingsIndex from '@/components/settings-index.vue';
 import { localeOptions, setLocale, type SupportedLocale } from '@/locales';
 import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
@@ -561,40 +536,15 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.settings-index {
-  display: grid;
-  gap: 24px;
-  padding: 20px clamp(12px, 4%, 28px) 32px;
+.settings-page {
+  --settings-inset: 16px;
+  --settings-rule: var(--paper-line, var(--dark-line, color-mix(in srgb, currentColor 12%, transparent)));
+  min-width: 0;
 }
-.settings-group h2 {
-  font-size: 0.9rem;
-  font-weight: 600;
-  margin: 0 0 8px;
+.settings-page :deep(.nav-title-card .n-card-header) {
+  padding-inline: var(--settings-inset);
 }
-:global(.dark) .settings-card { background-color: var(--dark-surface); }
 :global(.settings-ui.n-modal-container > .n-modal-mask) { background-color: transparent; }
-.settings-row {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  color: inherit;
-  cursor: pointer;
-  display: grid;
-  font: inherit;
-  gap: 12px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
-  min-height: 53px;
-  padding: 8px 14px;
-  text-align: start;
-  width: 100%;
-}
-.settings-row + .settings-row { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
-.settings-row:hover { background-color: color-mix(in srgb, currentColor 6%, transparent); }
-.settings-row:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
-.row-expression { font-size: 0.82em; margin-inline-start: 6px; opacity: 0.65; white-space: nowrap; }
-.row-detail { font-size: 0.85rem; max-width: min(42vw, 200px); overflow-wrap: anywhere; text-align: end; }
-.row-chevron { grid-column: 3; opacity: 0.65; }
 .avatar-setting, .language-options { align-items: start; display: grid; gap: 12px; }
 .settings-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 .activation-note { margin: 0 0 16px; overflow-wrap: anywhere; }
