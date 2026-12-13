@@ -43,6 +43,7 @@ func NewMeiliTweetSearchService() (core.TweetSearchService, core.VersionInfo) {
 		client:       client,
 		index:        client.Index(s.Index),
 		publicFilter: fmt.Sprintf("visibility=%d", core.PostVisitPublic),
+		topicSearch:  &sqlTweetSearchServant{db: conf.MustGormDB()},
 	}
 	return mts, mts
 }

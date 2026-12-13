@@ -149,7 +149,11 @@ func (r *TimelineReq) Bind(c *gin.Context) error {
 		User: user,
 	}
 	r.Page, r.PageSize = app.GetPageInfo(c)
-	r.Query, r.Type, r.Style = c.Query("query"), "search", c.Query("style")
+	r.Query, r.Style = c.Query("query"), c.Query("style")
+	r.Type = string(core.SearchTypeDefault)
+	if r.Query != "" && c.Query("type") == string(core.SearchTypeTag) {
+		r.Type = string(core.SearchTypeTag)
+	}
 	return nil
 }
 
