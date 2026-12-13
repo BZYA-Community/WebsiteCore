@@ -276,10 +276,10 @@ onMounted(() => {
 }
 .dark {
     .hottopic-wrap {
-        background-color: #18181c;
+        background-color: var(--dark-surface);
     }
     .copyright-wrap {
-        background-color: #18181c;
+        background-color: var(--dark-surface);
     }
 }
 </style>

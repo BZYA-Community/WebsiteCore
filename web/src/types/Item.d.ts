@@ -3,6 +3,8 @@ declare namespace Item {
     id: number;
     key: string;
     name: string;
+    permissions: string[];
+    builtin: boolean;
   }
   interface UserInfo {
     /** 用户UID */
@@ -17,6 +19,7 @@ declare namespace Item {
     phone?: string;
     email?: string;
     contact_verified?: boolean;
+    github_linked?: boolean;
     /** 激活码 */
     activation?: string;
     is_operator?: boolean;

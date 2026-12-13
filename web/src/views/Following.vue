@@ -195,7 +195,7 @@ onMounted(() => {
 
 .dark {
     .main-content-wrap, .empty-wrap, .skeleton-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

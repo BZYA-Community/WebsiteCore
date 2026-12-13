@@ -14,6 +14,8 @@
     "follows": "Following",
     "followers": "Followers",
     "tweets": "Posts",
+    "tabActivity": "Posts and comments",
+    "unavailable": "This profile is unavailable.",
     "tabPost": "Posts",
     "tabComment": "Comments",
     "tabHighlight": "Highlights",

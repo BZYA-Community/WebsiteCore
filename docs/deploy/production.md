@@ -219,14 +219,20 @@ server {
     server_name your-domain.example.com;
 
     client_max_body_size 100m;          # video/attachment uploads
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 120s;
+
+    location = /v1/auth/github/callback {
+        # The callback query can contain a GitHub authorization code.
+        access_log off;
+        proxy_pass http://127.0.0.1:8008;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:8008;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 120s;
     }
 }
 ```
@@ -236,6 +242,8 @@ sudo ln -s /etc/nginx/sites-available/websitecore /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d your-domain.example.com   # installs and auto-renews TLS
 ```
+
+Before enabling GitHub OAuth, verify that the HTTPS virtual host uses the callback location above and that any upstream CDN or proxy omits the callback query from its request logs. For a logging smoke test, use a synthetic query value and check that it is absent from the deployment's request logs.
 
 ## 7. Smoke test
 

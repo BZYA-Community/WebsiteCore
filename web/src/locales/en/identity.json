@@ -1,6 +1,6 @@
 {
   "title": "Identity groups and permissions",
-  "help": "Permissions from all of a user's groups are combined. You may manage groups only within your own granted permissions. Operator accounts are independent of groups and always have full access.",
+  "help": "Group permissions are combined. Group configuration is limited to your granted permissions. Administrators can appoint other users to the default reviewer group and oversee the queues with audit access. Only eligible reviewers receive assignments. Operator accounts are independent of groups.",
   "groupCount": "{count} identity groups",
   "create": "Create identity group",
   "edit": "Edit identity group",
@@ -34,8 +34,9 @@
     "post_create": "Create posts",
     "comment_create": "Create comments, questions and replies",
     "content_upload": "Upload regular attachments",
+    "image_host_upload": "Upload hosted images",
     "content_manage": "Manage content",
-    "content_review": "Review content",
+    "content_review": "Receive and decide review tasks",
     "content_publish_unreviewed": "Publish without review",
     "user_manage": "Manage users",
     "identity_manage": "Manage identity groups and permissions",

@@ -110,6 +110,19 @@ func mayGrant(actor *ms.User, groups ...*ms.IdentityGroup) bool {
 	return true
 }
 
+func mayAssignIdentityGroups(actor *ms.User, groups []*ms.IdentityGroup) bool {
+	for _, group := range groups {
+		// User administrators can appoint reviewers through the default group's single review grant.
+		if group.Builtin && group.Key == "reviewer" && slices.Equal(group.Permissions, []string{authz.ContentReview}) && actor.HasPermission(authz.UserManage) {
+			continue
+		}
+		if !mayGrant(actor, group) {
+			return false
+		}
+	}
+	return true
+}
+
 func identityLog(db *gorm.DB, actorID int64, action string, groupID, userID int64, before, after any) error {
 	oldJSON, err := json.Marshal(before)
 	if err != nil {
@@ -288,7 +301,7 @@ func (s *identitySrv) SetUsersIdentityGroups(actor *ms.User, userIDs, groupIDs [
 			}
 			next = append(next, group)
 		}
-		if !mayGrant(fresh, next...) {
+		if !mayAssignIdentityGroups(fresh, next) {
 			return authz.ErrDenied
 		}
 		for _, userID := range userIDs {
@@ -309,7 +322,7 @@ func (s *identitySrv) SetUsersIdentityGroups(actor *ms.User, userIDs, groupIDs [
 					old = append(old, group)
 				}
 			}
-			if !mayGrant(fresh, old...) {
+			if !mayAssignIdentityGroups(fresh, old) {
 				return authz.ErrDenied
 			}
 			if err := tx.Where("user_id = ?", userID).Delete(&dbr.UserIdentityGroup{}).Error; err != nil {

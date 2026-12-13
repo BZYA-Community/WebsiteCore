@@ -281,3 +281,57 @@ write_captcha:
 高频访问按服务端识别的客户端 IP 统计过去约 60 秒的 `/v1/` HTTP API 请求。配置阈值后，第 N+1 次请求在进入业务处理前返回 HTTP 429。放行凭证仅发给通过挑战的浏览器，有效期 60 秒并绑定 IP；它不替代登录、注册、发帖等独立验证，也不把共享 IP 上的其他浏览器一并放行。安全读取可在验证通过后重试；写操作不会自动重放，原页面可重试。静态和签名媒体资源、凭票据直传的课程文件、站点配置读取、验证码端点、CORS 预检和私信 WebSocket 握手不纳入计数。独立 API 客户端也受此设置影响。
 
 首次启用建议在隔离环境观察正常使用的请求频率，再设阈值。反代必须正确传递真实客户端地址，且仅将实际代理加入 `WebServer.trusted_proxies`，否则服务器可能按代理 IP 合并计数。计数和临时凭证仅在当前进程内有效；单实例直接使用，多实例不得将它当作全局 IP 限流。该功能是人机验证，不替代反代或云网络的硬限流。无需新增数据库迁移。
+
+### 通行密钥与可选两步验证
+
+升级前备份 PostgreSQL，运行项目的数据库迁移并确认版本不低于 **42**。新增的三张表只存账号安全数据，不修改已有密码。不能回滚到不理解两步验证的旧后端，否则它不会执行第二步；先制定保留账户保护的回滚方案。
+
+```yaml
+account_security:
+  passkey_origin: "https://forum.example.com" # 浏览器实际访问的 HTTPS 源，不含末尾斜杠
+  passkey_rp_id: "forum.example.com" # 与上面的主机名完全相同
+  totp_encryption_key: "" # 可选；用 openssl rand -base64 32 在服务器生成
+```
+
+- 默认不开放新的通行密钥注册或两步验证绑定。配置只从服务端读取；不把 TOTP 密钥提交到 Git，不在浏览器、日志或截图中分发它。在多实例中保持同一配置并使用同一个 Redis；升级时不要混跑旧后端。更换域名会使原域名下的通行密钥无法用于新域名。
+- 通行密钥使用 WebAuthn 和设备上的 PIN、生物识别等本地验证。保留密码登录；已配置的登录人机验证也适用于通行密钥。仅测试允许 `http://localhost:端口`。生产请用 HTTPS。
+- 两步验证由用户在「设置 → 账号安全」自行打开。用验证器手动录入密钥，再用新验证码完成绑定。绑定后密码和通行密钥登录都需要验证器验证码或一次性恢复码。服务器应保持时钟同步。验证码已使用或过期时请等待下一组；登录挑战过期、取消或失败时重新发起登录。恢复码只展示一次，请线下保管。
+- 开关两步验证或移除通行密钥会使旧登录令牌失效。移除密钥和关闭两步验证需重输密码，并在已开启两步验证时再提供新验证码或恢复码。不要为解决单个用户的恢复问题删表、回滚旧后端或关闭该用户的验证检查。
+- TOTP 密钥是独立服务端加密密钥，需安全备份。设空不会让已启用两步验证的账号跳过第二步，但会使这些账号无法完成登录；恢复同一密钥后再继续运营。请在启用前测试独立恢复路径，不要把测试时的密钥用于生产。
+
+### GitHub 登录、注册与绑定
+
+GitHub OAuth 默认关闭。应用数据库迁移 **0044** 后，使用 `BZYA-Community` 所有的 GitHub OAuth App。该应用可为测试和生产登记各自的精确回调，保持通配匹配关闭。[GitHub OAuth App 注册](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) · [回调匹配规则](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#redirect-urls)
+
+| 环境 | GitHub 授权回调 |
+| --- | --- |
+| 本机测试 | `http://127.0.0.1:8008/v1/auth/github/callback` |
+| 生产 | `https://forum.aiyf.org.cn/v1/auth/github/callback` |
+
+将组织 OAuth App 的 Client Secret 单独存放在服务账户可读的文件中。文件只包含密钥一行，Linux 部署可使用权限 `0600` 的文件或以只读方式挂载容器密钥。同一个 OAuth App 可以在两套环境使用自己的本地文件副本，数据库和 Redis 保持独立。每套环境的 `callback_url` 必须与用户浏览器访问站点的源及 GitHub 中登记的地址一致。
+
+```yaml
+github_oauth:
+  enabled: true
+  client_id: "<GitHub OAuth App Client ID>"
+  callback_url: "https://forum.aiyf.org.cn/v1/auth/github/callback"
+  client_secret_file: "custom/github-oauth.secret"
+```
+
+管理员可以在「系统配置 → Web 站点 → GitHub 登录」保存开关、Client ID 和回调地址，重启后生效。密钥文件路径只从服务端 YAML 读取，相对路径以服务工作目录为准。页面只显示文件的配置状态与 GitHub 登录可用状态。启用前按 [反向代理部署示例](production.md#6-nginx-reverse-proxy-with-https) 验证 `/v1/auth/github/callback` 的请求查询参数不会进入访问日志。
+
+用户在登录或注册窗口选择 GitHub，已登录用户可在个人设置中绑定。GitHub 提供的账号标识用于登录，社区邮箱和手机号验证按原流程完成。已启用的社区两步验证仍适用于 GitHub 登录。只通过 GitHub 登录的账号需保留该绑定。
+
+绑定用户的公开个人页优先显示 GitHub 的同名仓库 README，没有 README 时列出公开仓库。发言和留言可在活动标签查看。社区封停会关闭公开个人页。迁移 **0045** 提供个人设置中的 GitHub 头像同步开关，默认关闭。关闭同步或解除绑定后恢复社区头像。
+
+### GitHub 网络回退
+
+服务优先使用系统 DNS 直连 GitHub，连接失败后按顺序使用指定的 TCP DNS 服务器重新解析。所有直连均验证证书与原 GitHub 主机名。公开个人页和项目卡片的 GitHub 读取在直连失败后可尝试候选的 HTTPS 前缀代理。授权码交换和带令牌的账号查询只走 GitHub 直连。
+
+```yaml
+github_network:
+  dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
+  public_proxies: ['https://gh-proxy.org']
+```
+
+每项最多四个候选，按配置顺序尝试。将 `public_proxies` 设为 `[]` 可关闭第三方回退。前缀代理会接收公开 GitHub 资源的 URL。配置在服务启动时读取。[GH-Proxy 前缀格式](https://gh-proxy.com/en/docs/quick-start)

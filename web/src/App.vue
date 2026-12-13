@@ -1,11 +1,16 @@
 <template>
-    <n-config-provider :theme="iTheme" :locale="naiveLocale" :date-locale="naiveDateLocale">
+    <n-config-provider
+        :theme="iTheme"
+        :theme-overrides="theme === 'dark' ? neutralDarkOverrides : undefined"
+        :locale="naiveLocale"
+        :date-locale="naiveDateLocale"
+    >
         <n-message-provider>
             <n-dialog-provider>
                 <div
                     class="app-container"
-                    :class="{ dark: iTheme?.name === 'dark', mobile: !desktopModelShow, 'course-shell': isCourseRoute, sidebarless: route.meta.hideSidebar }"
-                    :style="isCourseRoute ? courseThemeVars : undefined"
+                    :class="{ dark: theme === 'dark', mobile: !desktopModelShow, 'course-shell': isCourseRoute, sidebarless: route.meta.hideSidebar }"
+                    :style="[theme === 'dark' ? darkThemeVars : undefined, isCourseRoute ? courseThemeVars : undefined]"
                 >
                     <div has-sider class="main-wrap" position="static" >
                         <!-- 侧边栏 -->
@@ -48,7 +53,7 @@ import { computed, onMounted, onUnmounted, watch } from 'vue';
 import { useStoreMain } from '@/store/main';
 import { useStoreMessageStream } from '@/store/messageStream';
 import { useStoreProfile } from '@/store/profile';
-import { darkTheme, lightTheme, zhCN, enUS, dateZhCN, dateEnUS } from 'naive-ui';
+import { darkTheme, lightTheme, zhCN, enUS, dateZhCN, dateEnUS, type GlobalThemeOverrides } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -143,9 +148,33 @@ onUnmounted(() => {
 });
 watch(() => storeProfile.profile.trustedExternalDomains, () => protectAnchors(document), { deep: true });
 
+const darkCanvas = '#171717';
+const darkSurface = '#212121';
+const darkHover = '#292929';
+const darkRaised = '#303030';
+const darkLine = '#3b3b3b';
+const darkThemeVars = {
+    '--dark-canvas': darkCanvas,
+    '--dark-surface': darkSurface,
+    '--dark-hover': darkHover,
+    '--dark-raised': darkRaised,
+    '--dark-line': darkLine,
+};
+const neutralDarkOverrides = {
+    common: {
+        bodyColor: darkCanvas,
+        cardColor: darkSurface,
+        modalColor: darkHover,
+        popoverColor: darkRaised,
+        tableColor: darkSurface,
+        dividerColor: darkLine,
+    },
+} satisfies GlobalThemeOverrides;
 const iTheme = computed(() => (theme.value === 'dark' ? darkTheme : null));
 const courseThemeVars = computed(() => {
-    const tokens = (iTheme.value || lightTheme).common!;
+    const tokens = theme.value === 'dark'
+        ? { ...darkTheme.common!, ...neutralDarkOverrides.common }
+        : lightTheme.common!;
     return {
         '--course-bg': tokens.bodyColor,
         '--course-surface': tokens.cardColor,
@@ -155,7 +184,7 @@ const courseThemeVars = computed(() => {
         '--course-line': tokens.dividerColor,
         '--course-hover': tokens.hoverColor,
         '--course-radius': tokens.borderRadius,
-        '--course-tint': 'color-mix(in srgb, var(--course-accent) 10%, transparent)',
+        '--course-tint': theme.value === 'dark' ? darkRaised : 'color-mix(in srgb, var(--course-accent) 10%, transparent)',
     };
 });
 // naive-ui 组件内置文案/日期本地化, 随 vue-i18n 语言切换联动

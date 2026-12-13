@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -224,11 +225,24 @@ func TestEligibleReviewersMatchesIdentityPolicy(t *testing.T) {
 			(4, 'explicit_grants', '', '', 1, 0, false),
 			(5, 'operator', '', '', 1, 0, true),
 			(6, 'suspended_reviewer', '', '', 2, 0, false),
-			(7, 'deleted_operator', '', '', 1, 1, true);
+			(7, 'deleted_operator', '', '', 1, 1, true),
+			(8, 'reviewer', '', '', 1, 0, false),
+			(9, 'user_manager', '', '', 1, 0, false),
+			(10, 'site_manager', '', '', 1, 0, false),
+			(11, 'identity_manager', '', '', 1, 0, false),
+			(12, 'administrator', '', '', 1, 0, false);
+		INSERT INTO p_identity_group (key, name) VALUES ('user_managers', 'User managers'), ('site_managers', 'Site managers'), ('identity_managers', 'Identity managers');
+		INSERT INTO p_identity_group_permission (group_id, permission) SELECT id, 'user.manage' FROM p_identity_group WHERE key = 'user_managers';
+		INSERT INTO p_identity_group_permission (group_id, permission) SELECT id, 'site.manage' FROM p_identity_group WHERE key = 'site_managers';
+		INSERT INTO p_identity_group_permission (group_id, permission) SELECT id, 'identity.manage' FROM p_identity_group WHERE key = 'identity_managers';
 		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 1, id FROM p_identity_group WHERE key = 'member';
 		INSERT INTO p_user_identity_group (user_id, group_id) SELECT u, id FROM p_identity_group CROSS JOIN (VALUES (2), (3)) AS users(u) WHERE key = 'guest';
 		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 4, id FROM p_identity_group WHERE key IN ('admin', 'reviewer');
-		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 6, id FROM p_identity_group WHERE key = 'reviewer';`)
+		INSERT INTO p_user_identity_group (user_id, group_id) SELECT u, id FROM p_identity_group CROSS JOIN (VALUES (6), (8), (9), (10), (11)) AS users(u) WHERE key = 'reviewer';
+		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 9, id FROM p_identity_group WHERE key = 'user_managers';
+		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 10, id FROM p_identity_group WHERE key = 'site_managers';
+		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 11, id FROM p_identity_group WHERE key = 'identity_managers';
+		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 12, id FROM p_identity_group WHERE key = 'admin';`)
 	oldVerification := conf.AccountVerifySetting
 	t.Cleanup(func() { conf.AccountVerifySetting = oldVerification })
 	for _, grant := range []string{"neither", "guest", "member", "both"} {
@@ -248,7 +262,7 @@ func TestEligibleReviewersMatchesIdentityPolicy(t *testing.T) {
 					requireReviewTest(t, dbr.LoadUserIdentities(db, users...))
 					var want, got []int64
 					for _, user := range users {
-						if user.HasPermission(authz.ContentReview) {
+						if !user.IsOperator && user.HasPermission(authz.ContentReview) {
 							want = append(want, user.ID)
 						}
 					}
@@ -260,4 +274,111 @@ func TestEligibleReviewersMatchesIdentityPolicy(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReviewAssignmentAfterAdminPromotion(t *testing.T) {
+	conn, db := newReviewTestDatabase(t)
+	execReviewTestSQL(t, conn, `
+		INSERT INTO p_user (id, username, is_operator) VALUES
+			(1, 'author', false), (2, 'reviewer', false), (3, 'replacement', false), (4, 'operator', true);
+		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 2, id FROM p_identity_group WHERE key = 'reviewer';`)
+	deadline := 48 * time.Hour
+	post := &ms.Post{Model: &ms.Model{}, UserID: 1, AuditStatus: ms.PostAuditPending, Visibility: ms.PostVisitPublic}
+	requireReviewTest(t, db.Transaction(func(tx *gorm.DB) error {
+		if err := reviewPolicyLock(tx); err != nil {
+			return err
+		}
+		if err := tx.Create(post).Error; err != nil {
+			return err
+		}
+		return enqueueReviewTx(tx, ms.ReviewPost, post.ID, deadline)
+	}))
+	var task ms.ReviewTask
+	requireReviewTest(t, db.Where("kind = ? AND target_id = ?", ms.ReviewPost, post.ID).First(&task).Error)
+	if task.AssigneeID != 2 {
+		t.Fatalf("initial assignee %d, want reviewer 2", task.AssigneeID)
+	}
+
+	var admin, reviewer ms.IdentityGroup
+	requireReviewTest(t, db.Where("key = ?", "admin").First(&admin).Error)
+	requireReviewTest(t, db.Where("key = ?", "reviewer").First(&reviewer).Error)
+	operator := &ms.User{Model: &ms.Model{ID: 4}}
+	identity := &identitySrv{db: db}
+	requireReviewTest(t, identity.SetUserIdentityGroups(operator, 2, []int64{admin.ID, reviewer.ID}))
+	administrator := &ms.User{Model: &ms.Model{ID: 2}}
+	service := &reviewSrv{db: db}
+	if _, err := service.DecideReview(administrator, task.ID, task.Revision, "approve", ""); !errors.Is(err, authz.ErrDenied) {
+		t.Fatalf("promoted administrator decided a pending assignment: %v", err)
+	}
+	requireReviewTest(t, service.ReconcileReviewTasks(deadline))
+	requireReviewTest(t, db.First(&task, task.ID).Error)
+	if task.State != ms.ReviewPending || task.AssigneeID != 0 {
+		t.Fatalf("expected the pending task to await an eligible reviewer, got %+v", task)
+	}
+
+	requireReviewTest(t, identity.SetUserIdentityGroups(administrator, 3, []int64{reviewer.ID}))
+	requireReviewTest(t, service.ReconcileReviewTasks(deadline))
+	requireReviewTest(t, db.First(&task, task.ID).Error)
+	if task.AssigneeID != 3 {
+		t.Fatalf("reassigned to %d, want reviewer 3", task.AssigneeID)
+	}
+	var transfers int64
+	requireReviewTest(t, db.Model(&ms.ReviewTaskEvent{}).Where("task_id = ? AND event = ? AND from_assignee_id = ?", task.ID, "ineligible", 2).Count(&transfers).Error)
+	if transfers != 1 {
+		t.Fatalf("recorded %d ineligible assignments, want 1", transfers)
+	}
+}
+
+func TestReviewerRoleSeparationMigration(t *testing.T) {
+	runner, conn, _ := newPostgresMigrationTest(t)
+	requireReviewTest(t, runner.Migrate(42))
+	execReviewTestSQL(t, conn, `
+		INSERT INTO p_user (id, username) VALUES (1, 'administrator'), (2, 'reviewer');
+		INSERT INTO p_account_webauthn_user (user_id, handle) VALUES (1, decode('0102', 'hex'));
+		INSERT INTO p_identity_group (key, name) VALUES ('custom_review', 'Custom review');
+		INSERT INTO p_identity_group_permission (group_id, permission) SELECT id, 'content.review' FROM p_identity_group WHERE key = 'custom_review';
+		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 1, id FROM p_identity_group WHERE key = 'admin';
+		INSERT INTO p_user_identity_group (user_id, group_id) SELECT 2, id FROM p_identity_group WHERE key IN ('reviewer', 'custom_review');
+		INSERT INTO p_review_task (id, kind, target_id, author_id, assignee_id, state, snapshot) VALUES (1, 'post', 10, 2, 1, 'pending', 'fixture');`)
+	check := func(includeAdminReview bool) {
+		t.Helper()
+		var count int
+		var hasAdminReview bool
+		query := `SELECT COUNT(*), BOOL_OR(groups.key = 'admin' AND grants.permission = 'content.review')
+			FROM p_identity_group AS groups
+			JOIN p_identity_group_permission AS grants ON grants.group_id = groups.id
+			WHERE (groups.key, grants.permission) IN (('reviewer', 'content.review'), ('custom_review', 'content.review'),
+				('admin', 'audit.view_all'), ('admin', 'content.review'))`
+		requireReviewTest(t, conn.QueryRowContext(t.Context(), query).Scan(&count, &hasAdminReview))
+		want := 3
+		if includeAdminReview {
+			want++
+		}
+		if count != want || hasAdminReview != includeAdminReview {
+			t.Fatalf("grants=%d admin review=%v, want grants=%d admin review=%v", count, hasAdminReview, want, includeAdminReview)
+		}
+		requireReviewTest(t, conn.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM p_user_identity_group AS memberships
+			JOIN p_identity_group AS groups ON groups.id = memberships.group_id
+			WHERE (memberships.user_id, groups.key) IN ((1, 'admin'), (2, 'reviewer'), (2, 'custom_review'))`).Scan(&count))
+		if count != 3 {
+			t.Fatalf("%d reviewer and admin memberships preserved, want 3", count)
+		}
+		var assignee int64
+		requireReviewTest(t, conn.QueryRowContext(t.Context(), `SELECT assignee_id FROM p_review_task WHERE id = 1 AND state = 'pending'`).Scan(&assignee))
+		if assignee != 1 {
+			t.Fatalf("migration changed the assignment before reconciliation: %d", assignee)
+		}
+		var handle string
+		requireReviewTest(t, conn.QueryRowContext(t.Context(), `SELECT encode(handle, 'hex') FROM p_account_webauthn_user WHERE user_id = 1`).Scan(&handle))
+		if handle != "0102" {
+			t.Fatalf("migration changed the existing WebAuthn handle: %q", handle)
+		}
+	}
+	check(true)
+	requireReviewTest(t, runner.Migrate(43))
+	check(false)
+	requireReviewTest(t, runner.Migrate(42))
+	check(true)
+	requireReviewTest(t, runner.Migrate(43))
+	check(false)
 }

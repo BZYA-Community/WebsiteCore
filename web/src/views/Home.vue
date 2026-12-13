@@ -514,7 +514,7 @@ div:hover .slide-bar-item {
     .pagination-wrap,
     .empty-wrap,
     .skeleton-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
     .tiny-slide-bar .tiny-slide-bar__list > 
     div.tiny-slide-bar__select .slide-bar-item .slide-bar-item-title {

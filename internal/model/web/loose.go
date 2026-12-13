@@ -5,6 +5,8 @@
 package web
 
 import (
+	"context"
+
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -79,24 +81,26 @@ type GetUserTweetsResp struct {
 }
 
 type GetUserProfileReq struct {
-	BaseInfo `form:"-" binding:"-"`
-	Username string `form:"username" binding:"required"`
+	BaseInfo       `form:"-" binding:"-"`
+	Username       string          `form:"username" binding:"required"`
+	RequestContext context.Context `form:"-" binding:"-"`
 }
 
 type GetUserProfileResp struct {
-	ID          int64    `json:"id"`
-	Nickname    string   `json:"nickname"`
-	Username    string   `json:"username"`
-	Status      int      `json:"status"`
-	Avatar      string   `json:"avatar"`
-	IsAdmin     bool     `json:"is_admin"`
-	Roles       []string `json:"roles"`
-	Identity    string   `json:"identity"`
-	IsFollowing bool     `json:"is_following"`
-	CreatedOn   int64    `json:"created_on"`
-	Follows     int64    `json:"follows"`
-	Followings  int64    `json:"followings"`
-	TweetsCount int      `json:"tweets_count"`
+	ID           int64    `json:"id"`
+	Nickname     string   `json:"nickname"`
+	Username     string   `json:"username"`
+	Status       int      `json:"status"`
+	Avatar       string   `json:"avatar"`
+	IsAdmin      bool     `json:"is_admin"`
+	Roles        []string `json:"roles"`
+	Identity     string   `json:"identity"`
+	IsFollowing  bool     `json:"is_following"`
+	CreatedOn    int64    `json:"created_on"`
+	Follows      int64    `json:"follows"`
+	Followings   int64    `json:"followings"`
+	TweetsCount  int      `json:"tweets_count"`
+	GitHubLinked bool     `json:"github_linked"`
 }
 
 type TopicListReq struct {
@@ -122,6 +126,17 @@ type TweetDetailResp ms.PostFormated
 
 func (r *GetUserTweetsReq) SetPageInfo(page int, pageSize int) {
 	r.Page, r.PageSize = page, pageSize
+}
+
+func (r *GetUserTweetsReq) Bind(c *gin.Context) error {
+	c.Header("Cache-Control", "no-store")
+	return bindAny(c, r)
+}
+
+func (r *GetUserProfileReq) Bind(c *gin.Context) error {
+	c.Header("Cache-Control", "no-store")
+	r.RequestContext = c.Request.Context()
+	return bindAny(c, r)
 }
 
 func (r *TweetCommentsReq) SetPageInfo(page int, pageSize int) {

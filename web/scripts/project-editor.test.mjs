@@ -23,6 +23,11 @@ const fixture = (id = 1) => ({
   tags: ['Web'], creator: { id: 1 }, members: [], followed: false, follow_count: 0,
 });
 const plain = (value) => JSON.parse(JSON.stringify(value));
+const githubRepositoryModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/utils/github-repository.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: githubRepositoryModule.exports });
+const { parseGitHubRepository } = githubRepositoryModule.exports;
 
 function editorHarness(edit) {
   const filename = edit ? 'ProjectDetail.vue' : 'Projects.vue';
@@ -59,7 +64,7 @@ function editorHarness(edit) {
     useStoreUser: () => user,
     useMediaUpload: () => ({ beforeUpload: () => true }),
     useRoute: () => route, useRouter: () => ({ push() {} }),
-    mdTheme: () => 'light', prepareMdRender: (value) => value,
+    mdTheme: () => 'light', prepareMdRender: (value) => value, parseGitHubRepository,
     getProject: async (id) => ({ project: fixture(id) }),
     getProjects: async () => ({ list: [], pager: { total_rows: 0 } }),
     followProject: () => { const call = deferred(); followCalls.push(call); return call.promise; },
@@ -82,7 +87,7 @@ function remove(editor, file) {
   editor.fileQueue.value = editor.fileQueue.value.filter((item) => item.id !== file.id);
 }
 function validDraft(editor) {
-  Object.assign(editor.draft, { title: ' Updated ', intro: ' Intro ', url: ' https://example.com/new ', tags: [' Web ', 'Web', ''] });
+  Object.assign(editor.draft, { title: ' Updated ', intro: ' Intro ', url: ' https://github.com/acme/project.git/ ', tags: [' Web ', 'Web', ''] });
 }
 const uploadEvent = (content) => ({ target: { response: JSON.stringify({ code: 0, data: { content } }) } });
 
@@ -124,7 +129,7 @@ for (const edit of [false, true]) {
   e.draft.url = 'javascript:alert(1)';
   await e.submit();
   assert.equal(e.calls.length, 0, `${label}: invalid project links must not submit`);
-  assert.equal(e.linkError.value, 'project.linkInvalid');
+  assert.equal(e.linkError.value, edit ? 'project.linkInvalid' : 'project.githubInvalid');
   validDraft(e);
 
   const pendingFile = { id: 'upload', name: 'file.png', status: 'uploading' };
@@ -212,6 +217,20 @@ assert.equal(followRace.showEditor.value, true);
 await followRace.toggleFollow();
 assert.equal(followRace.followCalls.length, 1, 'follow state must not change underneath an open edit dialog');
 followRace.dispose();
+
+const soloRepository = editorHarness(false);
+soloRepository.open();
+soloRepository.draft.url = 'github.com.example.test/acme/repo';
+await soloRepository.submit();
+assert.equal(soloRepository.calls.length, 0);
+assert.equal(soloRepository.linkError.value, 'project.githubInvalid');
+soloRepository.draft.url = 'github.com/acme/repo.git';
+const publishing = soloRepository.submit();
+assert.deepEqual(soloRepository.calls[0].data, { title: '', intro: '', url: 'https://github.com/acme/repo', images: [], tags: [] });
+soloRepository.calls[0].resolve(fixture());
+await publishing;
+assert.equal(soloRepository.showEditor.value, false);
+soloRepository.dispose();
 
 const navigation = editorHarness(true);
 await tick();

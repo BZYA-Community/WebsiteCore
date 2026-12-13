@@ -1,14 +1,38 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/gin-gonic/gin"
 )
+
+func TestGitHubCallbackDoesNotLogCredentialsOrRequireTrafficHeader(t *testing.T) {
+	var logs bytes.Buffer
+	previous := gin.DefaultWriter
+	gin.DefaultWriter = &logs
+	t.Cleanup(func() { gin.DefaultWriter = previous })
+	e := newHTTPEngine(httpEngineOptions{API: true})
+	e.GET(conf.GitHubOAuthCallbackPath, func(c *gin.Context) { c.Status(http.StatusSeeOther) })
+	req := httptest.NewRequest(http.MethodGet, conf.GitHubOAuthCallbackPath+"?code=fixture-code&state=fixture-state", nil)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || strings.Contains(logs.String(), "fixture-") {
+		t.Fatal("OAuth callback did not run safely with an unlogged query")
+	}
+	if trafficCounted(req) || trafficCounted(httptest.NewRequest(http.MethodPost, "/v1/auth/github/finish", nil)) ||
+		!trafficCounted(httptest.NewRequest(http.MethodGet, "/v1/auth/github/finish", nil)) ||
+		!trafficCounted(httptest.NewRequest(http.MethodPost, "/v1/auth/github/start", nil)) ||
+		!trafficCounted(httptest.NewRequest(http.MethodPost, "/v1/user/github/start", nil)) {
+		t.Fatal("only the GitHub redirect and one-use handoff should bypass traffic verification")
+	}
+}
 
 func TestJSONRoutingAndCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)

@@ -7,7 +7,6 @@ Requires Playwright and Chromium. No database, account or credentials are used.
 
 import argparse
 import asyncio
-import json
 import tempfile
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -58,11 +57,10 @@ async def verify(base, output):
         browser = await p.chromium.launch()
         for theme in ['light', 'dark']:
             for width in [1920, 1600, 1366, 1200, 1000, 830, 821, 375]:
-                context = await browser.new_context(viewport={"width": width, "height": 900})
-                await context.add_init_script(f"""
+                context = await browser.new_context(viewport={"width": width, "height": 900}, color_scheme=theme)
+                await context.add_init_script("""
                     localStorage.setItem('PAOPAO_TOKEN', 'synthetic-ui-test');
                     localStorage.setItem('PAOPAO_LOCALE', 'zh-CN');
-                    localStorage.setItem('PAOPAO_THEME', {json.dumps(theme)});
                 """)
                 await context.route('**/v1/**', api)
                 page = await context.new_page()

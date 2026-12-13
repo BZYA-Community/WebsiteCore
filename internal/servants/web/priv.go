@@ -41,6 +41,7 @@ var _uploadAttachmentTypeMap = map[string]ms.AttachmentType{
 
 const projectPostTag = "项目"
 const projectTitleMaxLength = 30
+const projectIntroMaxLength = 800
 const projectURLMaxLength = 2048
 
 type privSrv struct {
@@ -153,16 +154,56 @@ func (s *privSrv) PinTopic(req *web.PinTopicReq) (*web.PinTopicResp, error) {
 }
 
 func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAttachmentResp, error) {
+	return s.uploadAttachment(req, "community")
+}
+
+func (s *privSrv) UploadImageHost(req *web.UploadImageHostReq) (*web.UploadImageHostResp, error) {
+	image, err := s.uploadAttachment(&req.UploadAttachmentReq, dbr.AttachmentPurposeImageHost)
+	if err != nil {
+		return nil, err
+	}
+	return &web.UploadImageHostResp{URL: image.Content, Width: image.ImgWidth, Height: image.ImgHeight}, nil
+}
+
+func (s *privSrv) uploadAttachment(req *web.UploadAttachmentReq, purpose string) (*web.UploadAttachmentResp, error) {
 	defer req.File.Close()
 
-	// 生成随机路径
+	persistent := purpose == dbr.AttachmentPurposeImageHost
+	prefix := req.UploadType
+	if persistent {
+		prefix = "public/image/hosted"
+	}
 	randomPath := uuid.Must(uuid.NewV4()).String()
-	ossSavePath := req.UploadType + "/" + generatePath(randomPath[:8]) + "/" + randomPath[9:] + req.FileExt
-	// NOTE: 注意这里将req.File Wrap到一个io.Reader的实例对象中是为了避免下游接口去主动调Close，req.File本身是实现了
-	// io.Closer接口的，有的下游接口会断言传参是否实现了io.Closer接口，如果实现了会主动去调，我们这里因为下文中可能还要继续
-	// 使用req.File所以应避免下游Close，否则会出现潜在的bug，比如这里的场景就是传一个超大的图片(>10MB)可能就会触发bug了。
+	ossSavePath := prefix + "/" + generatePath(randomPath[:8]) + "/" + randomPath[9:] + req.FileExt
+	attachment := &ms.Attachment{
+		Model:    &ms.Model{},
+		Purpose:  purpose,
+		MimeType: req.ContentType,
+		Verified: true,
+		UserID:   req.Uid,
+		FileSize: req.FileSize,
+		Content:  ossSavePath,
+		Type:     _uploadAttachmentTypeMap[req.UploadType],
+	}
+	if attachment.Type == ms.AttachmentTypeImage {
+		config, err := attachmentImageConfig(req.File)
+		if err != nil {
+			return nil, web.ErrFileUploadFailed
+		}
+		if persistent {
+			if err := validateHostedImage(req.Context, req.File, config); err != nil {
+				return nil, err
+			}
+		}
+		attachment.ImgWidth, attachment.ImgHeight = config.Width, config.Height
+		if _, err := req.File.Seek(0, io.SeekStart); err != nil {
+			return nil, web.ErrFileUploadFailed
+		}
+	}
+
+	// The request owns the multipart file, even if the storage adapter closes its reader.
 	data := io.NopCloser(req.File)
-	objectUrl, err := s.oss.PutObject(ossSavePath, data, req.FileSize, req.ContentType, false)
+	objectURL, err := s.oss.PutObject(ossSavePath, data, req.FileSize, req.ContentType, persistent)
 	if err != nil {
 		logrus.Errorf("oss.putObject err: %s", err)
 		return nil, web.ErrFileUploadFailed
@@ -172,7 +213,7 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		if !stored {
 			// Only this request's server-generated key can be safely discarded.
 			key := ossSavePath
-			if cfg.If("OSS:TempDir") {
+			if !persistent && cfg.If("OSS:TempDir") {
 				key = conf.ObjectStorage.TempDirSlash() + key
 			}
 			if err := s.oss.DeleteObject(key); err != nil {
@@ -181,26 +222,11 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		}
 	}()
 
-	// 构造附件Model
-	attachment := &ms.Attachment{
-		Model:    &ms.Model{},
-		Purpose:  "community",
-		MimeType: req.ContentType,
-		Verified: true,
-		UserID:   req.Uid,
-		FileSize: req.FileSize,
-		Content:  dbr.ObjectKey(objectUrl), // 存对象键 (#227), 读取时展开
-		Type:     _uploadAttachmentTypeMap[req.UploadType],
-	}
-	if attachment.Type == ms.AttachmentTypeImage {
-		config, err := attachmentImageConfig(req.File)
-		if err != nil {
-			return nil, web.ErrFileUploadFailed
-		}
-		attachment.ImgWidth, attachment.ImgHeight = config.Width, config.Height
-	}
 	attachment.ID, err = s.Ds.CreateAttachment(attachment)
 	if err != nil {
+		if persistent && errors.Is(err, authz.ErrDenied) {
+			return nil, web.ErrNoPermission
+		}
 		logrus.Errorf("Ds.CreateAttachment err: %s", err)
 		return nil, web.ErrFileUploadFailed
 	}
@@ -212,8 +238,7 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		ImgWidth:  attachment.ImgWidth,
 		ImgHeight: attachment.ImgHeight,
 		Type:      attachment.Type,
-		// 存库是对象键, 响应给客户端仍需完整地址 (#227)。
-		Content: dbr.ObjectURL(attachment.Content),
+		Content:   dbr.ObjectURL(objectURL),
 	}, nil
 }
 
@@ -381,18 +406,18 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		return nil, web.ErrNoPermission
 	}
 	title, intro := strings.TrimSpace(req.Title), strings.TrimSpace(req.Intro)
+	repository, valid := core.ParseGitHubRepository(req.URL)
+	if !valid {
+		return nil, web.ErrProjectInputInvalid.WithDetails("请输入 GitHub 仓库地址（例如 https://github.com/owner/repo）")
+	}
+	if title == "" {
+		title = repositoryProjectTitle(repository)
+	}
 	if utf8.RuneCountInString(title) > projectTitleMaxLength {
 		return nil, web.ErrProjectTitleTooLong
 	}
-	if title == "" || intro == "" || utf8.RuneCountInString(intro) > 800 {
+	if utf8.RuneCountInString(intro) > projectIntroMaxLength {
 		return nil, web.ErrProjectInputInvalid
-	}
-	parsedURL, err := url.ParseRequestURI(strings.TrimSpace(req.URL))
-	if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.Host == "" {
-		return nil, web.ErrProjectInputInvalid.WithDetails("项目链接必须是有效的 http(s) 地址")
-	}
-	if utf8.RuneCountInString(parsedURL.String()) > projectURLMaxLength {
-		return nil, web.ErrProjectInputInvalid.WithDetails("项目链接不能超过2048字")
 	}
 	projectTags := make([]string, 0, len(req.Tags))
 	seenTags := make(map[string]bool, len(req.Tags))
@@ -414,6 +439,9 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	if err != nil {
 		return nil, err
 	}
+	if intro == "" {
+		intro = githubProjectDescription(req.Context, repository)
+	}
 	if err := persistMediaContents(s.oss, mediaContents); err != nil {
 		return nil, web.ErrCreateProjectFailed
 	}
@@ -424,11 +452,13 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	post := &ms.Post{UserID: req.User.ID, Tags: projectPostTag, IP: req.ClientIP, IPLoc: utils.GetIPLoc(req.ClientIP), Visibility: ms.PostVisitPublic}
 	contents := []*ms.PostContent{
 		{Content: title, Type: ms.ContentTypeTitle, Sort: 100},
-		{Content: images[0].URL, Type: ms.ContentTypeImage, Sort: 101},
 		{Content: "project:pending", Type: ms.ContentTypeLink, Sort: 102},
 	}
+	if len(images) > 0 {
+		contents = append(contents, &ms.PostContent{Content: images[0].URL, Type: ms.ContentTypeImage, Sort: 101})
+	}
 	project, post, err := s.Ds.CreateProject(req.User, &core.ProjectCreateInput{
-		Project: &ms.Project{CreatorID: req.User.ID, Title: title, Intro: intro, URL: parsedURL.String()},
+		Project: &ms.Project{CreatorID: req.User.ID, Title: title, Intro: intro, URL: repository.URL()},
 		Images:  images, Tags: tags, Post: post, Contents: contents,
 	})
 	if err != nil {
@@ -458,17 +488,26 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		return nil, web.ErrProjectInputInvalid
 	}
 	title, intro := strings.TrimSpace(req.Title), strings.TrimSpace(req.Intro)
+	projectURL := strings.TrimSpace(req.URL)
+	if repository, valid := core.ParseGitHubRepository(projectURL); valid {
+		projectURL = repository.URL()
+		if title == "" {
+			title = repositoryProjectTitle(repository)
+		}
+	} else {
+		parsed, err := url.ParseRequestURI(projectURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
+			return nil, web.ErrProjectInputInvalid.WithDetails("项目链接必须是有效的 http(s) 地址")
+		}
+		projectURL = parsed.String()
+	}
 	if utf8.RuneCountInString(title) > projectTitleMaxLength {
 		return nil, web.ErrProjectTitleTooLong
 	}
-	if title == "" || intro == "" || utf8.RuneCountInString(intro) > 800 {
+	if title == "" || utf8.RuneCountInString(intro) > projectIntroMaxLength {
 		return nil, web.ErrProjectInputInvalid
 	}
-	parsedURL, err := url.ParseRequestURI(strings.TrimSpace(req.URL))
-	if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.Host == "" {
-		return nil, web.ErrProjectInputInvalid.WithDetails("项目链接必须是有效的 http(s) 地址")
-	}
-	if utf8.RuneCountInString(parsedURL.String()) > projectURLMaxLength {
+	if utf8.RuneCountInString(projectURL) > projectURLMaxLength {
 		return nil, web.ErrProjectInputInvalid.WithDetails("项目链接不能超过2048字")
 	}
 	projectTags := make([]string, 0, len(req.Tags))
@@ -496,7 +535,7 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		tags = append(tags, &ms.ProjectTag{Name: tag})
 	}
 	input := &core.ProjectUpdateInput{
-		Project: &ms.Project{Model: &dbr.Model{ID: req.ID}, Title: title, Intro: intro, URL: parsedURL.String()},
+		Project: &ms.Project{Model: &dbr.Model{ID: req.ID}, Title: title, Intro: intro, URL: projectURL},
 		Images:  images, Tags: tags,
 		PersistMedia: func() error { return persistMediaContents(s.oss, mediaContents) },
 	}
@@ -504,6 +543,9 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 	if err != nil {
 		if errors.Is(err, authz.ErrDenied) {
 			return nil, web.ErrNoPermission
+		}
+		if errors.Is(err, authz.ErrInvalid) {
+			return nil, web.ErrProjectInputInvalid
 		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, web.ErrProjectNotExist

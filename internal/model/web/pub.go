@@ -34,7 +34,8 @@ func (r *LoginReq) Bind(c *gin.Context) error {
 }
 
 type LoginResp struct {
-	Token string `json:"token"`
+	Token           string `json:"token,omitempty"`
+	TwoFactorTicket string `json:"two_factor_ticket,omitempty"`
 }
 
 type RegisterReq struct {

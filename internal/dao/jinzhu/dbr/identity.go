@@ -12,9 +12,11 @@ import (
 const (
 	guestIdentityGroupKey  = "guest"
 	memberIdentityGroupKey = "member"
+	adminIdentityGroupKey  = "admin"
 )
 
 var automaticIdentityGroupKeys = []string{guestIdentityGroupKey, memberIdentityGroupKey}
+var reviewAdministrationPermissions = []string{authz.UserManage, authz.IdentityManage, authz.SiteManage}
 
 // IdentityGroup is a policy definition. Guest/member membership is automatic.
 type IdentityGroup struct {
@@ -48,8 +50,18 @@ type IdentityOperationLog struct {
 }
 
 func (u *User) HasPermission(permission string) bool {
-	return u != nil && u.Status == UserStatusNormal && (u.Model == nil || u.IsDel == 0) && authz.Valid(permission) &&
-		(u.IsOperator || slices.Contains(u.Permissions, permission))
+	if u == nil || u.Status != UserStatusNormal || (u.Model != nil && u.IsDel != 0) || !authz.Valid(permission) {
+		return false
+	}
+	return u.IsOperator || (slices.Contains(u.Permissions, permission) &&
+		(permission != authz.ContentReview || !u.hasReviewAdministration()))
+}
+
+func (u *User) hasReviewAdministration() bool {
+	return slices.ContainsFunc(u.Groups, func(group IdentityGroup) bool { return group.Key == adminIdentityGroupKey }) ||
+		slices.ContainsFunc(reviewAdministrationPermissions, func(permission string) bool {
+			return slices.Contains(u.Permissions, permission)
+		})
 }
 
 func (u *User) PermissionList() []string {
@@ -61,7 +73,7 @@ func (u *User) PermissionList() []string {
 	}
 	result := []string{}
 	for _, p := range authz.All() {
-		if slices.Contains(u.Permissions, p) {
+		if u.HasPermission(p) {
 			result = append(result, p)
 		}
 	}
@@ -75,40 +87,46 @@ func (u *User) GroupList() []IdentityGroup {
 	return slices.Clone(u.Groups)
 }
 
-// EligibleReviewers selects one row per user who can review under the current policy.
+// EligibleReviewers selects one row per user who can receive an automatic assignment.
 func EligibleReviewers(db *gorm.DB) *gorm.DB {
-	activeUsers := func() *gorm.DB {
-		return db.Model(&User{}).Select("id").Where("is_del = 0 AND status = ?", UserStatusNormal)
-	}
-	reviewGrants := func(groups *gorm.DB) *gorm.DB {
-		return db.Model(&IdentityGroupPermission{}).Select("group_id").
-			Where("permission = ? AND group_id IN (?)", authz.ContentReview, groups)
-	}
-	groups := db.Model(&IdentityGroup{}).Select("id").Session(&gorm.Session{})
-	assigned := db.Model(&UserIdentityGroup{}).Distinct("user_id").
-		Where("group_id IN (?)", reviewGrants(groups.Where("key NOT IN ?", automaticIdentityGroupKeys)))
-	// LIMIT keeps account lookups correlated with matching memberships, so
-	// PostgreSQL can use the user primary key as the account table grows.
-	assignedReviewers := db.Table("(?) AS assigned", assigned).Select("eligible.id").
-		Joins("JOIN LATERAL (?) AS eligible ON true", activeUsers().Where("id = assigned.user_id").Limit(1))
-	guestGrant := reviewGrants(groups.Where("key = ?", guestIdentityGroupKey))
-	memberGrant := reviewGrants(groups.Where("key = ?", memberIdentityGroupKey))
 	// Both contact columns are NOT NULL. Use the direct predicate so PostgreSQL
 	// can use the partial index for active accounts with a verified contact.
 	contact := "email"
 	if conf.VerificationMode() == "phone" {
 		contact = "phone"
 	}
+	groups := db.Model(&IdentityGroup{}).Select("id").Session(&gorm.Session{})
+	reviewGrants := func(groups *gorm.DB) *gorm.DB {
+		return db.Model(&IdentityGroupPermission{}).Select("group_id").
+			Where("permission = ? AND group_id IN (?)", authz.ContentReview, groups)
+	}
+	adminGrants := db.Model(&IdentityGroupPermission{}).Select("group_id").Where("permission IN ?", reviewAdministrationPermissions)
+	adminGroups := groups.Where("key = ? OR id IN (?)", adminIdentityGroupKey, adminGrants).Session(&gorm.Session{})
+	assignedAdmins := db.Model(&UserIdentityGroup{}).Select("user_id").
+		Where("group_id IN (?)", adminGroups.Where("key NOT IN ?", automaticIdentityGroupKeys))
+	guestAdmin := adminGroups.Where("key = ?", guestIdentityGroupKey)
+	memberAdmin := adminGroups.Where("key = ?", memberIdentityGroupKey)
+	eligibleUsers := func() *gorm.DB {
+		return db.Model(&User{}).Select("id").Where("is_del = 0 AND status = ? AND NOT is_operator", UserStatusNormal).
+			Where("NOT (EXISTS (?) AND "+contact+" = '') AND NOT (EXISTS (?) AND "+contact+" <> '')", guestAdmin, memberAdmin)
+	}
+	assigned := db.Model(&UserIdentityGroup{}).Distinct("user_id").
+		Where("group_id IN (?)", reviewGrants(groups.Where("key NOT IN ?", automaticIdentityGroupKeys)))
+	// LIMIT keeps account lookups correlated with matching memberships, so
+	// PostgreSQL can use the user primary key as the account table grows.
+	assignedReviewers := db.Table("(?) AS assigned", assigned).Select("eligible.id").
+		Joins("JOIN LATERAL (?) AS eligible ON true", eligibleUsers().Where("id = assigned.user_id").Limit(1))
+	guestGrant := reviewGrants(groups.Where("key = ?", guestIdentityGroupKey))
+	memberGrant := reviewGrants(groups.Where("key = ?", memberIdentityGroupKey))
 
 	// Automatic groups can grant review without a membership row. UNION keeps
 	// overlapping grants from giving any user extra weight in random selection.
-	candidates := db.Raw("? UNION ? UNION ? UNION ?",
-		activeUsers().Where("is_operator"),
+	candidates := db.Raw("? UNION ? UNION ?",
 		assignedReviewers,
-		activeUsers().Where("EXISTS (?) AND "+contact+" = ''", guestGrant),
-		activeUsers().Where("EXISTS (?) AND "+contact+" <> ''", memberGrant),
+		eligibleUsers().Where("EXISTS (?) AND "+contact+" = ''", guestGrant),
+		eligibleUsers().Where("EXISTS (?) AND "+contact+" <> ''", memberGrant),
 	)
-	return db.Table("(?) AS reviewers", candidates)
+	return db.Table("(?) AS reviewers", candidates).Where("id NOT IN (?)", assignedAdmins)
 }
 
 type applicableIdentityGroup struct {

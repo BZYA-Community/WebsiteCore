@@ -43,6 +43,7 @@ type pubSrv struct {
 	*base.DaoServant
 	captcha    authCaptchaGate
 	captchaErr error
+	mfa        *accountSecurity
 }
 
 func (s *pubSrv) checkAuthCaptcha(ctx context.Context, action postcaptcha.Action, proof string) error {
@@ -170,6 +171,9 @@ func (s *pubSrv) Login(req *web.LoginReq) (*web.LoginResp, error) {
 		return nil, xerror.UnauthorizedAuthNotExist
 	}
 
+	if s.mfa != nil {
+		return s.mfa.afterFirstFactor(ctx, user)
+	}
 	token, err := app.GenerateToken(user)
 	if err != nil {
 		logrus.Errorf("app.GenerateToken err: %v", err)
@@ -205,9 +209,9 @@ func (s *pubSrv) validUsername(username string) error {
 	return nil
 }
 
-func newPubSrv(s *base.DaoServant) api.Pub {
+func newPubSrv(s *base.DaoServant, mfa *accountSecurity) api.Pub {
 	gate, err := postcaptcha.Default()
-	srv := &pubSrv{DaoServant: s, captchaErr: err}
+	srv := &pubSrv{DaoServant: s, captchaErr: err, mfa: mfa}
 	if gate != nil {
 		srv.captcha = gate
 	}

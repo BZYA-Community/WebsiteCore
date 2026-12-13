@@ -8,6 +8,9 @@ export const useStoreProfile = defineStore("profile", () => {
     const profile = ref({
         writeCaptcha: undefined as NetReq.WriteCaptcha | undefined,
         coursesEnabled: false,
+        passkeyAvailable: false,
+        totpAvailable: false,
+        githubOAuthAvailable: false,
         projectsEnabled: false,
         accountVerifyMode: 'email' as 'email' | 'phone',
         contactVerificationAvailable: false,
@@ -77,6 +80,9 @@ export const useStoreProfile = defineStore("profile", () => {
 
     function updateCapabilities(data: Partial<NetReq.SiteProfile>) {
         if ('write_captcha' in data) profile.value.writeCaptcha = data.write_captcha ?? undefined;
+        profile.value.passkeyAvailable = data.passkey_available ?? profile.value.passkeyAvailable;
+        profile.value.totpAvailable = data.totp_available ?? profile.value.totpAvailable;
+        profile.value.githubOAuthAvailable = data.github_oauth_available ?? profile.value.githubOAuthAvailable;
         profile.value.coursesEnabled = data.courses_enabled ?? profile.value.coursesEnabled;
         profile.value.projectsEnabled = data.projects_enabled ?? profile.value.projectsEnabled;
         profile.value.accountVerifyMode = data.account_verify_mode ?? profile.value.accountVerifyMode;

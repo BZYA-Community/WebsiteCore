@@ -588,9 +588,9 @@ const handleMdClick = (e: MouseEvent, id: number) => {
 .dark {
     .post-item {
         &:hover {
-            background: #18181c;
+            background: var(--dark-hover);
         }
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
 
         .project-summary p,
         .project-summary .md-editor-preview {

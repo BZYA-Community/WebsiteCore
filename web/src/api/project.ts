@@ -34,11 +34,11 @@ export interface ProjectPage {
 }
 
 export interface CreateProjectInput {
-  title: string;
-  intro: string;
   url: string;
-  images: string[];
-  tags: string[];
+  title?: string;
+  intro?: string;
+  images?: string[];
+  tags?: string[];
 }
 
 export const getProjects = (params: {

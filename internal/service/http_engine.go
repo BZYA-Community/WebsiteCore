@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -18,7 +19,8 @@ type httpEngineOptions struct {
 
 func newHTTPEngine(options httpEngineOptions) *gin.Engine {
 	e := gin.New()
-	e.Use(gin.Logger(), gin.Recovery())
+	// The OAuth callback URL carries an authorization code and browser state.
+	e.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{conf.GitHubOAuthCallbackPath}}), gin.Recovery())
 	if options.API {
 		e.HandleMethodNotAllowed = true
 		config := cors.DefaultConfig()

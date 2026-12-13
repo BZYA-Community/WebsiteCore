@@ -63,7 +63,7 @@ func (s *coreSrv) GetUserInfo(req *web.UserInfoReq) (*web.UserInfoResp, error) {
 		Nickname:        user.Nickname,
 		Username:        user.Username,
 		Status:          user.Status,
-		Avatar:          dbr.ObjectURL(user.Avatar),
+		Avatar:          req.User.AvatarURL(),
 		IsAdmin:         req.User.HasPermission("user.manage"),
 		IsOperator:      req.User.IsOperator,
 		IdentityGroups:  req.User.GroupList(),

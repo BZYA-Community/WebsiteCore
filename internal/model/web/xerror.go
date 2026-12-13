@@ -134,9 +134,10 @@ var (
 	ErrThumbsUpTweetReply     = xerror.NewError(90103, "评论回复点赞失败")
 	ErrThumbsDownTweetReply   = xerror.NewError(90104, "评论回复点踩失败")
 
-	ErrFileUploadFailed = xerror.NewError(10200, "文件上传失败")
-	ErrFileInvalidExt   = xerror.NewError(10201, "文件类型不合法")
-	ErrFileInvalidSize  = xerror.NewError(10202, "文件大小超限")
+	ErrFileUploadFailed   = xerror.NewError(10200, "文件上传失败")
+	ErrFileInvalidExt     = xerror.NewError(10201, "文件类型不合法")
+	ErrFileInvalidSize    = xerror.NewError(10202, "文件大小超限")
+	ErrHostedImageInvalid = xerror.NewError(10203, "图片损坏、格式不支持或超过 2400 万像素")
 
 	ErrRoleChangeFailed = xerror.NewError(11001, "角色变更失败")
 	ErrAuditPostFailed  = xerror.NewError(11002, "审核操作失败")

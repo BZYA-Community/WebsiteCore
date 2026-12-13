@@ -40,6 +40,19 @@ export const useStoreUser = defineStore('user', () => {
     initialized = false;
   }
 
+  async function establishSession(token: string) {
+    localStorage.setItem(TOKEN_KEY, token);
+    try {
+      const session = await fetchUserInfo(token);
+      if (!session?.id || localStorage.getItem(TOKEN_KEY) !== token) throw new Error('Session unavailable');
+      updateUserinfo(session);
+      return session;
+    } catch (err) {
+      if (localStorage.getItem(TOKEN_KEY) === token) userLogout();
+      throw err;
+    }
+  }
+
   async function loadSession(force = false): Promise<void> {
     if (loading) return loading;
     if (initialized && !force) return;
@@ -73,5 +86,5 @@ export const useStoreUser = defineStore('user', () => {
     }
   }
 
-  return { userInfo, userLogined, hasPermission, hasAnyPermission, updateUserinfo, userLogout, loadSession };
+  return { userInfo, userLogined, hasPermission, hasAnyPermission, updateUserinfo, userLogout, establishSession, loadSession };
 });

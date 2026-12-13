@@ -62,6 +62,7 @@ import {
   LogOutOutline,
   VideocamOutline,
   RocketOutline,
+  ImageOutline,
   NewspaperOutline,
 } from '@vicons/ionicons5';
 import { Hash } from '@vicons/tabler';
@@ -93,6 +94,7 @@ const menuOptions = computed(() => [
   { label: t('nav.columns'), key: 'columns', icon: () => h(NewspaperOutline), href: '/columns' },
   { label: t('nav.courses'), key: 'courses', icon: () => h(VideocamOutline), href: '/courses' },
   { label: t('nav.projects'), key: 'projects', icon: () => h(RocketOutline), href: '/projects' },
+  { label: t('nav.imageHost'), key: 'image-host', icon: () => h(ImageOutline), href: '/image-host', login: true },
   { label: t('nav.profile'), key: 'profile', icon: () => h(LeafOutline), href: '/profile', login: true },
   { label: t('nav.messages'), key: 'messages', icon: () => h(ChatbubblesOutline), href: '/messages', login: true },
   { label: t('nav.collection'), key: 'collection', icon: () => h(BookmarksOutline), href: '/collection', login: true },

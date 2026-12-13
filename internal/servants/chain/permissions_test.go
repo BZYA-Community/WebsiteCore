@@ -32,9 +32,17 @@ func TestRouteAuthorization(t *testing.T) {
 		{name: "poster cannot mint comment scene", method: "GET", path: "/v1/write-captcha/comment", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.PostCreate}}},
 		{name: "commenter may mint its scene", method: "GET", path: "/v1/write-captcha/comment", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.CommentCreate}}, want: true},
 		{name: "guest cannot write even if misconfigured", method: "POST", path: "/v1/post", guest: []string{authz.PostCreate}},
+		{name: "guest cannot view GitHub connection status", method: "GET", path: "/v1/user/github"},
+		{name: "guest cannot start GitHub binding", method: "POST", path: "/v1/user/github/start"},
+		{name: "active user can manage own GitHub binding without feature grants", method: "POST", path: "/v1/user/github/unlink", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}, want: true},
+		{name: "GitHub avatar needs profile edit permission", method: "POST", path: "/v1/user/github/avatar", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}},
+		{name: "profile editor can choose their GitHub avatar", method: "POST", path: "/v1/user/github/avatar", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.ProfileEdit}}, want: true},
 		{name: "database failure denies guest", method: "GET", path: "/v1/posts", loadErr: errors.New("unavailable")},
 		{name: "legacy admin flag cannot grant access", method: "GET", path: "/v1/admin/user/list", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, IsAdmin: true}},
 		{name: "explicit permission", method: "GET", path: "/v1/admin/user/list", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.UserManage}}, want: true},
+		{name: "administrator has audit oversight", method: "GET", path: "/v1/admin/audit/posts", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.UserManage, authz.AuditViewAll}}, want: true},
+		{name: "administrator with overlapping review grant cannot decide", method: "POST", path: "/v1/admin/audit/post", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.UserManage, authz.ContentReview}}},
+		{name: "reviewer can submit decision", method: "POST", path: "/v1/admin/audit/post", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.ContentReview}}, want: true},
 		{name: "operator", method: "GET", path: "/v1/admin/user/list", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, IsOperator: true}, want: true},
 		{name: "banned operator", method: "GET", path: "/v1/admin/user/list", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusClosed, IsOperator: true}},
 		{name: "guest cannot export phones", method: "GET", path: "/v1/admin/user/phones/export"},
@@ -74,6 +82,15 @@ func TestEveryProtectedRouteHasPolicy(t *testing.T) {
 	// These non-cacheable, bootstrap-only endpoints are registered directly
 	// in the web servant rather than by the resource-route generator.
 	found := map[string]bool{"GET /v1/write-captcha/post": true, "GET /v1/write-captcha/comment": true, "GET /v1/write-captcha/sms": true}
+	for _, route := range []string{"GET /v1/user/security",
+		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
+		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove",
+		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink", "POST /v1/user/github/avatar"} {
+		found[route] = true
+		if !routeRules[route].Login {
+			t.Errorf("account security route does not require login: %s", route)
+		}
+	}
 	for _, path := range files {
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {

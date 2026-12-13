@@ -715,7 +715,7 @@ onMounted(() => {
 }
 .dark {
     .compose-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

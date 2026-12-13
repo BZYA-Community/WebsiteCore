@@ -7,11 +7,14 @@ package service
 import (
 	"fmt"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/accountsecurity"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/BZYA-Community/WebsiteCore/internal/githubnet"
 	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/pkg/types"
 	"github.com/Masterminds/semver/v3"
 	"github.com/alimy/tryst/cfg"
+	"github.com/sirupsen/logrus"
 )
 
 type Service interface {
@@ -54,6 +57,15 @@ func newService() ([]Service, error) {
 	var ss []Service
 	makeWebEngine := newWebEngine
 	if cfg.If("Web") || cfg.If("Frontend:Web") {
+		if _, err := accountsecurity.NewConfig(conf.AccountSecuritySetting); err != nil {
+			return nil, err
+		}
+		if err := conf.GitHubOAuthSetting.LoadClientSecret(); err != nil {
+			logrus.WithError(err).Warn("GitHub OAuth is unavailable")
+		}
+		if err := githubnet.Configure(conf.GitHubNetworkSetting); err != nil {
+			return nil, err
+		}
 		var err error
 		makeWebEngine, err = captchaWebEngineFactory(conf.WriteCaptchaSetting, postcaptcha.Default)
 		if err != nil {

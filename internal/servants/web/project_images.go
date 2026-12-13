@@ -14,8 +14,11 @@ import (
 // External URLs are supported only for project images. They are client-side
 // references, never fetched or passed to object storage by the server.
 func projectImages(check core.AttachmentCheckService, oss core.ObjectStorageService, urls []string) ([]*ms.ProjectImage, []*web.PostContentItem, error) {
-	if len(urls) < 1 || len(urls) > 6 {
-		return nil, nil, web.ErrProjectInputInvalid.WithDetails("项目概述图必须为1至6张")
+	if len(urls) == 0 {
+		return nil, nil, nil
+	}
+	if len(urls) > 6 {
+		return nil, nil, web.ErrProjectInputInvalid.WithDetails("项目概述图最多为6张")
 	}
 	base, err := url.ParseRequestURI(oss.ObjectURL(""))
 	if err != nil || base.Host == "" {

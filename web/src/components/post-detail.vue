@@ -846,10 +846,11 @@ onMounted(() => {
 }
 .dark {
     .detail-item {
-        background: #18181c;
+        background: var(--dark-surface);
 
         .project-summary {
-            background: rgba(24, 160, 88, 0.1);
+            background: var(--dark-hover);
+            border-color: var(--dark-line);
         }
     }
 }

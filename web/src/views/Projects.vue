@@ -24,7 +24,7 @@
       <div class="project-toolbar">
         <div>
           <h2>{{ t('project.latestProjects') }}</h2>
-          <span>{{ t('project.projectCount', { count: total }) }}</span>
+          <span>{{ t('project.projectCount', total) }}</span>
         </div>
         <n-button quaternary circle :loading="loading" :title="t('project.refresh')" @click="loadProjects">
           <template #icon><n-icon><refresh-outline /></n-icon></template>
@@ -65,79 +65,90 @@
 
     <n-modal v-model:show="showEditor" preset="card" :title="t('project.editorTitle')" class="project-editor" style="width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto;" :mask-closable="!submitting" :closable="!submitting" :close-on-esc="!submitting">
       <n-form label-placement="top" @submit.prevent="submitProject">
-        <n-form-item :label="t('project.titleLabel')" required>
-          <n-input v-model:value="draft.title" :maxlength="PROJECT_TITLE_MAX_LENGTH" show-count :placeholder="t('project.titlePlaceholder')" />
-        </n-form-item>
-        <n-form-item :label="t('project.introLabel')" required>
-          <md-editor
-            v-model="draft.intro"
-            class="project-markdown-editor"
-            :theme="editorTheme"
-            :max-length="PROJECT_INTRO_MAX_LENGTH"
-            :placeholder="t('project.introPlaceholder')"
-            :toolbars-exclude="markdownToolbarsExclude"
-            no-mermaid
-            no-html
-          />
-        </n-form-item>
-        <n-form-item :label="t('project.tagsLabel')">
-          <div class="tags-field">
-            <n-select
-              :value="draft.tags"
-              :disabled="submitting"
-              @update:value="updateTags"
-              multiple
-              tag
-              filterable
-              :options="presetTagOptions"
-              :max-tag-count="8"
-              :placeholder="t('project.tagsPlaceholder')"
-              class="tags-select"
-            />
-            <small class="field-help">{{ t('project.tagsHelp') }}</small>
-          </div>
-        </n-form-item>
-        <n-form-item :label="t('project.imagesLabel')" required>
-          <div class="upload-field">
-            <n-upload
-              ref="uploadRef"
-              v-model:file-list="fileQueue"
-              list-type="image-card"
-              accept="image/webp,image/png,image/jpeg,image/gif"
-              :action="uploadGateway"
-              :headers="{ Authorization: uploadToken }"
-              :data="{ type: 'public/image' }"
-              :max="6"
-              :disabled="submitting"
-              @before-upload="beforeUpload"
-              @finish="finishUpload"
-              @error="failUpload"
-              @remove="removeUpload"
-              @update:file-list="updateUpload"
-            >
-              {{ t('project.uploadImage') }}
-            </n-upload>
-            <div class="url-input-row">
-              <n-input
-                v-model:value="imageUrlInput"
-                :disabled="submitting"
-                type="url"
-                :placeholder="t('project.imageUrlPlaceholder')"
-                class="url-input"
-                @keydown.enter.prevent="addImageUrl"
-              />
-              <n-button size="small" :disabled="submitting || !imageUrlInput.trim()" @click="addImageUrl">
-                {{ t('project.addImageUrl') }}
-              </n-button>
-            </div>
-            <small>{{ t('project.imagesHelp') }}</small>
-          </div>
-        </n-form-item>
-        <n-form-item :label="t('project.linkLabel')" required :validation-status="linkError ? 'error' : undefined" :feedback="linkError">
-          <n-input v-model:value="draft.url" type="url" placeholder="https://" @blur="validateLink">
-            <template #prefix><n-icon><link-outline /></n-icon></template>
+        <n-form-item :label="t('project.githubRepository')" required :validation-status="linkError ? 'error' : undefined" :feedback="linkError">
+          <n-input
+            v-model:value="draft.url"
+            :placeholder="t('project.githubPlaceholder')"
+            :input-props="{ inputmode: 'url' }"
+            :disabled="submitting"
+            @update:value="linkError = ''"
+            @blur="validateLink"
+          >
+            <template #prefix><n-icon><logo-github /></n-icon></template>
           </n-input>
         </n-form-item>
+        <github-repository-card v-if="repository" :repository="repository" preview class="repository-preview" />
+        <details class="project-options">
+          <summary>{{ t('project.optionalDetails') }}</summary>
+          <n-form-item :label="t('project.titleLabel')">
+            <n-input v-model:value="draft.title" :maxlength="PROJECT_TITLE_MAX_LENGTH" show-count :placeholder="t('project.titlePlaceholder')" />
+          </n-form-item>
+          <n-form-item :label="t('project.introLabel')">
+            <md-editor
+              v-model="draft.intro"
+              class="project-markdown-editor"
+              :theme="editorTheme"
+              :max-length="PROJECT_INTRO_MAX_LENGTH"
+              :placeholder="t('project.introPlaceholder')"
+              :toolbars-exclude="markdownToolbarsExclude"
+              no-mermaid
+              no-html
+            />
+          </n-form-item>
+          <n-form-item :label="t('project.tagsLabel')">
+            <div class="tags-field">
+              <n-select
+                :value="draft.tags"
+                :disabled="submitting"
+                @update:value="updateTags"
+                multiple
+                tag
+                filterable
+                :options="presetTagOptions"
+                :max-tag-count="8"
+                :placeholder="t('project.tagsPlaceholder')"
+                class="tags-select"
+              />
+              <small class="field-help">{{ t('project.tagsHelp') }}</small>
+            </div>
+          </n-form-item>
+          <n-form-item :label="t('project.imagesLabel')">
+            <div class="upload-field">
+              <n-upload
+                ref="uploadRef"
+                v-model:file-list="fileQueue"
+                list-type="image-card"
+                accept="image/webp,image/png,image/jpeg,image/gif"
+                :action="uploadGateway"
+                :headers="{ Authorization: uploadToken }"
+                :data="{ type: 'public/image' }"
+                :max="6"
+                :disabled="submitting"
+                @before-upload="beforeUpload"
+                @finish="finishUpload"
+                @error="failUpload"
+                @remove="removeUpload"
+                @update:file-list="updateUpload"
+              >
+                {{ t('project.uploadImage') }}
+              </n-upload>
+              <div class="url-input-row">
+                <n-input
+                  v-model:value="imageUrlInput"
+                  :disabled="submitting"
+                  type="url"
+                  :placeholder="t('project.imageUrlPlaceholder')"
+                  class="url-input"
+                  @keydown.enter.prevent="addImageUrl"
+                />
+                <n-button size="small" :disabled="submitting || !imageUrlInput.trim()" @click="addImageUrl">
+                  {{ t('project.addImageUrl') }}
+                </n-button>
+              </div>
+              <small>{{ t('project.imagesHelp') }}</small>
+            </div>
+          </n-form-item>
+        </details>
         <div class="editor-actions">
           <n-button :disabled="submitting" @click="showEditor = false">{{ t('common.cancel') }}</n-button>
           <n-button attr-type="submit" type="primary" :loading="submitting" :disabled="uploading">{{ t('project.publish') }}</n-button>
@@ -150,14 +161,16 @@
 <script setup lang="ts">
 import { createProject, getProjects } from '@/api/project';
 import type { ProjectItem } from '@/api/project';
+import GithubRepositoryCard from '@/components/github-repository-card.vue';
 import ProjectCard from '@/components/project-card.vue';
 import { useMediaUpload } from '@/composables/useMediaUpload';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
+import { parseGitHubRepository } from '@/utils/github-repository';
 import { mdTheme } from '@/utils/markdown';
 import {
   AddOutline,
-  LinkOutline,
+  LogoGithub,
   RefreshOutline,
 } from '@vicons/ionicons5';
 import type { UploadFileInfo, UploadInst, UploadOnFinish } from 'naive-ui';
@@ -196,6 +209,7 @@ const uploadRef = ref<UploadInst>();
 const fileQueue = ref<UploadFileInfo[]>([]);
 const uploadedImages = ref<{ id: string; content: string }[]>([]);
 const draft = reactive({ title: '', intro: '', url: '', tags: [] as string[] });
+const repository = computed(() => parseGitHubRepository(draft.url));
 const imageUrlInput = ref('');
 let nextImageID = 0;
 let editorRevision = 0;
@@ -313,11 +327,7 @@ function updateTags(tags: string[]) {
 }
 
 function validateLink() {
-  linkError.value =
-    draft.url.trim() && safeExternalURL(draft.url)
-      ? ''
-      : t('project.linkInvalid');
-  return !linkError.value;
+  linkError.value = repository.value ? '' : t('project.githubInvalid');
 }
 
 function updateUpload(list: UploadFileInfo[]) {
@@ -361,28 +371,23 @@ function resetDraft() {
 
 async function submitProject() {
   if (submitting.value || uploading.value || !showEditor.value) return;
-  if (!draft.title.trim())
-    return window.$message.warning(t('project.titleRequired'));
   const tags = [...new Set(draft.tags.map((tag) => tag.trim()).filter(Boolean))];
   if (tags.length > 8) return window.$message.warning(t('project.tagsMax'));
-  if (!draft.intro.trim())
-    return window.$message.warning(t('project.introRequired'));
   const orderedImages = fileQueue.value
     .map((file) => uploadedImages.value.find((image) => image.id === file.id))
     .filter((image): image is { id: string; content: string } =>
       Boolean(image),
     )
     .map((image) => image.content);
-  if (orderedImages.length === 0)
-    return window.$message.warning(t('project.imagesRequired'));
-  if (!validateLink()) return;
+  const url = repository.value?.url;
+  if (!url) return validateLink();
   const revision = editorRevision;
   submitting.value = true;
   try {
     await createProject({
       title: draft.title.trim(),
       intro: draft.intro.trim(),
-      url: safeExternalURL(draft.url),
+      url,
       images: orderedImages,
       tags,
     });
@@ -418,6 +423,7 @@ onMounted(loadProjects);
 <style scoped lang="less">
 .projects-page { --project-accent: #18a058; --project-surface: var(--n-color, #fff); }
 .project-hero { box-sizing: border-box; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 34px 30px; border: 1px solid rgba(128, 128, 128, .2); border-top: 0; background: radial-gradient(circle at 85% 5%, color-mix(in srgb, var(--project-accent) 20%, transparent), transparent 36%); }
+:global(.dark .project-hero) { background: var(--dark-surface); }
 .eyebrow { color: var(--project-accent); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .project-hero h1 { margin: 8px 0; font-size: clamp(25px, 4vw, 38px); line-height: 1.15; }
 .project-hero p { margin: 0; max-width: 58ch; opacity: .68; line-height: 1.7; }
@@ -431,6 +437,10 @@ onMounted(loadProjects);
 .project-empty { padding: 70px 0; }
 .project-pagination { justify-content: center; margin-top: 28px; }
 .project-editor { width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto; }
+.repository-preview { margin: 0 0 18px; }
+.project-options { margin-bottom: 18px; }
+.project-options summary { width: fit-content; cursor: pointer; }
+.project-options[open] summary { margin-bottom: 14px; }
 .project-markdown-editor { height: 320px; }
 .field-help { display: block; margin-left: 10px; opacity: .6; }
 .upload-field { width: 100%; }

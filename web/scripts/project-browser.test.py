@@ -14,6 +14,7 @@ from copy import deepcopy
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 from threading import Thread
@@ -27,6 +28,8 @@ OUTPUT = WEB / "browser-test-artifacts" / "projects"
 WIDTHS = (1920, 1600, 1366, 1200, 1000, 821, 375)
 TITLE = "CommunityProjectShowcase2026XY"
 SECOND_TITLE = "Second fixture project"
+GITHUB_REPOSITORY = "https://github.com/BZYA-Community/WebsiteCore"
+GITHUB_PLACEHOLDER = "https://github.com/owner/repo"
 TAGS = ["AI/ML", "Web", "Mobile", "Hardware", "Data", "In Progress", "Completed", "Recruiting"]
 IMAGE_ORIGIN = "https://images.example.test"
 PERMISSIONS = ["post.view", "post.create", "content.upload", "community.interact", "profile.edit"]
@@ -42,7 +45,7 @@ CONTRIBUTOR = {
 PROJECT = {
     "id": 1, "creator_id": 1, "creator": OWNER, "post_id": 5, "title": TITLE,
     "intro": "## Project overview\nA useful community project with an accessible introduction.",
-    "url": "https://github.com/BZYA-Community/WebsiteCore",
+    "url": GITHUB_REPOSITORY,
     "images": [f"{IMAGE_ORIGIN}/original-1.png", f"{IMAGE_ORIGIN}/original-2.png"],
     "tags": TAGS,
     "members": [{"user": OWNER, "role": "owner"}, {"user": CONTRIBUTOR, "role": "member"}],
@@ -125,6 +128,8 @@ class Fixtures:
                 return
             project_id = payload.get("id", 10)
             data = {**deepcopy(self.projects.get(project_id, PROJECT)), **payload, "id": project_id}
+            if not data["title"]:
+                data["title"] = urlsplit(data["url"]).path.split("/")[-1][:30]
             self.projects[project_id] = deepcopy(data)
         elif request.method not in ("GET", "HEAD"):
             self.unexpected_writes.append({"path": path, "method": request.method})
@@ -183,7 +188,7 @@ class BVT:
 
     async def run_case(self, name, test, user=OWNER):
         context = await self.browser.new_context(
-            viewport={"width": 1366, "height": 900}, reduced_motion="reduce", service_workers="block"
+            viewport={"width": 1366, "height": 900}, reduced_motion="reduce", service_workers="block", color_scheme="light"
         )
         context.set_default_timeout(8000)
         fixtures = Fixtures(self.base, user)
@@ -191,7 +196,6 @@ class BVT:
         await context.add_init_script("""
             localStorage.setItem('PAOPAO_TOKEN', 'bvt-fixture-token');
             localStorage.setItem('PAOPAO_LOCALE', 'en');
-            localStorage.setItem('PAOPAO_THEME', 'light');
         """)
         await context.tracing.start(screenshots=True, snapshots=True, sources=True)
         page = await context.new_page()
@@ -278,7 +282,7 @@ async def fill_create(page, modal):
     await modal.get_by_placeholder("Give your project a clear name", exact=True).fill(TITLE)
     editor = modal.locator(".cm-content[contenteditable='true']")
     await editor.fill(PROJECT["intro"])
-    await modal.get_by_placeholder("https://", exact=True).fill(PROJECT["url"])
+    await modal.get_by_placeholder(GITHUB_PLACEHOLDER, exact=True).fill(PROJECT["url"])
     # Exercise the actual Naive UI tag picker, not component internals.
     tag_input = modal.locator(".tags-select input")
     for tag in TAGS:
@@ -325,6 +329,7 @@ async def create_flow(bvt, page, fixtures):
         ".project-tags", ".project-card .project-actions",
     ])
     modal = await open_create(page)
+    await modal.locator("summary").click()
     await add_image(modal, "cancelled-create")
     await modal.get_by_placeholder("Paste an image URL and press Enter or click Add", exact=True).fill(
         f"{IMAGE_ORIGIN}/unadded-create.png"
@@ -332,6 +337,7 @@ async def create_flow(bvt, page, fixtures):
     await modal.get_by_role("button", name="Cancel", exact=True).click()
     await expect(modal).not_to_be_visible()
     modal = await open_create(page)
+    await modal.locator("summary").click()
     await expect(modal.locator(".n-upload-file")).to_have_count(0)
     await expect(modal.get_by_placeholder("Paste an image URL and press Enter or click Add", exact=True)).to_have_value("")
     await fill_create(page, modal)
@@ -348,6 +354,32 @@ async def create_flow(bvt, page, fixtures):
     await assert_limit(page, modal)
     await submit_once(page, modal, fixtures, "Publish project", "/v1/project", images)
     await expect(page.locator(".project-card")).to_have_count(3)
+
+
+async def github_url_flow(bvt, page, fixtures):
+    await page.goto(bvt.base + "/#/projects")
+    modal = await open_create(page)
+    field = modal.get_by_placeholder(GITHUB_PLACEHOLDER, exact=True)
+    publish = modal.get_by_role("button", name="Publish project", exact=True)
+    await field.fill("https://github.com.example.test/acme/repo")
+    await publish.click()
+    await expect(modal.get_by_text("Enter the address of a GitHub repository")).to_be_visible()
+    assert not fixtures.writes
+    await field.fill("github.com/example-org/example-repo.git/")
+    preview = modal.locator(".github-repository")
+    await expect(preview.get_by_text("example-repo", exact=True)).to_be_visible()
+    await bvt.widths(page, "GitHub preview", [".project-editor", ".github-repository"], ".project-editor")
+    await publish.click()
+    await expect(modal).not_to_be_visible()
+    canonical = "https://github.com/example-org/example-repo"
+    assert fixtures.writes == [{"path": "/v1/project", "payload": {
+        "url": canonical, "title": "", "intro": "", "images": [], "tags": [],
+    }}]
+    card = page.locator(".project-card").filter(has_text="example-repo")
+    await expect(card.get_by_role("link", name="Open repository on GitHub")).to_have_attribute("href", canonical)
+    await card.get_by_role("button", name="View project", exact=True).click()
+    await expect(page.get_by_role("heading", name="example-repo", exact=True)).to_be_visible()
+    await expect(page.get_by_role("link", name="Open repository on GitHub")).to_have_attribute("href", canonical)
 
 
 async def edit_flow(bvt, page, fixtures):
@@ -403,7 +435,8 @@ async def edit_flow(bvt, page, fixtures):
         await expect(page.get_by_role("heading", name=SECOND_TITLE, exact=True)).to_be_visible()
         await expect(modal).not_to_be_visible()
         fixtures.release_writes()
-    await (await pending.value).finished()
+    response = await pending.value
+    assert (await response.json())["code"] == 0
     # Drain rendering after the completed response without an arbitrary sleep.
     await page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     await expect(page.get_by_role("heading", name=SECOND_TITLE, exact=True)).to_be_visible()
@@ -425,6 +458,7 @@ async def permissions_flow(bvt, page, _fixtures):
 
 
 async def cover_flow(bvt, page, fixtures):
+    fixtures.projects[1]["url"] = "https://example.test/legacy-project"
     for count in (0, 1, 2, 4, 6):
         images = [f"{IMAGE_ORIGIN}/cover-{i}.png" for i in range(count)]
         fixtures.projects[1]["images"] = images
@@ -474,12 +508,14 @@ async def main():
     base = f"http://127.0.0.1:{server.server_port}"
     try:
         async with async_playwright() as playwright:
-            # Use the official Playwright-installed Chromium, not a machine path.
-            browser = await playwright.chromium.launch(headless=True)
+            browser = await playwright.chromium.launch(
+                headless=True, executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
+            )
             try:
                 bvt = BVT(browser, base)
                 await bvt.run_case("projects-offline-math", lambda page, fixtures: offline_math_flow(bvt, page, fixtures))
                 await bvt.run_case("project-cover", lambda page, fixtures: cover_flow(bvt, page, fixtures))
+                await bvt.run_case("projects-github-url", lambda page, fixtures: github_url_flow(bvt, page, fixtures))
                 await bvt.run_case("projects-create", lambda page, fixtures: create_flow(bvt, page, fixtures))
                 await bvt.run_case("project-detail-edit", lambda page, fixtures: edit_flow(bvt, page, fixtures))
                 subjects = [

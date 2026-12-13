@@ -80,7 +80,8 @@ func (s *projectSrv) ListProjects(viewer *ms.User, keyword, tag string, followed
 	db := projectVisibleScope(s.db, viewer)
 	db, order := projectFollowedScope(db, viewer, followed)
 	if keyword = strings.TrimSpace(keyword); keyword != "" {
-		db = db.Where("LOWER(project.title) LIKE LOWER(?)", "%"+keyword+"%")
+		pattern := "%" + keyword + "%"
+		db = db.Where("LOWER(project.title) LIKE LOWER(?) OR LOWER(project.url) LIKE LOWER(?)", pattern, pattern)
 	}
 	if tag = strings.TrimSpace(tag); tag != "" {
 		db = db.Where("EXISTS (SELECT 1 FROM "+projectTablePrefix()+"project_tag pt WHERE pt.project_id = project.id AND pt.is_del = 0 AND pt.name = ?)", tag)
@@ -281,7 +282,7 @@ func (s *projectSrv) CreateProject(actor *ms.User, input *core.ProjectCreateInpu
 }
 
 func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInput) (*ms.ProjectFormated, error) {
-	if actor == nil || input == nil || input.Project == nil || input.Project.Model == nil || input.Project.ID <= 0 || len(input.Images) < 1 || len(input.Images) > 6 {
+	if actor == nil || input == nil || input.Project == nil || input.Project.Model == nil || input.Project.ID <= 0 || len(input.Images) > 6 {
 		return nil, authz.ErrInvalid
 	}
 	var result *ms.ProjectFormated
@@ -310,6 +311,11 @@ func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInpu
 		}
 		if project.CreatorID != user.ID {
 			return authz.ErrDenied
+		}
+		if _, isGitHub := core.ParseGitHubRepository(project.URL); isGitHub {
+			if _, valid := core.ParseGitHubRepository(input.Project.URL); !valid {
+				return authz.ErrInvalid
+			}
 		}
 		if input.PersistMedia != nil {
 			if err := input.PersistMedia(); err != nil {
@@ -352,7 +358,9 @@ func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInpu
 		}
 		preview := []*ms.PostContent{
 			{PostID: post.ID, UserID: post.UserID, Content: project.Title, Type: ms.ContentTypeTitle, Sort: 100},
-			{PostID: post.ID, UserID: post.UserID, Content: input.Images[0].URL, Type: ms.ContentTypeImage, Sort: 101},
+		}
+		if len(input.Images) > 0 {
+			preview = append(preview, &ms.PostContent{PostID: post.ID, UserID: post.UserID, Content: input.Images[0].URL, Type: ms.ContentTypeImage, Sort: 101})
 		}
 		for _, item := range preview {
 			if _, err := item.Create(tx); err != nil {
