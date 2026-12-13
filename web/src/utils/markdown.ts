@@ -17,7 +17,8 @@ config({
   },
   markdownItConfig(md, { editorId }) {
     if (editorId === githubReadmeEditorId) {
-      md.set({ html: true });
+      // GitHub renders a single Markdown newline as a soft break.
+      md.set({ html: true, breaks: false });
       md.use(XSSPlugin, { xss: () => githubReadmeHtml });
     } else {
       md.use(XSSPlugin, {});

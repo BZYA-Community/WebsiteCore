@@ -153,6 +153,9 @@ jobs:
       - name: Projects production browser BVT (fixture API)
         run: python scripts/project-browser.test.py
 
+      - name: GitHub profile README browser BVT (fixture API)
+        run: python scripts/github-profile-browser.test.py
+
       - name: Auth dialog browser BVT (fixture API)
         run: python scripts/auth-browser.test.py
 
