@@ -104,17 +104,17 @@ and run the backend (`make run`) alongside the Vite dev server.
 
 Frontend feature flags (`VITE_ALLOW_*`, `VITE_DEFAULT_*` in `web/.env`) mirror the backend `WebProfile` settings; when `VITE_USE_WEB_PROFILE=true` the values are fetched from the backend at runtime, so the admin UI is authoritative.
 
-### Sidebar links
+### Community links
 
 Set these environment variables before building the frontend, or put them in `web/.env.production.local` for a production build. Rebuild the frontend to publish changes.
 
-| Variable | Sidebar entry | Default destination |
+| Variable | Link label | Default destination |
 | --- | --- | --- |
 | `VITE_ISSUES_URL` | Report a bug | [WebsiteCore Issues](https://github.com/BZYA-Community/WebsiteCore/issues) |
 | `VITE_STATUS_URL` | Service status | [Starisle service status](https://status.aiyf.org.cn/) |
 | `VITE_IRC_URL` | IRC channel | [「#starisle」 on Libera.Chat](https://web.libera.chat/#starisle) |
 
-Use absolute HTTP or HTTPS URLs without embedded credentials. An unset, blank, or invalid value uses the default destination. Quote URLs with a fragment in dotenv files, for example `VITE_IRC_URL="https://web.libera.chat/#starisle"`. For an embedded deployment, rebuild the binary after rebuilding the frontend.
+The links appear as text in the desktop right rail, with a navigation drawer fallback on mobile. Use absolute HTTP or HTTPS URLs without embedded credentials. An unset, blank, or invalid value uses the default destination. Quote URLs with a fragment in dotenv files, for example `VITE_IRC_URL="https://web.libera.chat/#starisle"`. For an embedded deployment, rebuild the binary after rebuilding the frontend.
 
 ## Testing
 

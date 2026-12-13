@@ -58,6 +58,7 @@
             </n-spin>
         </n-card>
         <n-card class="copyright-wrap" embedded :bordered="false" size="small">
+            <community-links class="rightbar-community-links" />
             <div class="copyright">&copy; {{ profile.copyrightTop }}</div>
             <div>
                 <n-space>
@@ -96,6 +97,7 @@ import { useStoreProfile } from '@/store/profile';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
 import { useStoreUser } from '@/store/user';
+import CommunityLinks from '@/components/community-links.vue';
 
 const { t } = useI18n();
 const hotTags = ref<Item.TagProps[]>([]);
@@ -264,6 +266,8 @@ onMounted(() => {
     }
 
     .copyright-wrap {
+        .rightbar-community-links { margin-bottom: 8px; }
+
         .copyright {
             font-size: 12px;
             opacity: 0.75;

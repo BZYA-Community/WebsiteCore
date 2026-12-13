@@ -320,19 +320,11 @@ const naiveDateLocale = computed(() => (locale.value === 'en' ? dateEnUS : dateZ
         }
     }
 
-    .settings-group h2 {
-        color: var(--paper-ink);
-        font-family: var(--paper-heading);
-        font-size: 1rem;
-    }
-
-    .settings-card.n-card,
     .main-content-wrap.n-list {
         background-color: var(--paper-surface);
         border: 1px solid var(--paper-line);
         border-block-start-color: var(--paper-rule);
+        margin: 14px clamp(8px, 2%, 16px) 18px;
     }
-
-    .main-content-wrap.n-list { margin: 14px clamp(8px, 2%, 16px) 18px; }
 }
 </style>

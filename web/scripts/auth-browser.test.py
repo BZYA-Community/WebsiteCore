@@ -507,8 +507,8 @@ async def check_password_recovery(browser, base):
         await context.close()
 
 
-async def check_settings_surfaces(browser, base, color_scheme, paper):
-    context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN",
+async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280):
+    context = await browser.new_context(viewport={"width": width, "height": 780}, locale="zh-CN",
                                         color_scheme=color_scheme)
     await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "settings-style-fixture")')
 
@@ -528,20 +528,35 @@ async def check_settings_surfaces(browser, base, color_scheme, paper):
 
     page = await auth_fixture_page(context, base, fixture)
     try:
-        await page.goto(base + "/#/setting", wait_until="domcontentloaded")
+        await page.goto(base + "/#/", wait_until="domcontentloaded")
+        await expect(page.locator(".nav-title-card")).to_be_visible(timeout=12000)
         if paper:
             paper_shell = page.locator(".app-container.appearance-paper")
             await expect(paper_shell).to_be_visible()
             paper_color = await paper_shell.evaluate("node => getComputedStyle(node).backgroundColor")
-            # Wait for the saved appearance to finish applying on first load.
             await expect(page.locator("body")).to_have_css("background-color", paper_color)
-        cards = page.locator(".settings-card")
-        await expect(cards.first).to_be_visible()
-        await assert_square(cards)
-        await assert_square(page.locator(".settings-card .settings-row"))
+        if color_scheme == "dark" and not paper:
+            await expect(page.locator("body")).to_have_css("background-color", "rgb(23, 23, 23)")
 
-        page_surfaces = page.locator("body, .app-container, .nav-title-card, .settings-card")
+        shell = page.locator("body, .app-container, .sidebar-wrap")
         read_backgrounds = "nodes => nodes.map(node => getComputedStyle(node).backgroundColor)"
+        before_setting = await shell.evaluate_all(read_backgrounds)
+        # Same SPA session: the settings chunk must not restyle the persistent shell.
+        await page.evaluate("location.hash = '/setting'")
+        await expect(page.locator(".settings-list").first).to_be_visible(timeout=12000)
+        assert await shell.evaluate_all(read_backgrounds) == before_setting
+        await assert_square(page.locator(".settings-list"))
+        await assert_square(page.locator(".settings-row"))
+        alignment = await page.evaluate("""() => {
+            const x = el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft);
+            const axes = [...document.querySelectorAll('.settings-group h2, .settings-label')].map(x);
+            if (innerWidth > 821) axes.push(x(document.querySelector('.settings-page .navbar')));
+            return { spread: Math.max(...axes) - Math.min(...axes),
+                     overflow: document.documentElement.scrollWidth > innerWidth };
+        }""")
+        assert alignment["spread"] <= 1 and not alignment["overflow"], (width, alignment)
+
+        page_surfaces = page.locator("body, .app-container, .nav-title-card, .settings-list")
         page_colors = await page_surfaces.evaluate_all(read_backgrounds)
         await page_surfaces.evaluate_all("""surfaces => {
             const snapshot = () => surfaces.map(surface => getComputedStyle(surface).backgroundColor).join('|');
@@ -594,7 +609,12 @@ async def check_settings_surfaces(browser, base, color_scheme, paper):
             assert await page_surfaces.evaluate_all(read_backgrounds) == page_colors
         transient_colors = await page.evaluate("window.finishSettingsColorProbe()")
         assert transient_colors is None, (color_scheme, paper, page_colors, transient_colors)
-        print(f"Settings {color_scheme} ({'paper' if paper else 'default'}): square controls and stable background colors.")
+        for route in ("/topic", "/"):
+            await page.evaluate("route => { location.hash = route; }", route)
+            await expect(page.locator(".settings-page")).to_have_count(0)
+            await expect(page.locator(".nav-title-card")).to_be_visible(timeout=12000)
+            assert await shell.evaluate_all(read_backgrounds) == before_setting
+        print(f"Settings {width}px {color_scheme} ({'paper' if paper else 'default'}): aligned rows and stable shell across navigation.")
     finally:
         await context.close()
 
@@ -712,6 +732,7 @@ async def main():
                     for color_scheme in ("light", "dark"):
                         for paper in (False, True):
                             await check_settings_surfaces(browser, base, color_scheme, paper)
+                    await check_settings_surfaces(browser, base, "dark", False, width=375)
                     await check_custom_frontend(browser, base)
                 finally:
                     await browser.close()

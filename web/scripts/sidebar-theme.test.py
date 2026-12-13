@@ -48,7 +48,10 @@ def check_community_links(page, chinese=False):
         ("IRC channel", "IRC 频道", os.environ.get("SIDEBAR_TEST_IRC_URL", "https://web.libera.chat/#starisle")),
     )
     community = page.get_by_role("navigation", name="社区链接" if chinese else "Community links", exact=True)
+    owner = page.locator(".sidebar-wrap" if chinese else ".rightbar-wrap")
+    expect(owner.get_by_role("navigation", name="社区链接" if chinese else "Community links", exact=True)).to_have_count(1)
     expect(community.get_by_role("link")).to_have_count(3)
+    expect(community.locator("svg")).to_have_count(0)
     for english, chinese_name, destination in links:
         link = community.get_by_role("link", name=chinese_name if chinese else english, exact=True)
         expect(link).to_be_visible()
