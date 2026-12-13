@@ -6,6 +6,7 @@ package web
 
 import (
 	"errors"
+	"html"
 	"io"
 	"net/url"
 	"strings"
@@ -285,19 +286,17 @@ func (s *privSrv) DownloadAttachment(req *web.DownloadAttachmentReq) (*web.Downl
 // validTweetContents 校验推文内容分块: 至少含一个非空白内容块;
 // 标题+正文文本总长不超过站点配置上限(Markdown长文类型不在此限)
 func validTweetContents(contents []*web.PostContentItem) error {
-	hasContent := false
+	if err := validateContentBlocks(contents); err != nil {
+		return err
+	}
 	textLen := 0
 	for _, item := range contents {
-		if strings.TrimSpace(item.Content) == "" {
+		if item == nil || strings.TrimSpace(item.Content) == "" {
 			continue
 		}
-		hasContent = true
 		if item.Type == ms.ContentTypeTitle || item.Type == ms.ContentTypeText {
 			textLen += utf8.RuneCountInString(item.Content)
 		}
-	}
-	if !hasContent {
-		return web.ErrPostContentsEmpty
 	}
 	if maxLen := conf.WebProfileSetting.DefaultTweetMaxLength; maxLen > 0 && textLen > maxLen {
 		return web.ErrPostContentsTooLong
@@ -308,6 +307,15 @@ func validTweetContents(contents []*web.PostContentItem) error {
 func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, error) {
 	if req.User == nil || !req.User.HasPermission("post.create") {
 		return nil, web.ErrNoPermission
+	}
+	for _, raw := range req.Tags {
+		tag := strings.TrimSpace(raw)
+		if tag == "" {
+			continue
+		}
+		if err := requireVisibleName(tag); err != nil {
+			return nil, err
+		}
 	}
 	if hasProjectPostTag(req.Tags) {
 		if !conf.ProjectsEnabled() {
@@ -325,14 +333,9 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 	}
 
 	// Validate references before publishing them; they may be shared elsewhere.
-	validContents := make([]*web.PostContentItem, 0, len(req.Contents))
-	for _, item := range req.Contents {
-		if err := item.Check(s.Ds); err != nil {
-			// 属性非法
-			logrus.Infof("contents check err: %s", err)
-			continue
-		}
-		validContents = append(validContents, item)
+	validContents, err := checkedDiscussionContents(s.Ds, req.Contents)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := persistMediaContents(s.oss, validContents); err != nil {
@@ -361,7 +364,7 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 			Sort:    item.Sort,
 		})
 	}
-	post, err := s.Ds.CreatePostWithContents(post, postContents)
+	post, err = s.Ds.CreatePostWithContents(post, postContents)
 	if err != nil {
 		if errors.Is(err, moderation.ErrForbiddenWord) {
 			return nil, errAIModerationForbidden
@@ -422,6 +425,12 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	if title == "" {
 		title = repositoryProjectTitle(repository)
 	}
+	if err := requireVisibleName(title); err != nil {
+		return nil, err
+	}
+	if err := validateTextFormatting(intro, html.UnescapeString(intro), req.URL); err != nil {
+		return nil, err
+	}
 	if utf8.RuneCountInString(title) > projectTitleMaxLength {
 		return nil, web.ErrProjectTitleTooLong
 	}
@@ -434,6 +443,9 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		tag := strings.TrimSpace(raw)
 		if tag == "" || seenTags[tag] {
 			continue
+		}
+		if err := requireVisibleName(tag); err != nil {
+			return nil, err
 		}
 		if utf8.RuneCountInString(tag) > 32 {
 			return nil, web.ErrProjectInputInvalid.WithDetails("项目标签不能超过32字")
@@ -458,6 +470,9 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		}
 	} else if intro == "" {
 		intro = githubProjectDescription(req.Context, repository)
+	}
+	if err := validateTextFormatting(intro, html.UnescapeString(intro)); err != nil {
+		return nil, err
 	}
 	if err := persistMediaContents(s.oss, mediaContents); err != nil {
 		return nil, web.ErrCreateProjectFailed
@@ -509,6 +524,9 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 	}
 	title, intro := strings.TrimSpace(req.Title), strings.TrimSpace(req.Intro)
 	projectURL := strings.TrimSpace(req.URL)
+	if err := validateTextFormatting(title, intro, html.UnescapeString(intro), projectURL); err != nil {
+		return nil, err
+	}
 	repository, valid := core.ParseProjectRepository(projectURL)
 	if valid {
 		projectURL = repository.URL()
@@ -528,6 +546,11 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 	if utf8.RuneCountInString(title) > projectTitleMaxLength {
 		return nil, web.ErrProjectTitleTooLong
 	}
+	if title != "" {
+		if err := requireVisibleName(title); err != nil {
+			return nil, err
+		}
+	}
 	if title == "" || utf8.RuneCountInString(intro) > projectIntroMaxLength {
 		return nil, web.ErrProjectInputInvalid
 	}
@@ -540,6 +563,9 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		tag := strings.TrimSpace(raw)
 		if tag == "" || seenTags[tag] {
 			continue
+		}
+		if err := requireVisibleName(tag); err != nil {
+			return nil, err
 		}
 		if utf8.RuneCountInString(tag) > 32 {
 			return nil, web.ErrProjectInputInvalid.WithDetails("项目标签不能超过32字")
@@ -703,6 +729,9 @@ func (s *privSrv) DeleteCommentReply(req *web.DeleteCommentReplyReq) error {
 }
 
 func (s *privSrv) CreateCommentReply(req *web.CreateCommentReplyReq) (_ *web.CreateCommentReplyResp, xerr error) {
+	if err := requireVisibleText(req.Content); err != nil {
+		return nil, err
+	}
 	var (
 		post     *ms.Post
 		comment  *ms.Comment
@@ -850,6 +879,9 @@ func (s *privSrv) HighlightComment(req *web.HighlightCommentReq) (*web.Highlight
 }
 
 func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentResp, error) {
+	if err := validateContentBlocks(req.Contents); err != nil {
+		return nil, err
+	}
 	// 加载Post
 	post, err := s.Ds.GetPostByID(req.PostID)
 	if err != nil {
@@ -876,13 +908,9 @@ func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentRe
 	}
 
 	// Validate references before publishing them; they may be shared elsewhere.
-	validContents := make([]*web.PostContentItem, 0, len(req.Contents))
-	for _, item := range req.Contents {
-		if err := item.Check(s.Ds); err != nil {
-			logrus.Infof("comment contents check err: %s", err)
-			continue
-		}
-		validContents = append(validContents, item)
+	validContents, err := checkedDiscussionContents(s.Ds, req.Contents)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := persistMediaContents(s.oss, validContents); err != nil {

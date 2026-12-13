@@ -72,6 +72,7 @@ ai_moderation:
   api_url: https://api.openai.com/v1/chat/completions
   api_key: ""                    # Set locally or use the environment variable below.
   api_key_env: WEBSITECORE_AI_MODERATION_KEY
+  api_key_file: ""              # e.g. custom/ai-moderation.secret
   models: [gpt-5.4-mini]          # Each listed model must support image inputs.
 ops_sql:
   dsn: ""                        # Separate PostgreSQL login limited to application tables.

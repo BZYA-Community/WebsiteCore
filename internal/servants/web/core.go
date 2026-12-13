@@ -287,8 +287,11 @@ func (s *coreSrv) SuggestUsers(req *web.SuggestUsersReq) (*web.SuggestUsersResp,
 
 func (s *coreSrv) ChangeNickname(req *web.ChangeNicknameReq) error {
 	user := req.User
-	if user.OAuthSignup {
+	if user == nil || user.OAuthSignup {
 		return web.ErrNoPermission
+	}
+	if err := requireVisibleName(req.Nickname); err != nil {
+		return err
 	}
 	if utf8.RuneCountInString(req.Nickname) < 2 || utf8.RuneCountInString(req.Nickname) > 12 {
 		return web.ErrNicknameLengthLimit

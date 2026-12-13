@@ -66,7 +66,7 @@
           :maxlength="16"
         />
         <div class="settings-actions">
-          <n-button attr-type="submit" type="primary" :loading="savingNickname" :disabled="!nicknameDraft.trim()">
+          <n-button attr-type="submit" type="primary" :loading="savingNickname" :disabled="!nicknameDraft">
             {{ t('common.save') }}
           </n-button>
         </div>
@@ -212,6 +212,7 @@ import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
 import { useStoreUser } from '@/store/user';
 import { Api, request } from '@/utils/request';
+import { nameInputError } from '@/utils/text-input';
 
 type Setting = 'avatar' | 'nickname' | 'username' | 'contact' | 'password' | 'passkeys'
   | 'totp' | 'github' | 'codeberg' | 'irc' | 'language' | 'appearance' | 'frontend' | 'activation';
@@ -444,8 +445,9 @@ async function saveAvatar(blob: Blob) {
 
 async function saveNickname() {
   if (savingNickname.value || !canEditNickname.value) return;
+  const error = nameInputError(nicknameDraft.value);
+  if (error) return window.$message.warning(t(error));
   const nickname = nicknameDraft.value.trim();
-  if (!nickname) return;
   if (nickname === userInfo.value.nickname) {
     showDialog.value = false;
     return;

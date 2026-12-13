@@ -167,6 +167,7 @@ import { useMediaUpload } from '@/composables/useMediaUpload';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
 import { parseProjectRepository } from '@/utils/github-repository';
+import { hasUnsafeTextFormat, nameInputError } from '@/utils/text-input';
 import { mdTheme } from '@/utils/markdown';
 import {
   AddOutline,
@@ -373,6 +374,10 @@ async function submitProject() {
   if (submitting.value || uploading.value || !showEditor.value) return;
   const tags = [...new Set(draft.tags.map((tag) => tag.trim()).filter(Boolean))];
   if (tags.length > 8) return window.$message.warning(t('project.tagsMax'));
+  const title = draft.title.trim();
+  const fields = [draft.title, ...draft.tags];
+  const error = hasUnsafeTextFormat(draft.intro) ? 'errors.codes.E30029' : fields.map(value => nameInputError(value, true)).find(Boolean);
+  if (error) return window.$message.warning(t(error));
   const orderedImages = fileQueue.value
     .map((file) => uploadedImages.value.find((image) => image.id === file.id))
     .filter((image): image is { id: string; content: string } =>
@@ -385,7 +390,7 @@ async function submitProject() {
   submitting.value = true;
   try {
     await createProject({
-      title: draft.title.trim(),
+      title,
       intro: draft.intro.trim(),
       url,
       images: orderedImages,

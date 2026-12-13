@@ -28,6 +28,10 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/utils/gith
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { exports: githubRepositoryModule.exports });
 const { parseProjectRepository } = githubRepositoryModule.exports;
+const textInputModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/utils/text-input.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: textInputModule.exports });
 
 function editorHarness(edit) {
   const filename = edit ? 'ProjectDetail.vue' : 'Projects.vue';
@@ -64,7 +68,7 @@ function editorHarness(edit) {
     useStoreUser: () => user,
     useMediaUpload: () => ({ beforeUpload: () => true }),
     useRoute: () => route, useRouter: () => ({ push() {} }),
-    mdTheme: () => 'light', prepareMdRender: (value) => value, parseProjectRepository,
+    mdTheme: () => 'light', prepareMdRender: (value) => value, parseProjectRepository, ...textInputModule.exports,
     getProject: async (id) => ({ project: fixture(id) }),
     getProjects: async () => ({ list: [], pager: { total_rows: 0 } }),
     followProject: () => { const call = deferred(); followCalls.push(call); return call.promise; },
@@ -101,6 +105,18 @@ for (const edit of [false, true]) {
   const e = editorHarness(edit);
   await tick();
   e.open();
+  validDraft(e);
+  e.draft.title = '\u200B\u2800';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30016');
+  e.draft.title = 'Project\u2028';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30029', 'single-line titles reject separators before trimming');
+  e.draft.title = 'Normal project';
+  e.draft.intro = 'Description\u202E';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30029');
+  assert.equal(e.calls.length, 0, `${label}: invalid text must preserve the unsent draft`);
   validDraft(e);
   const initialImages = edit ? 1 : 0;
   const original = e.fileQueue.value[0];

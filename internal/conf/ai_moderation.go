@@ -1,12 +1,17 @@
 package conf
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
 	"strings"
+	"unicode"
 )
+
+const maxModerationAPIKeyBytes = 4096
 
 // AIModerationSetting is read from the server configuration at startup.
 var AIModerationSetting = &AIModeration{
@@ -16,11 +21,13 @@ var AIModerationSetting = &AIModeration{
 }
 
 type AIModeration struct {
-	Enabled   bool     `mapstructure:"enabled"`
-	APIURL    string   `mapstructure:"api_url"`
-	APIKey    string   `mapstructure:"api_key"`
-	APIKeyEnv string   `mapstructure:"api_key_env"`
-	Models    []string `mapstructure:"models"`
+	Enabled    bool     `mapstructure:"enabled"`
+	APIURL     string   `mapstructure:"api_url"`
+	APIKey     string   `mapstructure:"api_key"`
+	APIKeyEnv  string   `mapstructure:"api_key_env"`
+	APIKeyFile string   `mapstructure:"api_key_file" json:"-"`
+	Models     []string `mapstructure:"models"`
+	fileKey    string
 }
 
 func AIModerationEnabled() bool {
@@ -28,6 +35,9 @@ func AIModerationEnabled() bool {
 }
 
 func (s *AIModeration) Key() string {
+	if strings.TrimSpace(s.APIKeyFile) != "" {
+		return s.fileKey
+	}
 	if key := strings.TrimSpace(s.APIKey); key != "" {
 		return key
 	}
@@ -35,7 +45,11 @@ func (s *AIModeration) Key() string {
 }
 
 func (s *AIModeration) Validate() error {
-	if s == nil || !s.Enabled {
+	if s == nil {
+		return nil
+	}
+	s.fileKey = ""
+	if !s.Enabled {
 		return nil
 	}
 	endpoint, err := url.Parse(s.APIURL)
@@ -44,6 +58,16 @@ func (s *AIModeration) Validate() error {
 	}
 	if endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && isModerationLoopback(endpoint.Hostname())) {
 		return fmt.Errorf("ai_moderation.api_url requires HTTPS or loopback HTTP")
+	}
+	if path := strings.TrimSpace(s.APIKeyFile); path != "" {
+		if strings.TrimSpace(s.APIKey) != "" {
+			return errors.New("ai_moderation.api_key_file cannot be used together with api_key")
+		}
+		key, err := readModerationAPIKey(path)
+		if err != nil {
+			return err
+		}
+		s.fileKey = key
 	}
 	if s.Key() == "" {
 		return fmt.Errorf("ai_moderation needs an API key")
@@ -57,6 +81,28 @@ func (s *AIModeration) Validate() error {
 		}
 	}
 	return nil
+}
+
+func readModerationAPIKey(path string) (string, error) {
+	invalid := errors.New("ai_moderation.api_key_file must be a readable text file containing one API key")
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxModerationAPIKeyBytes {
+		return "", invalid
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return "", invalid
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxModerationAPIKeyBytes+1))
+	if err != nil || len(data) > maxModerationAPIKeyBytes {
+		return "", invalid
+	}
+	key := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(string(data), "\ufeff"), "\n"), "\r")
+	if key == "" || strings.ContainsFunc(key, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return "", invalid
+	}
+	return key, nil
 }
 
 func isModerationLoopback(host string) bool {

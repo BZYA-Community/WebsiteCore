@@ -131,6 +131,7 @@ import { ChevronForwardOutline } from '@vicons/ionicons5';
 import { useStoreUser } from '@/store/user';
 import { useStoreMain } from '@/store/main';
 import { Api } from '@/utils/request';
+import { hasUnsafeTextFormat, nameInputError } from '@/utils/text-input';
 import CourseLessons from '@/components/course/course-lessons.vue';
 import { getCourse, getCourseGroups, getCourseList, createCourseGroup, updateCourseGroup, deleteCourseGroup, createCourse, updateCourse, deleteCourse, type CourseGroup, type CourseItem } from '@/api/course';
 
@@ -225,7 +226,8 @@ function editGroup(group?: CourseGroup, parentID = selectedGroup.value?.id || 0)
 }
 async function saveGroup() {
   if (savingGroup.value) return;
-  if (!groupDraft.name.trim()) return window.$message.warning(t('course.list.inputGroupName'));
+  const error = nameInputError(groupDraft.name);
+  if (error) return window.$message.warning(t(error));
   savingGroup.value = true;
   try {
     const data = { ...groupDraft, name: groupDraft.name.trim(), sort: groupDraft.sort || 0 };
@@ -259,7 +261,9 @@ function editCourse(course?: CourseItem) {
 async function saveCourse() {
   if (savingCourse.value) return;
   if (!courseDraft.group_id) return window.$message.warning(t('course.list.selectGroupRequired'));
-  if (!courseDraft.title.trim()) return window.$message.warning(t('course.list.inputCourseTitle'));
+  const error = nameInputError(courseDraft.title)
+    || ([courseDraft.intro, courseDraft.teacher_intro].some(hasUnsafeTextFormat) ? 'errors.codes.E30029' : undefined);
+  if (error) return window.$message.warning(t(error));
   if (!courseDraft.teacher_id) return window.$message.warning(t('course.list.selectTeacherRequired'));
   savingCourse.value = true;
   try {

@@ -8,10 +8,13 @@ ai_moderation:
   api_url: https://api.openai.com/v1/chat/completions
   api_key: ""
   api_key_env: WEBSITECORE_AI_MODERATION_KEY
+  api_key_file: custom/ai-moderation.secret
   models: [gpt-5.4-mini]
 ```
 
-Provide the secret through the named environment variable or `api_key` in a private server configuration. Use the full OpenAI-compatible Chat Completions URL. Every configured model must accept text and inline images and support `response_format: {type: json_object}`. If a request or verdict fails, the service tries the next configured model. HTTPS is required for remote providers. Loopback HTTP is supported for local provider stubs.
+`api_key_file` reads a private one-line text file relative to the service working directory. If the file option is empty, the server can read the key from `api_key` or the named environment variable. Use the full OpenAI-compatible Chat Completions URL. Every configured model must accept text and inline images and support `response_format: {type: json_object}`. If a request or verdict fails, the service tries the next configured model. HTTPS is required for remote providers. Loopback HTTP is supported for local provider stubs.
+
+The forum rejects text that contains only whitespace or invisible characters on text-required submissions. It also rejects explicit Unicode bidirectional controls in user submissions. Ordinary right-to-left scripts and emoji remain valid. These input checks run independently of the AI review setting. [Unicode bidirectional algorithm](https://www.unicode.org/reports/tr9/)
 
 ## Apply the database migration
 

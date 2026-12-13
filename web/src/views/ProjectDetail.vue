@@ -172,6 +172,7 @@ import { useMediaUpload } from '@/composables/useMediaUpload';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
 import { parseProjectRepository } from '@/utils/github-repository';
+import { hasUnsafeTextFormat, nameInputError } from '@/utils/text-input';
 import { mdTheme, prepareMdRender } from '@/utils/markdown';
 import { ChatboxOutline, CreateOutline, GitNetworkOutline, Heart, HeartOutline, OpenOutline, PeopleOutline } from '@vicons/ionicons5';
 import { MdEditor, MdPreview } from 'md-editor-v3';
@@ -410,9 +411,13 @@ async function submitEdit() {
   if (submitting.value || uploading.value || !project.value || !showEditor.value || !canEdit.value) return;
   const url = validateLink();
   if (!url) return;
-  if (!editRepository.value && !editDraft.title.trim()) return window.$message.warning(t('project.titleRequired'));
+  const title = editDraft.title.trim();
   const tags = [...new Set(editDraft.tags.map((tag) => tag.trim()).filter(Boolean))];
   if (tags.length > 8) return window.$message.warning(t('project.tagsMax'));
+  const fields = [editDraft.title, ...editDraft.tags];
+  const error = hasUnsafeTextFormat(editDraft.intro) ? 'errors.codes.E30029' : fields.map(value => nameInputError(value, true)).find(Boolean);
+  if (error) return window.$message.warning(t(error));
+  if (!editRepository.value && !title) return window.$message.warning(t('project.titleRequired'));
   const orderedImages = fileQueue.value
     .map((file) => uploadedImages.value.find((image) => image.id === file.id))
     .filter((image): image is { id: string; content: string } => Boolean(image))
@@ -423,7 +428,7 @@ async function submitEdit() {
   try {
     const result = await updateProject({
       id,
-      title: editDraft.title.trim(),
+      title,
       intro: editDraft.intro.trim(),
       url,
       images: orderedImages,

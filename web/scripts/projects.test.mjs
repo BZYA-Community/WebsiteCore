@@ -12,6 +12,10 @@ vm.runInNewContext(ts.transpileModule(read('src/utils/github-repository.ts'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { exports: repositoryModule.exports });
 const { parseProjectRepository } = repositoryModule.exports;
+const textInputModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(read('src/utils/text-input.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: textInputModule.exports });
 
 const composableSource = read('src/composables/usePostContent.ts').replace(
   /^import [\s\S]*?;\r?$/gm,
@@ -186,7 +190,7 @@ const projectEditorContext = {
   useStoreUser: () => ({ userLogined: true, userInfo: { id: 1 }, hasPermission: () => true }),
   useMediaUpload: () => ({ beforeUpload() {} }),
   mdTheme: () => 'light',
-  parseProjectRepository,
+  parseProjectRepository, ...textInputModule.exports,
   getProjects: async () => ({ list: [], pager: { total_rows: 0 } }),
   createProject: async (data) => projectCreateCalls.push(data),
   onMounted() {},
@@ -278,7 +282,7 @@ const projectDetailContext = {
   useStoreMain: () => ({ theme: 'light', triggerAuth() {}, triggerAuthKey() {} }),
   useStoreUser: () => ({ userLogined: true, hasPermission: () => true }),
   mdTheme: () => 'light',
-  parseProjectRepository,
+  parseProjectRepository, ...textInputModule.exports,
   prepareMdRender: (value) => value,
   useMediaUpload: () => ({ beforeUpload() {} }),
   getProject: (id) => {

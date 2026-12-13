@@ -239,6 +239,9 @@ func (s *courseLooseSrv) CoursePlay(req *web.CoursePlayReq) (*web.CoursePlayResp
 // ===== 评论(登录用户, 审核口径同帖子评论) =====
 
 func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*web.CreateCourseCommentResp, error) {
+	if err := validateContentBlocks(req.Contents); err != nil {
+		return nil, err
+	}
 	course, err := s.Ds.GetCourseByID(req.CourseID)
 	if err != nil || course.Model == nil || course.ID <= 0 {
 		return nil, web.ErrCourseNotExist
@@ -262,20 +265,15 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 		IPLoc:       utils.GetIPLoc(req.ClientIP),
 		AuditStatus: ms.PostAuditPending,
 	}
-	questionContents := make([]*ms.CourseCommentContent, 0, len(req.Contents))
-	for _, item := range req.Contents {
-		// 检查附件是否是本站资源
-		switch item.Type {
-		case ms.ContentTypeImage, ms.ContentTypeVideo, ms.ContentTypeAudio, ms.ContentTypeAttachment, ms.ContentTypeChargeAttachment:
-			if err := s.Ds.CheckAttachment(item.Content); err != nil {
-				continue
-			}
-			key := s.oss.ObjectKey(item.Content)
-			if err := s.oss.PersistObject(key); err != nil {
-				return nil, web.ErrFileUploadFailed
-			}
-			item.Content = key
-		}
+	validContents, err := checkedDiscussionContents(s.Ds, req.Contents)
+	if err != nil {
+		return nil, err
+	}
+	if err := persistMediaContents(s.oss, validContents); err != nil {
+		return nil, web.ErrFileUploadFailed
+	}
+	questionContents := make([]*ms.CourseCommentContent, 0, len(validContents))
+	for _, item := range validContents {
 		questionContents = append(questionContents, &ms.CourseCommentContent{
 			UserID:  req.Uid,
 			Content: item.Content,
@@ -295,6 +293,9 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 }
 
 func (s *coursePrivSrv) CreateCourseCommentReply(req *web.CreateCourseCommentReplyReq) (*web.CreateCourseCommentReplyResp, error) {
+	if err := requireVisibleText(req.Content); err != nil {
+		return nil, err
+	}
 	comment, err := s.Ds.GetCourseCommentByID(req.CommentID)
 	if err != nil || comment.Model == nil || comment.ID <= 0 {
 		return nil, web.ErrGetCourseCommentsFailed
@@ -398,7 +399,10 @@ func (s *courseAdminSrv) CreateCourseGroup(req *web.CourseGroupReq) (*web.Course
 		return nil, web.ErrNoPermission
 	}
 	name := strings.TrimSpace(req.Name)
-	if name == "" || utf8.RuneCountInString(name) > 64 {
+	if err := requireVisibleName(name); err != nil {
+		return nil, err
+	}
+	if utf8.RuneCountInString(name) > 64 {
 		return nil, xerror.InvalidParams.WithDetails("分组名称为1~64字")
 	}
 	group, err := s.Ds.CreateCourseGroup(req.User, &ms.CourseGroup{
@@ -418,7 +422,10 @@ func (s *courseAdminSrv) UpdateCourseGroup(req *web.UpdateCourseGroupReq) error 
 		return web.ErrNoPermission
 	}
 	name := strings.TrimSpace(req.Name)
-	if name == "" || utf8.RuneCountInString(name) > 64 {
+	if err := requireVisibleName(name); err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(name) > 64 {
 		return xerror.InvalidParams.WithDetails("分组名称为1~64字")
 	}
 	if _, err := s.Ds.GetCourseGroupByID(req.ID); err != nil {
@@ -496,7 +503,13 @@ func (s *courseAdminSrv) UpdateCourse(req *web.UpdateCourseReq) error {
 // buildCourse only edits catalog metadata. Resources belong to verified lessons.
 func (s *courseAdminSrv) buildCourse(groupID, teacherID int64, title, intro, teacherIntro, cover string, exist *ms.Course) (*ms.Course, error) {
 	title = strings.TrimSpace(title)
-	if title == "" || utf8.RuneCountInString(title) > 128 {
+	if err := requireVisibleName(title); err != nil {
+		return nil, err
+	}
+	if err := validateTextFormatting(intro, teacherIntro); err != nil {
+		return nil, err
+	}
+	if utf8.RuneCountInString(title) > 128 {
 		return nil, xerror.InvalidParams.WithDetails("课程标题为1~128字")
 	}
 	if utf8.RuneCountInString(intro) > 2000 || utf8.RuneCountInString(teacherIntro) > 2000 {

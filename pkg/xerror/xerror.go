@@ -116,8 +116,8 @@ func HttpStatusCode(e error) (statusCode int, code int) {
 	case 20001, 20002, 20003, 23201, 23203, 23301, 23311:
 		// 注册用户名校验(已存在/长度/字符) 属客户端输入问题 HTTP映射400
 		statusCode = http.StatusBadRequest
-	case 30016, 30017, 30019, 30024, 30027:
-		// 推文/项目内容校验错误 HTTP映射400
+	case 30016, 30017, 30019, 30024, 30027, 30029:
+		// Invalid text or other user-supplied content.
 		statusCode = http.StatusBadRequest
 	case 20021, 30021, 23304, 23314:
 		statusCode = http.StatusNotFound

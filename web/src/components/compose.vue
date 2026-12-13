@@ -314,6 +314,7 @@ import {
 import { createPost } from '@/api/post';
 import { parsePostTag, redirectPostEasterEgg } from '@/utils/content';
 import { openExternalLink } from '@/utils/external-link';
+import { textInputError } from '@/utils/text-input';
 import type { MentionOption, UploadFileInfo, UploadInst } from 'naive-ui';
 import { VisibilityEnum, PostItemTypeEnum } from '@/utils/IEnum';
 import { storeToRefs } from 'pinia';
@@ -541,10 +542,8 @@ const removeUpload = ({ file }: any) => {
 // 发布动态
 const submitPost = () => {
   if (processingVideo.value || fileQueue.value.some((file) => file.status !== 'finished')) return;
-  if (content.value.trim().length === 0) {
-    window.$message.warning(t('compose.contentRequired'));
-    return;
-  }
+  const error = textInputError(content.value);
+  if (error) return window.$message.warning(t(error));
 
   // 解析用户at及tag
   let { tags, users } = parsePostTag(content.value);

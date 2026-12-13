@@ -116,13 +116,34 @@ func courseLessonFrom(req *web.CourseLessonReq, id int64) *ms.CourseLesson {
 }
 
 func (s *courseAdminSrv) CreateCourseLesson(req *web.CourseLessonReq) (*web.CourseLessonResp, error) {
+	if err := validateCourseLessonText(req); err != nil {
+		return nil, err
+	}
 	lesson, err := s.Ds.SaveCourseLesson(req.User, courseLessonFrom(req, 0))
 	return lesson, courseMutationError(err, web.ErrCreateCourseFailed)
 }
 
 func (s *courseAdminSrv) UpdateCourseLesson(req *web.UpdateCourseLessonReq) (*web.CourseLessonResp, error) {
+	if err := validateCourseLessonText(&req.CourseLessonReq); err != nil {
+		return nil, err
+	}
 	lesson, err := s.Ds.SaveCourseLesson(req.User, courseLessonFrom(&req.CourseLessonReq, req.ID))
 	return lesson, courseMutationError(err, web.ErrUpdateCourseFailed)
+}
+
+func validateCourseLessonText(req *web.CourseLessonReq) error {
+	if err := requireVisibleName(req.Title); err != nil {
+		return err
+	}
+	if err := validateTextFormatting(req.Intro); err != nil {
+		return err
+	}
+	for _, attachment := range req.Attachments {
+		if err := requireVisibleName(attachment.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *courseAdminSrv) DeleteCourseLesson(req *web.DeleteCourseLessonReq) error {
