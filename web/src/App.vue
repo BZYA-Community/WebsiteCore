@@ -333,7 +333,6 @@ const naiveDateLocale = computed(() => (locale.value === 'en' ? dateEnUS : dateZ
         border-block-start-color: var(--paper-rule);
     }
 
-    .settings-card.n-card { border-radius: var(--n-border-radius); }
     .main-content-wrap.n-list { margin: 14px clamp(8px, 2%, 16px) 18px; }
 }
 </style>

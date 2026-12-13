@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <n-config-provider namespace="settings-ui" :theme-overrides="settingsTheme">
     <main-nav :title="t('setting.title')" />
     <div v-if="userInfo.id" class="settings-index">
       <section
@@ -185,7 +185,7 @@
       </template>
     </n-modal>
     <avatar-cropper v-model:show="showAvatarCropper" :src="cropSrc" :loading="cropUploading" @confirm="saveAvatar" />
-  </div>
+  </n-config-provider>
 </template>
 
 <script setup lang="ts">
@@ -193,7 +193,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight } from '@vicons/tabler';
-import type { FormInst, FormItemRule, UploadFileInfo, UploadInst } from 'naive-ui';
+import type { FormInst, FormItemRule, GlobalThemeOverrides, UploadFileInfo, UploadInst } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { userInfo as fetchUserInfo } from '@/api/auth';
 import { getCodebergLink } from '@/api/codeberg-oauth';
@@ -218,6 +218,10 @@ type Setting = 'avatar' | 'nickname' | 'username' | 'contact' | 'password' | 'pa
   | 'totp' | 'github' | 'codeberg' | 'irc' | 'language' | 'appearance' | 'frontend' | 'activation';
 type SettingsRow = { id: Setting; title: string; detail?: string; expression?: string };
 type SettingsGroup = { id: string; title: string; rows: SettingsRow[] };
+
+const settingsTheme = {
+  common: { borderRadius: '0px', borderRadiusSmall: '0px' },
+} satisfies GlobalThemeOverrides;
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -567,12 +571,13 @@ onMounted(() => {
   font-weight: 600;
   margin: 0 0 8px;
 }
-.settings-card { border-radius: 12px; }
 :global(.dark) .settings-card { background-color: var(--dark-surface); }
+:global(.settings-ui.n-modal-container > .n-modal-mask) { background-color: transparent; }
 .settings-row {
   align-items: center;
   background: transparent;
   border: 0;
+  border-radius: 0;
   color: inherit;
   cursor: pointer;
   display: grid;
@@ -585,8 +590,6 @@ onMounted(() => {
   width: 100%;
 }
 .settings-row + .settings-row { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
-.settings-row:first-child { border-start-start-radius: 11px; border-start-end-radius: 11px; }
-.settings-row:last-child { border-end-start-radius: 11px; border-end-end-radius: 11px; }
 .settings-row:hover { background-color: color-mix(in srgb, currentColor 6%, transparent); }
 .settings-row:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .row-expression { font-size: 0.82em; margin-inline-start: 6px; opacity: 0.65; white-space: nowrap; }

@@ -27,6 +27,7 @@
         <span>{{ t('uiBundle.defaultHome') }}</span>
         <n-switch
           :value="store.bundle.default_home"
+          :round="false"
           :aria-label="t('uiBundle.defaultHome')"
           :loading="pendingAction === 'preference'"
           :disabled="working"
@@ -166,7 +167,7 @@ function preview() {
 .bundle-settings, .bundle-current { display: grid; gap: 12px; }
 .bundle-description, .bundle-requirements, .bundle-current p { margin: 0; line-height: 1.6; }
 .bundle-current p { margin-block-start: 4px; }
-.bundle-current { border: 1px solid var(--n-border-color); border-radius: 8px; padding: 12px; }
+.bundle-current { border: 1px solid var(--n-border-color); padding: 12px; }
 .bundle-preference, .bundle-actions, .bundle-file { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
 .bundle-preference { justify-content: space-between; }
 .bundle-filename { min-width: 0; overflow-wrap: anywhere; }

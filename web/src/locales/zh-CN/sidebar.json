@@ -2,5 +2,9 @@
   "language": "语言",
   "login": "登录",
   "signup": "注册",
-  "logout": "退出登录"
+  "logout": "退出登录",
+  "communityLinks": "社区链接",
+  "reportBug": "BUG反馈",
+  "serviceStatus": "服务状态",
+  "ircChannel": "IRC 频道"
 }

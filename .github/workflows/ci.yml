@@ -156,6 +156,9 @@ jobs:
       - name: Auth dialog browser BVT (fixture API)
         run: python scripts/auth-browser.test.py
 
+      - name: Sidebar browser BVT (fixture API)
+        run: python scripts/sidebar-theme.test.py
+
       - name: Upload browser BVT failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4

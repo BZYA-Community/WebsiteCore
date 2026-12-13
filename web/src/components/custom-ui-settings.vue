@@ -131,7 +131,6 @@ function reset() { void persist(null); }
     align-items: center;
     background: var(--n-color);
     border: 1px solid var(--n-border-color);
-    border-radius: 8px;
     display: grid;
     gap: 12px;
     grid-template-columns: 80px minmax(0, 1fr);
@@ -142,7 +141,6 @@ function reset() { void persist(null); }
     aspect-ratio: 10 / 9;
     background: #26231f;
     border: 1px solid #756249;
-    border-radius: 5px;
     display: grid;
     justify-items: center;
 }
@@ -170,7 +168,7 @@ function reset() { void persist(null); }
 .official-actions { grid-column: 1 / -1; }
 .config-editor :deep(textarea) { font-family: ui-monospace, Consolas, monospace; }
 .file-label { display: block; margin-bottom: 6px; }
-.custom-ui-guide { border: 1px solid var(--n-border-color, currentColor); border-radius: 8px; padding: 12px; }
+.custom-ui-guide { border: 1px solid var(--n-border-color, currentColor); padding: 12px; }
 .custom-ui-guide p:first-child { margin-top: 0; }
 .custom-ui-guide pre { margin: 0; overflow: auto; }
 </style>
