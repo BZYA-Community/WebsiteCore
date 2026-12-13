@@ -7,10 +7,11 @@ package cs
 import "github.com/BZYA-Community/WebsiteCore/pkg/types"
 
 type TrendsItem struct {
-	Username string `json:"username"`
-	Nickname string `json:"nickname"`
-	Avatar   string `json:"avatar"`
-	IsFresh  bool   `json:"is_fresh" gorm:"-"`
+	Username       string `json:"username"`
+	Nickname       string `json:"nickname"`
+	Avatar         string `json:"avatar"`
+	GitHubAvatarID *int64 `gorm:"column:github_avatar_id" json:"-"`
+	IsFresh        bool   `json:"is_fresh" gorm:"-"`
 }
 
 func DistinctTrends(items []*TrendsItem) []*TrendsItem {

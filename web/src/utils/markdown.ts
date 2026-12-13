@@ -5,6 +5,7 @@ import type { Themes } from 'md-editor-v3';
 import 'md-editor-v3/lib/preview.css';
 import 'katex/dist/katex.min.css';
 import '@/assets/css/markdown-code.less';
+import { githubReadmeEditorId, githubReadmeHtml } from '@/utils/github-readme';
 
 // markdown-it 渲染结果经 XSS 白名单过滤(script/事件属性等被移除)后才进入预览
 config({
@@ -14,8 +15,13 @@ config({
     katex: { instance: katex },
     highlight: { instance: highlight },
   },
-  markdownItConfig(md) {
-    md.use(XSSPlugin, {});
+  markdownItConfig(md, { editorId }) {
+    if (editorId === githubReadmeEditorId) {
+      md.set({ html: true });
+      md.use(XSSPlugin, { xss: () => githubReadmeHtml });
+    } else {
+      md.use(XSSPlugin, {});
+    }
   },
 });
 

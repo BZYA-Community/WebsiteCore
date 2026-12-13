@@ -50,6 +50,8 @@ func RouteWeb(e *gin.Engine) {
 	registerWriteCaptcha(e)
 	security := newAccountSecurity()
 	registerAccountSecurity(e, security)
+	githubAuth := newGitHubOAuth(security)
+	registerGitHubOAuth(e, githubAuth)
 	registerPublicMedia(e, _oss)
 	api.RegisterRelaxServant(e, newRelaxSrv(ds, _wc), newRelaxChain())
 	api.RegisterLooseServant(e, newLooseSrv(ds, _ac))
@@ -57,7 +59,7 @@ func RouteWeb(e *gin.Engine) {
 	api.RegisterPubServant(e, newPubSrv(ds, security))
 	api.RegisterTrendsServant(e, newTrendsSrv(ds))
 	api.RegisterFollowshipServant(e, newFollowshipSrv(ds))
-	api.RegisterSiteServant(e, newSiteSrv(_siteSettings, security))
+	api.RegisterSiteServant(e, newSiteSrv(_siteSettings, security, githubAuth))
 	// shedule jobs if need
 	scheduleJobs()
 	scheduleReviewJobs()

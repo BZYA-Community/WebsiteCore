@@ -357,6 +357,7 @@ const groupLabelMap = computed<Record<string, string>>(() => ({
 
 const sectionLabelMap = computed<Record<string, string>>(() => ({
     profile: t('adminSettings.section.profile'),
+    github_oauth: t('adminSettings.section.githubOAuth'),
     general: t('adminSettings.section.general'),
     limits: t('adminSettings.section.limits'),
     bridge: t('adminSettings.section.bridge'),
@@ -455,11 +456,11 @@ const prettifyKey = (value: string) => {
 };
 
 const groupLabel = (group: string) => {
-    return groupLabelMap[group] ?? prettifyKey(group);
+    return groupLabelMap.value[group] ?? prettifyKey(group);
 };
 
 const sectionLabel = (section: string) => {
-    return sectionLabelMap[section] ?? prettifyKey(section);
+    return sectionLabelMap.value[section] ?? prettifyKey(section);
 };
 
 const isEditable = (schema: SchemaItem) => {
@@ -1013,11 +1014,11 @@ onMounted(async () => {
 
 .dark {
     .setting-card {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 
     .section-card {
-        background-color: #18181c;
+        background-color: var(--dark-surface);
     }
 }
 </style>

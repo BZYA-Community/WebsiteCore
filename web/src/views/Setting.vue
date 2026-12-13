@@ -1,6 +1,6 @@
 <template>
     <div>
-        <main-nav :title="t('setting.title')" theme />
+        <main-nav :title="t('setting.title')" />
         <n-card :title="t('setting.base.title')" size="small" class="setting-card">
             <div class="base-line avatar">
                 <n-avatar
@@ -9,13 +9,14 @@
                     :src="userInfo.avatar"
                 />
                 <n-upload
-                    v-if="storeUser.hasPermission('profile.edit')"
+                    v-if="storeUser.hasPermission('profile.edit') && !githubAvatarSync"
                     ref="avatarRef"
                     :show-file-list="false"
                     @before-upload="beforeUpload"
                 >
                     <n-button size="small">{{ t('setting.base.changeAvatar') }}</n-button>
                 </n-upload>
+                <n-text v-if="githubAvatarSync" depth="3">{{ t('githubOAuth.avatarSync') }}</n-text>
                 <avatar-cropper
                     v-model:show="showAvatarCropper"
                     :src="cropSrc"
@@ -62,7 +63,8 @@
         </n-card>
 
         <contact-verification />
-        <account-security />
+        <account-security v-if="hasLocalPassword !== false" />
+        <github-account @update:has-password="hasLocalPassword = $event" @update:avatar-sync="githubAvatarSync = $event" />
 
         <n-card v-if="allowActivation" :title="t('setting.activation.title')" size="small" class="setting-card">
             <div
@@ -151,7 +153,10 @@
             </div>
         </n-card>
 
-        <n-card :title="t('setting.password.title')" size="small" class="setting-card">
+        <n-card v-if="hasLocalPassword === false" :title="t('setting.password.title')" size="small" class="setting-card">
+            {{ t('githubOAuth.noLocalPassword') }}
+        </n-card>
+        <n-card v-else :title="t('setting.password.title')" size="small" class="setting-card">
             {{ t('setting.password.hasSet') }}
             <n-button
                 quaternary
@@ -239,6 +244,7 @@ import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
 import ContactVerification from '@/components/contact-verification.vue';
 import AccountSecurity from '@/components/account-security.vue';
+import GithubAccount from '@/components/github-account.vue';
 import { storeToRefs } from 'pinia';
 import { Api, request } from '@/utils/request';
 import { userInfo as fetchUserInfo } from '@/api/auth';
@@ -261,6 +267,8 @@ const inputInstRef = ref<InputInst>();
 const showNicknameEdit = ref(false);
 const passwordSetting = ref(false);
 const showPasswordSetting = ref(false);
+const hasLocalPassword = ref<boolean>();
+const githubAvatarSync = ref(false);
 const showActivation = ref(false);
 const activateFormRef = ref<FormInst>();
 const formRef = ref<FormInst>();
@@ -598,7 +606,7 @@ onMounted(() => {
 }
 .dark {
     .setting-card {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

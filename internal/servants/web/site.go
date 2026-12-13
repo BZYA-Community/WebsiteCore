@@ -20,6 +20,7 @@ type siteSrv struct {
 	*base.BaseServant
 	settings *sitesetting.Service
 	security *accountSecurity
+	github   *githubOAuth
 }
 
 func (s *siteSrv) Profile() (*web.SiteProfileResp, error) {
@@ -32,6 +33,7 @@ func (s *siteSrv) Profile() (*web.SiteProfileResp, error) {
 		return nil, err
 	}
 	profile.WriteCaptcha = gate.Public()
+	profile.GitHubOAuthAvailable = s.github.available()
 	if s.security != nil {
 		profile.PasskeyAvailable = s.security.config.WebAuthn != nil
 		profile.TOTPAvailable = s.security.config.TOTP != nil
@@ -45,10 +47,11 @@ func (*siteSrv) Version() (*web.VersionResp, error) {
 	}, nil
 }
 
-func newSiteSrv(settings *sitesetting.Service, security *accountSecurity) api.Site {
+func newSiteSrv(settings *sitesetting.Service, security *accountSecurity, github *githubOAuth) api.Site {
 	return &siteSrv{
 		BaseServant: base.NewBaseServant(),
 		settings:    settings,
 		security:    security,
+		github:      github,
 	}
 }

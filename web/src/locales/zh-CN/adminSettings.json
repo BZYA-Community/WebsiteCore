@@ -28,6 +28,7 @@
   },
   "section": {
     "profile": "站点资料",
+    "githubOAuth": "GitHub 登录",
     "general": "常规设置",
     "limits": "限制与阈值",
     "bridge": "索引桥接",

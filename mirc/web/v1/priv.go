@@ -13,6 +13,9 @@ type Priv struct {
 	// UploadAttachment 上传资源
 	UploadAttachment func(Post, web.UploadAttachmentReq) web.UploadAttachmentResp `mir:"attachment"`
 
+	// UploadImageHost 上传公开图床图片
+	UploadImageHost func(Post, web.UploadImageHostReq) web.UploadImageHostResp `mir:"image-host"`
+
 	// DownloadAttachment 下载资源
 	DownloadAttachment func(Get, web.DownloadAttachmentReq) web.DownloadAttachmentResp `mir:"attachment"`
 

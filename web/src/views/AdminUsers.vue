@@ -101,11 +101,17 @@ const batchSaving = ref(false);
 const batchUsers = ref<UserItem[]>([]);
 const batchGroups = ref<number[]>([]);
 const pagination = reactive({ page: 1, pageSize: 10, itemCount: 0, showSizePicker: true, pageSizes: [10, 25, 50, 100] });
-const groupOptions = computed(() => groups.value.filter(assignable).map((group) => ({ label: group.name, value: group.id, disabled: group.permissions.some((permission) => !storeUser.hasPermission(permission)) })));
+const mayAssignGroup = (group: IdentityGroup) => {
+  const defaultReviewer = group.builtin && group.key === 'reviewer' &&
+    group.permissions.length === 1 && group.permissions[0] === 'content.review';
+  return (defaultReviewer && storeUser.hasPermission('user.manage')) ||
+    group.permissions.every(permission => storeUser.hasPermission(permission));
+};
+const groupOptions = computed(() => groups.value.filter(assignable).map((group) => ({ label: group.name, value: group.id, disabled: !mayAssignGroup(group) })));
 const identityNames = (user: UserItem) => user.is_operator ? t('user.identity.operator') : (user.identity_groups || []).map((group) => group.name).join(', ');
 const canModify = (user: UserItem) => user.id !== userInfo.value.id && (!user.is_operator || userInfo.value.is_operator);
 const canAssign = (user: UserItem) => user.id !== userInfo.value.id && !user.is_operator &&
-  (user.identity_groups || []).filter(assignable).every(group => group.permissions.every(permission => storeUser.hasPermission(permission)));
+  (user.identity_groups || []).filter(assignable).every(mayAssignGroup);
 let listRevision = 0;
 
 async function loadUsers() {

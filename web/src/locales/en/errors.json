@@ -34,6 +34,7 @@
     "E10200": "File upload failed",
     "E10201": "Invalid file type",
     "E10202": "File size exceeds limit",
+    "E10203": "The image is corrupt, unsupported, or exceeds 24 megapixels",
     "E10501": "Feature not implemented",
     "E11001": "Role change failed",
     "E11002": "Audit operation failed",

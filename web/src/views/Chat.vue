@@ -108,17 +108,35 @@ const textMessages = computed(() => ({
     IS_TYPING: t('message.chat.isTyping'),
 }));
 
-// 配色对齐站点(亮/暗两套由 theme prop 切换, 这里覆盖容器背景与气泡主色)
-const chatStyles = computed(() => {
-    const dark = storeMain.theme === 'dark';
-    return {
-        general: {
-            backgroundInput: dark ? '#2c2c32' : '#ffffff',
-        },
-        footer: {
-            background: dark ? '#18181c' : '#f8f8f8',
-        },
-    };
+const chatStyles = computed(() => storeMain.theme === 'dark' ? {
+    general: { backgroundInput: 'var(--dark-raised)', colorPlaceholder: '#aaa' },
+    header: { background: 'var(--dark-surface)' },
+    footer: {
+        background: 'var(--dark-surface)',
+        backgroundReply: 'var(--dark-hover)',
+        backgroundTagActive: 'var(--dark-hover)',
+        backgroundTag: 'var(--dark-canvas)',
+    },
+    content: { background: 'var(--dark-canvas)' },
+    sidemenu: {
+        background: 'var(--dark-surface)',
+        backgroundHover: 'var(--dark-hover)',
+        backgroundActive: 'var(--dark-raised)',
+        borderColorSearch: 'var(--dark-line)',
+    },
+    dropdown: { background: 'var(--dark-raised)', backgroundHover: 'var(--dark-hover)' },
+    message: {
+        background: 'var(--dark-surface)',
+        backgroundMe: 'var(--dark-raised)',
+        backgroundDeleted: 'var(--dark-hover)',
+        backgroundSelected: 'var(--dark-line)',
+        backgroundReactionHover: 'var(--dark-hover)',
+    },
+    room: { colorMessage: '#aaa', colorTimestamp: '#aaa' },
+    emoji: { background: 'var(--dark-raised)' },
+} : {
+    general: { backgroundInput: '#ffffff' },
+    footer: { background: '#f8f8f8' },
 });
 
 // ?to=<user_id> 进入: 直接打开与某人的会话(无私信入口传 nickname/avatar 种子信息)

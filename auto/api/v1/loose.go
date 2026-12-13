@@ -23,6 +23,7 @@ type Loose interface {
 	TweetDetail(*web.TweetDetailReq) (*web.TweetDetailResp, error)
 	TweetComments(*web.TweetCommentsReq) (*web.TweetCommentsResp, error)
 	TopicList(*web.TopicListReq) (*web.TopicListResp, error)
+	GetUserGitHubProfile(*web.GetUserGitHubProfileReq) (*web.GetUserGitHubProfileResp, error)
 	GetUserProfile(*web.GetUserProfileReq) (*web.GetUserProfileResp, error)
 	GetUserTweets(*web.GetUserTweetsReq) (*web.GetUserTweetsResp, error)
 	Timeline(*web.TimelineReq) (*web.TimelineResp, error)
@@ -113,6 +114,21 @@ func RegisterLooseServant(e *gin.Engine, s Loose) {
 		resp, err := s.TopicList(req)
 		s.Render(c, resp, err)
 	})
+	router.Handle("GET", "user/github-profile", func(c *gin.Context) {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		default:
+		}
+		req := new(web.GetUserGitHubProfileReq)
+		var bv _binding_ = req
+		if err := bv.Bind(c); err != nil {
+			s.Render(c, nil, err)
+			return
+		}
+		resp, err := s.GetUserGitHubProfile(req)
+		s.Render(c, resp, err)
+	})
 	router.Handle("GET", "user/profile", func(c *gin.Context) {
 		select {
 		case <-c.Request.Context().Done():
@@ -120,7 +136,8 @@ func RegisterLooseServant(e *gin.Engine, s Loose) {
 		default:
 		}
 		req := new(web.GetUserProfileReq)
-		if err := s.Bind(c, req); err != nil {
+		var bv _binding_ = req
+		if err := bv.Bind(c); err != nil {
 			s.Render(c, nil, err)
 			return
 		}
@@ -134,7 +151,8 @@ func RegisterLooseServant(e *gin.Engine, s Loose) {
 		default:
 		}
 		req := new(web.GetUserTweetsReq)
-		if err := s.Bind(c, req); err != nil {
+		var bv _binding_ = req
+		if err := bv.Bind(c); err != nil {
 			s.Render(c, nil, err)
 			return
 		}
@@ -192,6 +210,10 @@ func (UnimplementedLooseServant) TweetComments(req *web.TweetCommentsReq) (*web.
 }
 
 func (UnimplementedLooseServant) TopicList(req *web.TopicListReq) (*web.TopicListResp, error) {
+	return nil, mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
+}
+
+func (UnimplementedLooseServant) GetUserGitHubProfile(req *web.GetUserGitHubProfileReq) (*web.GetUserGitHubProfileResp, error) {
 	return nil, mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
 }
 

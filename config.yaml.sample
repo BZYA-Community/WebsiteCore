@@ -131,3 +131,13 @@ account_security:
   passkey_origin: "" # e.g. https://forum.example.com
   passkey_rp_id: "" # e.g. forum.example.com
   totp_encryption_key: "" # openssl rand -base64 32; keep a secure backup
+
+github_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: "" # https://forum.example.com/v1/auth/github/callback
+  client_secret_file: "" # filesystem path, e.g. custom/github-oauth.secret
+
+github_network:
+  dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53'] # explicit TCP DNS after system DNS fails
+  public_proxies: ['https://gh-proxy.org'] # only public GitHub GET/HEAD requests; use [] to disable

@@ -5,6 +5,8 @@
 package core
 
 import (
+	"context"
+
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 )
@@ -17,6 +19,7 @@ type UserManageService interface {
 	GetUsersByIDs(ids []int64) ([]*ms.User, error)
 	GetUsersByKeyword(keyword string) ([]*ms.User, error)
 	UserProfileByName(username string) (*cs.UserProfile, error)
+	PublicUserGitHubID(ctx context.Context, username string) (int64, error)
 	CreateUser(user *ms.User) (*ms.User, error)
 	UpdateUser(user *ms.User, fields ...string) error
 	GetRegisterUserCount() (int64, error)

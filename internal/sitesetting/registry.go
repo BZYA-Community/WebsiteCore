@@ -43,6 +43,7 @@ type bootstrapSnapshot struct {
 	SmsAliyun     confSmsAliyunSnapshot
 	WebProfile    confWebProfileSnapshot
 	Audit         confAuditSnapshot
+	GitHubOAuth   confGitHubOAuthSnapshot
 }
 
 type confAppSnapshot struct {
@@ -94,6 +95,13 @@ type confSmsAliyunSnapshot struct {
 
 type confAuditSnapshot struct {
 	Enabled bool
+}
+
+type confGitHubOAuthSnapshot struct {
+	Enabled          bool
+	ClientID         string
+	CallbackURL      string
+	ClientSecretFile string
 }
 
 type confWebProfileSnapshot struct {
@@ -179,6 +187,12 @@ func ensureBootstrapSnapshot() {
 	if conf.AuditSetting != nil {
 		bootstrapConfig.Audit = confAuditSnapshot{Enabled: conf.AuditSetting.Enabled}
 	}
+	if setting := conf.GitHubOAuthSetting; setting != nil {
+		bootstrapConfig.GitHubOAuth = confGitHubOAuthSnapshot{
+			Enabled: setting.Enabled, ClientID: setting.ClientID,
+			CallbackURL: setting.CallbackURL, ClientSecretFile: setting.ClientSecretFile,
+		}
+	}
 	if conf.WebProfileSetting != nil {
 		bootstrapConfig.WebProfile = confWebProfileSnapshot{
 			EnableTrendsBar:         conf.WebProfileSetting.EnableTrendsBar,
@@ -236,6 +250,16 @@ func Registry() []Definition {
 		}, validateTrustedExternalDomains, func(v any) {
 			conf.SetTrustedExternalDomains(v.([]string))
 		}),
+		boolDef("github_oauth.enabled", "web", "github_oauth", "Enable GitHub sign-in", "Allow sign-in, registration and account linking through the configured GitHub OAuth App.", ApplyModeRestartRequired, false, true,
+			func() any { return conf.GitHubOAuthSetting.Enabled }, func() any { return bootstrapConfig.GitHubOAuth.Enabled }, func(v any) { conf.GitHubOAuthSetting.Enabled = v.(bool) }),
+		stringDef("github_oauth.client_id", "web", "github_oauth", "GitHub Client ID", "Client ID of the organization's GitHub OAuth App.", ApplyModeRestartRequired, false, true, nil,
+			func() any { return conf.GitHubOAuthSetting.ClientID }, func() any { return bootstrapConfig.GitHubOAuth.ClientID }, oauthSettingValidator(conf.ValidateGitHubOAuthClientID), func(v any) { conf.GitHubOAuthSetting.ClientID = v.(string) }),
+		stringDef("github_oauth.callback_url", "web", "github_oauth", "GitHub callback URL", "Exact callback registered for this site, including /v1/auth/github/callback.", ApplyModeRestartRequired, false, true, nil,
+			func() any { return conf.GitHubOAuthSetting.CallbackURL }, func() any { return bootstrapConfig.GitHubOAuth.CallbackURL }, oauthSettingValidator(conf.ValidateGitHubOAuthCallbackURL), func(v any) { conf.GitHubOAuthSetting.CallbackURL = v.(string) }),
+		stringDef("github_oauth.client_secret_file", "web", "github_oauth", "GitHub Client Secret file", "Set github_oauth.client_secret_file in the server YAML. Its contents stay on the server.", ApplyModeBootstrapOnly, true, false, nil,
+			func() any { return conf.GitHubOAuthSetting.ClientSecretFile }, func() any { return bootstrapConfig.GitHubOAuth.ClientSecretFile }, nil, nil),
+		boolDef("github_oauth.available", "web", "github_oauth", "GitHub sign-in available", "Shows whether the running server has loaded a complete, enabled OAuth configuration.", ApplyModeBootstrapOnly, false, false,
+			func() any { return conf.GitHubOAuthSetting.Enabled && conf.GitHubOAuthSetting.ClientSecret != "" }, func() any { return false }, nil),
 
 		int64Def("app.max_comment_count", "app", "general", "Max comment count", "Maximum comments allowed on a post.", ApplyModeLive, func() any { return conf.AppSetting.MaxCommentCount }, func() any { return bootstrapConfig.App.MaxCommentCount }, func(v int64) error { return betweenInt64(v, 1, 100000, "max_comment_count") }, func(v any) { conf.AppSetting.MaxCommentCount = v.(int64) }),
 		intDef("app.default_page_size", "app", "general", "Default page size", "Default pagination size.", ApplyModeLive, false, true, func() any { return conf.AppSetting.DefaultPageSize }, func() any { return bootstrapConfig.App.DefaultPageSize }, func(v int) error { return between(v, 1, conf.AppSetting.MaxPageSize, "default_page_size") }, func(v any) { conf.AppSetting.DefaultPageSize = v.(int) }),
@@ -341,6 +365,15 @@ func floatDef(key, group, section, label, description string, applyMode ApplyMod
 		}
 		return f, nil
 	}, BootstrapOverride: apply}
+}
+
+func oauthSettingValidator(validate func(string) error) func(string) error {
+	return func(value string) error {
+		if err := validate(value); err != nil {
+			return xerror.InvalidParams.WithDetails(err.Error())
+		}
+		return nil
+	}
 }
 
 func stringDef(key, group, section, label, description string, applyMode ApplyMode, secret, editable bool, options []Option, current func() any, bootstrap func() any, validator func(string) error, apply func(any)) Definition {

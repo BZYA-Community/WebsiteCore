@@ -34,6 +34,12 @@ func (s *columnsPrivSrv) Chain() gin.HandlersChain {
 }
 
 func (s *columnsLooseSrv) Columns(r *web.ColumnsReq) (*web.ColumnsResp, error) {
+	if r.AuthorID > 0 && !r.Mine && !r.Manage && !r.Returned {
+		author, err := s.Ds.GetUserByID(r.AuthorID)
+		if err != nil || !publicAccountOpen(author) {
+			return nil, web.ErrNoExistUsername
+		}
+	}
 	kind := r.Kind
 	if kind == "" {
 		kind = ms.ColumnArticle

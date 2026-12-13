@@ -28,6 +28,7 @@
   },
   "section": {
     "profile": "Site Profile",
+    "githubOAuth": "GitHub OAuth",
     "general": "General Settings",
     "limits": "Limits & Thresholds",
     "bridge": "Index Bridge",

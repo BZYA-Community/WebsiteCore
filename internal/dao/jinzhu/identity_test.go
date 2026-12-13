@@ -142,7 +142,7 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 	}
 	guest := seedGroup("guest", authz.PostView, authz.CourseCatalog, authz.ProfileEdit)
 	seedGroup("member", authz.PostView, authz.CourseCatalog, authz.CourseView, authz.PostCreate)
-	adminPermissions := slices.DeleteFunc(authz.All(), func(p string) bool { return p == authz.PublishUnreviewed })
+	adminPermissions := slices.DeleteFunc(authz.All(), func(p string) bool { return p == authz.PublishUnreviewed || p == authz.ContentReview })
 	adminGroup := seedGroup("admin", adminPermissions...)
 	createUser := func(name, phone string, operator bool) *ms.User {
 		t.Helper()
@@ -164,7 +164,7 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 	if err := s.LoadUserIdentities(admin, member); err != nil {
 		t.Fatal(err)
 	}
-	if admin.HasPermission(authz.PublishUnreviewed) || !admin.HasPermission(authz.UserManage) {
+	if admin.HasPermission(authz.PublishUnreviewed) || admin.HasPermission(authz.ContentReview) || !admin.HasPermission(authz.UserManage) {
 		t.Fatal("admin default boundary")
 	}
 	if !member.HasPermission(authz.CourseView) {

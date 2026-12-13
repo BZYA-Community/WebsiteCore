@@ -57,6 +57,12 @@ const routes = [
     component: () => import('@/views/ProjectDetail.vue'),
   },
   {
+    path: '/image-host',
+    name: 'image-host',
+    meta: { titleKey: 'nav.imageHost' },
+    component: () => import('@/views/ImageHost.vue'),
+  },
+  {
     path: '/course',
     name: 'course',
     meta: {
@@ -145,6 +151,12 @@ const routes = [
     component: () => import('@/views/AdminAudit.vue'),
   },
   {
+    path: '/github-auth',
+    name: 'github-auth',
+    meta: { titleKey: 'githubOAuth.callbackTitle', hideSidebar: true },
+    component: () => import('@/views/GitHubAuth.vue'),
+  },
+  {
     path: '/external-link',
     name: 'external-link',
     meta: {
@@ -188,6 +200,7 @@ function updateDocumentTitle(titleKey?: unknown) {
 export const routePermissions: Record<string, string[]> = {
   home: ['post.view'], post: ['post.view'], topic: ['post.view'], user: ['post.view'],
   projects: ['post.view'], project: ['post.view'],
+  'image-host': ['image_host.upload'],
   'compose-md': ['post.create'], courses: ['course.catalog'], course: ['course.view'],
   collection: ['community.interact'], following: ['community.interact'],
   messages: ['profile.edit'],
@@ -197,7 +210,8 @@ export const routePermissions: Record<string, string[]> = {
 
 router.beforeEach(async (to) => {
   updateDocumentTitle(to.meta.titleKey);
-  if (['404', 'external-link'].includes(String(to.name))) return true;
+  // An OAuth handoff must complete before the browser fetches guest/session data.
+  if (['404', 'external-link', 'github-auth'].includes(String(to.name))) return true;
   const user = useStoreUser();
   try {
     await Promise.all([user.loadSession(), useStoreProfile().loadSiteProfile()]);
@@ -209,7 +223,7 @@ router.beforeEach(async (to) => {
   if (to.name === 'course' && !user.hasPermission('course.view') && user.hasPermission('course.catalog')) {
     return { name: 'courses', query: { course: to.query.id } };
   }
-  if ((String(to.name).startsWith('admin-') || ['profile', 'setting', 'messages', 'collection', 'following', 'compose-md'].includes(String(to.name))) && !user.userLogined) {
+  if ((String(to.name).startsWith('admin-') || ['profile', 'setting', 'messages', 'collection', 'following', 'compose-md', 'image-host'].includes(String(to.name))) && !user.userLogined) {
     useStoreMain().triggerAuth(true);
     useStoreMain().triggerAuthKey('signin');
     return { name: 'home' };

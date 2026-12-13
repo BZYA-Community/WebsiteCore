@@ -19,6 +19,9 @@ type Loose struct {
 	// GetUserProfile 获取用户基本信息
 	GetUserProfile func(Get, web.GetUserProfileReq) web.GetUserProfileResp `mir:"user/profile"`
 
+	// GetUserGitHubProfile 获取已绑定账号的公开 GitHub 资料
+	GetUserGitHubProfile func(Get, web.GetUserGitHubProfileReq) web.GetUserGitHubProfileResp `mir:"user/github-profile"`
+
 	// TopicList 获取话题列表
 	TopicList func(Get, web.TopicListReq) web.TopicListResp `mir:"tags"`
 

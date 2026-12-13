@@ -15,15 +15,8 @@
     >
         <div class="auth-wrap">
             <n-card :bordered="false">
-                <n-space v-if="twoFactorTicket" vertical>
-                    <p>{{ t('security.loginHelp') }}</p>
-                    <n-input v-model:value="twoFactorCode" :placeholder="t('security.code')"
-                        :input-props="{ autocomplete: 'one-time-code', 'aria-label': t('security.code') }"
-                        :maxlength="40" :disabled="loading" @keyup.enter.prevent="handleTwoFactor" />
-                    <n-button type="primary" block :loading="loading" :disabled="!twoFactorCode.trim()"
-                        @click="handleTwoFactor">{{ t('security.verify') }}</n-button>
-                    <n-button text :disabled="loading" @click="clearTwoFactor">{{ t('security.backToLogin') }}</n-button>
-                </n-space>
+                <two-factor-proof v-if="twoFactorTicket" v-model:code="twoFactorCode" :busy="loading"
+                    @verify="handleTwoFactor" @cancel="clearTwoFactor" />
                 <div v-else-if="!profile.allowUserRegister">
                     <n-space justify="center"><n-h3><n-text type="success">{{ t('auth.title.login') }}</n-text></n-h3></n-space>
                     <n-form
@@ -169,8 +162,13 @@
                 </n-tabs>
                 <n-button v-if="!twoFactorTicket && profile.passkeyAvailable && passkeySupported
                     && (!profile.allowUserRegister || authModelTab === 'signin')"
-                    block secondary class="passkey-action" :loading="loading" @click="handlePasskeyLogin">
+                    block secondary class="auth-provider-action" :loading="loading" @click="handlePasskeyLogin">
                     {{ t('security.passkeyLogin') }}
+                </n-button>
+                <n-button v-if="!twoFactorTicket && profile.githubOAuthAvailable" block secondary
+                    class="auth-provider-action" :loading="loading" @click="handleGitHubAuth">
+                    <template #icon><n-icon :component="LogoGithub" /></template>
+                    {{ gitHubIntent === 'signup' ? t('githubOAuth.signUp') : t('githubOAuth.signIn') }}
                 </n-button>
             </n-card>
         </div>
@@ -182,8 +180,9 @@ import { ref, reactive, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useStoreMain } from '@/store/main';
-import { TOKEN_KEY, useStoreUser } from '@/store/user';
-import { userInfo } from '@/api/auth';
+import { useStoreUser } from '@/store/user';
+import { openGitHubAuthorization, startGitHubAuth, type GitHubAuthIntent } from '@/api/github-oauth';
+import { LogoGithub } from '@vicons/ionicons5';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
@@ -198,6 +197,9 @@ const storeUser = useStoreUser();
 const storeProfile = useStoreProfile();
 const { authModalShow, authModelTab } = storeToRefs(storeMain);
 const { profile } = storeToRefs(storeProfile);
+
+const gitHubIntent = computed<GitHubAuthIntent>(() =>
+  profile.value.allowUserRegister && authModelTab.value === 'signup' ? 'signup' : 'signin');
 
 const onboardingMode = computed(() => {
   if (!profile.value.contactVerificationAvailable) return undefined;
@@ -247,19 +249,6 @@ const registerRule = computed(() => ({
     },
   ],
 }));
-async function establishSession(token: string) {
-  localStorage.setItem(TOKEN_KEY, token);
-  try {
-    const session = await userInfo(token);
-    if (!session?.id || localStorage.getItem(TOKEN_KEY) !== token) throw new Error('Session unavailable');
-    storeUser.updateUserinfo(session);
-    return session;
-  } catch (err) {
-    if (localStorage.getItem(TOKEN_KEY) === token) storeUser.userLogout();
-    throw err;
-  }
-}
-
 const handleLogin = async (e: Event) => {
   e.preventDefault();
   e.stopPropagation();
@@ -287,7 +276,7 @@ async function handleFirstFactor(result: LoginResult) {
     return;
   }
   if (!result.token) throw new Error('Session unavailable');
-  await establishSession(result.token);
+  await storeUser.establishSession(result.token);
   clearTwoFactor();
   window.$message.success(t('auth.msg.loginSuccess'));
   storeMain.triggerAuth(false);
@@ -304,6 +293,17 @@ async function handlePasskeyLogin() {
       window.$message.error(t('security.passkeyError'));
     }
   } finally {
+    loading.value = false;
+  }
+}
+async function handleGitHubAuth() {
+  if (loading.value || !profile.value.githubOAuthAvailable) return;
+  const intent = gitHubIntent.value;
+  loading.value = true;
+  try {
+    const response = await withWriteCaptcha(intent === 'signup' ? 'register' : 'login', (proof) => startGitHubAuth(intent, proof));
+    if (!openGitHubAuthorization(response.url)) window.$message.error(t('githubOAuth.unavailable'));
+  } catch { /* The API/widget reports errors. */ } finally {
     loading.value = false;
   }
 }
@@ -334,10 +334,10 @@ const handleRegister = async (e: Event) => {
     registerForm.username = '';
     registerForm.password = '';
     registerForm.repassword = '';
-    let session: Awaited<ReturnType<typeof establishSession>> | undefined;
+    let session: Awaited<ReturnType<typeof storeUser.establishSession>> | undefined;
     if (response.token) {
       try {
-        session = await establishSession(response.token);
+        session = await storeUser.establishSession(response.token);
       } catch {
         // The account was created. Offer sign-in instead of retrying registration.
       }
@@ -364,13 +364,13 @@ const handleRegister = async (e: Event) => {
 </script>
 
 <style lang="less" scoped>
-.passkey-action { margin-top: 12px; }
+.auth-provider-action { margin-top: 12px; }
 .auth-wrap {
     margin-top: -30px;
 }
 .dark {
     .auth-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

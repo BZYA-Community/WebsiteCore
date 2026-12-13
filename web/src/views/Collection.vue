@@ -243,7 +243,7 @@ onMounted(() => {
 .load-more-spinner { font-size: 14px; opacity: .65; }
 :global(.dark) .main-content-wrap,
 :global(.dark) .empty-wrap,
-:global(.dark) .skeleton-wrap { background-color: rgba(16, 16, 20, .75); }
+:global(.dark) .skeleton-wrap { background-color: var(--dark-surface); }
 @media (max-width: 720px) {
   .main-content-wrap { padding: 0 14px 16px; }
   .project-grid { grid-template-columns: 1fr; }

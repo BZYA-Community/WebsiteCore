@@ -344,10 +344,10 @@ const handleReadMessage = (message: Item.MessageProps) => {
     }
 
     .brief-wrap {
-      background-color: #18181c;
+      background-color: var(--dark-surface);
     }
 
-    background-color: rgba(16, 16, 20, 0.75);
+    background-color: var(--dark-surface);
   }
 }
 </style>

@@ -1,6 +1,6 @@
 {
   "title": "身份组与权限",
-  "help": "用户拥有多个身份组时，权限合并生效。仅能管理权限不超过自身权限的身份组。运维账号独立于身份组，始终拥有全部权限。",
+  "help": "身份组权限合并生效，组配置受操作者自身权限约束。管理员可以为其他用户分配默认审核员身份，并通过审核查看权限监督队列。审核任务只分配给具有审核权限的非管理账号。运维账号独立于身份组。",
   "groupCount": "共 {count} 个身份组",
   "create": "创建身份组",
   "edit": "编辑身份组",
@@ -34,8 +34,9 @@
     "post_create": "发帖",
     "comment_create": "发表评论、问题和回复",
     "content_upload": "上传普通附件",
+    "image_host_upload": "上传图床图片",
     "content_manage": "管理内容",
-    "content_review": "审核内容",
+    "content_review": "接收并处理审核任务",
     "content_publish_unreviewed": "内容免审核发布",
     "user_manage": "管理用户",
     "identity_manage": "管理身份组和权限",

@@ -7,6 +7,7 @@ package dbr
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -20,19 +21,20 @@ const (
 
 type User struct {
 	*Model
-	Nickname    string          `json:"nickname"`
-	Username    string          `json:"username"`
-	Phone       string          `json:"phone"`
-	Email       string          `json:"email"`
-	Password    string          `json:"password"`
-	Salt        string          `json:"salt"`
-	Status      int             `json:"status"`
-	Avatar      string          `json:"avatar"`
-	IsAdmin     bool            `json:"is_admin"`
-	Roles       string          `json:"roles"`
-	IsOperator  bool            `json:"is_operator"`
-	Groups      []IdentityGroup `gorm:"-" json:"groups"`
-	Permissions []string        `gorm:"-" json:"permissions"`
+	Nickname       string          `json:"nickname"`
+	Username       string          `json:"username"`
+	Phone          string          `json:"phone"`
+	Email          string          `json:"email"`
+	Password       string          `json:"password"`
+	Salt           string          `json:"salt"`
+	Status         int             `json:"status"`
+	Avatar         string          `json:"avatar"`
+	GitHubAvatarID *int64          `gorm:"column:github_avatar_id;->" json:"-"`
+	IsAdmin        bool            `json:"is_admin"`
+	Roles          string          `json:"roles"`
+	IsOperator     bool            `json:"is_operator"`
+	Groups         []IdentityGroup `gorm:"-" json:"groups"`
+	Permissions    []string        `gorm:"-" json:"permissions"`
 	// PendingNickname 昵称变更暂存: 提交后先存此处 审核通过才写入Nickname
 	// json:"-" 避免对外泄露未审核内容
 	PendingNickname string `json:"-"`
@@ -61,7 +63,7 @@ func (u *User) Format() *UserFormated {
 			Nickname:   u.Nickname,
 			Username:   u.Username,
 			Status:     u.Status,
-			Avatar:     ObjectURL(u.Avatar),
+			Avatar:     u.AvatarURL(),
 			IsAdmin:    u.HasPermission("user.manage"),
 			Roles:      u.RoleList(),
 			Identity:   u.DisplayIdentity(),
@@ -70,6 +72,17 @@ func (u *User) Format() *UserFormated {
 	}
 
 	return nil
+}
+
+func AvatarReference(localAvatar string, githubID *int64) string {
+	if githubID != nil && *githubID > 0 {
+		return "https://avatars.githubusercontent.com/u/" + strconv.FormatInt(*githubID, 10)
+	}
+	return localAvatar
+}
+
+func (u *User) AvatarURL() string {
+	return ObjectURL(AvatarReference(u.Avatar, u.GitHubAvatarID))
 }
 
 // RoleList keeps the old display field populated from current identity groups.
@@ -148,6 +161,9 @@ func (u *User) List(db *gorm.DB, conditions *ConditionsT, offset, limit int) ([]
 
 func (u *User) ListUserInfoById(db *gorm.DB, ids []int64) (res cs.UserInfoList, err error) {
 	err = db.Model(u).Where("id IN ?", ids).Find(&res).Error
+	for _, user := range res {
+		user.Avatar = AvatarReference(user.Avatar, user.GitHubAvatarID)
+	}
 	return
 }
 

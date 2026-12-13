@@ -12,8 +12,10 @@ could overwrite a later moderation decision.
   durable review tasks in the same transaction as the complete submitted content.
   Course uploads remain outside moderation; course questions and answers always
   require review.
-- Active accounts holding `content.review` are chosen randomly. The author is
-  excluded. An empty reviewer pool leaves the task pending and unassigned.
+- The system randomly assigns tasks to other active accounts with `content.review`.
+  The administrator group, site or user administration grants, identity management,
+  and operator accounts are outside the assignment pool. An empty pool leaves
+  the task pending and unassigned.
 - `Audit.DeadlineHours` defaults to 48. `Audit.AssignmentIntervalSeconds` defaults
   to 60. Expiration records one timeout event and selects another eligible
   reviewer. The same expired reviewer is not selected again when no alternative

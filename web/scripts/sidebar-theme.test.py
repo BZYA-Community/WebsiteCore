@@ -1,4 +1,4 @@
-"""Check actual sidebar icon colours through light/dark theme changes.
+"""Check sidebar icon colours through OS light/dark changes.
 
 After building the frontend, run with Python Playwright and Chromium:
     python scripts/sidebar-theme.test.py
@@ -24,7 +24,6 @@ class StaticHandler(SimpleHTTPRequestHandler):
 
 
 def check_icon(page, item, mode):
-    switch = page.locator(".theme-switch-wrap").first
     item.evaluate("""item => {
         const icon = item.querySelector('.n-menu-item-content__icon svg');
         const wrapper = item.querySelector('.n-menu-item-content__icon');
@@ -42,10 +41,13 @@ def check_icon(page, item, mode):
         };
         sample();
     }""")
-    switch.click()
+    page.emulate_media(color_scheme=mode)
     expect(page.locator(".app-container")).to_have_class(
         re.compile(r"\bdark\b") if mode == "dark" else re.compile(r"^(?!.*\bdark\b).*$")
     )
+    expect(page.locator("html")).to_have_css("color-scheme", mode)
+    if mode == "dark":
+        expect(page.locator("body")).to_have_css("background-color", "rgb(23, 23, 23)")
     page.wait_for_function("window.sidebarThemeSamplingDone")
     samples = page.evaluate("window.sidebarThemeSamples")
     assert all(s["connected"] and s["visibility"] == "visible" and s["opacity"] == "1" for s in samples)
@@ -57,9 +59,9 @@ def check_icon(page, item, mode):
 
 
 def run_case(browser, base, count, selected):
-    context = browser.new_context(viewport={"width": 1366, "height": 900}, service_workers="block")
+    context = browser.new_context(viewport={"width": 1366, "height": 900}, service_workers="block", color_scheme="light")
     context.add_init_script("""localStorage.setItem('PAOPAO_TOKEN', 'fixture-token');
-        localStorage.setItem('PAOPAO_LOCALE', 'en'); localStorage.setItem('PAOPAO_THEME', 'light');""")
+        localStorage.setItem('PAOPAO_LOCALE', 'en'); localStorage.setItem('PAOPAO_THEME', 'dark');""")
 
     def fixture(route):
         parsed = urlsplit(route.request.url)
@@ -86,6 +88,8 @@ def run_case(browser, base, count, selected):
     context.route_web_socket("**/v1/user/messages/stream", stream)
     page = context.new_page()
     page.goto(base + ("/#/messages" if selected else "/#/"))
+    expect(page.locator(".app-container")).to_have_class(re.compile(r"^(?!.*\bdark\b).*$"))
+    expect(page.locator(".nav-title-card").get_by_role("switch")).to_have_count(0)
     item = page.locator(".sidebar-wrap .n-menu-item").filter(has_text="Messages").first
     expect(item).to_be_visible()
     expect(item.locator(".n-badge-sup")).to_have_count(int(count > 0))
@@ -106,6 +110,6 @@ if __name__ == "__main__":
             for selected in (False, True):
                 for count in (0, 3):
                     run_case(browser, f"http://127.0.0.1:{server.server_port}", count, selected)
-            print("PASS sidebar icon follows the menu theme transition, with or without unread messages.")
+            print("PASS sidebar icon follows OS theme transitions, with or without unread messages.")
     finally:
         server.shutdown()

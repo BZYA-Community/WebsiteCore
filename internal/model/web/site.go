@@ -17,6 +17,7 @@ type VersionResp struct {
 }
 
 type SiteProfileResp struct {
+	GitHubOAuthAvailable         bool                      `json:"github_oauth_available"`
 	PasskeyAvailable             bool                      `json:"passkey_available"`
 	TOTPAvailable                bool                      `json:"totp_available"`
 	WriteCaptcha                 *postcaptcha.PublicConfig `json:"write_captcha"`

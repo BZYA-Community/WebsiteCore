@@ -308,8 +308,8 @@ const execDelAction = () => {
 
 .dark {
     .reply-item {
-        border-bottom: 1px solid #262628;
-        background-color: rgba(16, 16, 20, 0.75);
+        border-bottom: 1px solid var(--dark-line);
+        background-color: var(--dark-surface);
 
         .base-wrap {
             .reply-switch {

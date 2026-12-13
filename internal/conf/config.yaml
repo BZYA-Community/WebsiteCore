@@ -249,3 +249,13 @@ account_security:
   passkey_origin: "" # e.g. https://forum.example.com
   passkey_rp_id: "" # e.g. forum.example.com
   totp_encryption_key: "" # openssl rand -base64 32; keep a secure backup
+
+github_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: ""
+  client_secret_file: ""
+
+github_network:
+  dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
+  public_proxies: ['https://gh-proxy.org']

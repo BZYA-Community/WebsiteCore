@@ -11,8 +11,10 @@ If neither flag is set, `LocalOSS` is used automatically. All settings below are
 
 ## How uploads flow
 
-- **Backend-proxied** (no browser CORS involved): avatars generated at registration, tweet image/file attachments (`POST /v1/attachment/upload`). The browser uploads to the app; the app calls `PutObject` server-side.
+- **Backend-proxied** (no browser CORS involved): avatars generated at registration, tweet image/file attachments (`POST /v1/attachment`), and image hosting (`POST /v1/image-host`). The browser uploads to the app, which writes the file to object storage.
 - **Browser-direct** (requires bucket CORS): course video upload. With `AliOSS` enabled the backend issues a signed PostObject policy and the browser uploads **straight to your bucket**; with `LocalOSS` it falls back to proxy mode through `POST /v1/admin/course/video`.
+
+Image hosting requires a signed-in account with `image_host.upload`. Grant it through an identity group. The endpoint accepts a multipart `file` in PNG, JPEG, GIF, or static WebP up to `uploads.attachment_max_bytes` and 24 megapixels. It stores the original image under `public/image/hosted/` and returns a public `data.url`, with the image dimensions in `data.width` and `data.height`.
 
 ## LocalOSS
 
