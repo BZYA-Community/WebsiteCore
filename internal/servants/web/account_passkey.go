@@ -286,6 +286,23 @@ func (s *accountSecurity) beginPasskeyLogin(c *gin.Context) (any, error) {
 	return gin.H{"ticket": ticket, "options": options.Response}, nil
 }
 
+func verifyDiscoverablePasskey(authn *webauthn.WebAuthn, principal *passkeyPrincipal, session webauthn.SessionData,
+	parsed *protocol.ParsedCredentialAssertionData) (*webauthn.Credential, error) {
+	assertion := *parsed
+	if session.Extensions.IsZero() {
+		// Some password managers return unsolicited client extension outputs. For a
+		// challenge with no extensions, ignore them without changing the signed data.
+		assertion.ClientExtensionResults = protocol.AuthenticationExtensionsClientOutputs{}
+	}
+	_, credential, err := authn.ValidatePasskeyLogin(func(rawID, handle []byte) (webauthn.User, error) {
+		if !bytes.Equal(rawID, assertion.RawID) || !bytes.Equal(handle, principal.handle) {
+			return nil, errSecurityInvalid
+		}
+		return principal, nil
+	}, session, &assertion)
+	return credential, err
+}
+
 func (s *accountSecurity) finishPasskeyLogin(c *gin.Context) (any, error) {
 	var req passkeyReply
 	if c.ShouldBindJSON(&req) != nil || len(req.Credential) == 0 {
@@ -327,12 +344,7 @@ func (s *accountSecurity) finishPasskeyLogin(c *gin.Context) (any, error) {
 		if err != nil {
 			return err
 		}
-		_, credential, err := s.config.WebAuthn.ValidatePasskeyLogin(func(rawID, handle []byte) (webauthn.User, error) {
-			if !bytes.Equal(rawID, parsed.RawID) || !bytes.Equal(handle, principal.handle) {
-				return nil, errSecurityInvalid
-			}
-			return principal, nil
-		}, *data.Session, parsed)
+		credential, err := verifyDiscoverablePasskey(s.config.WebAuthn, principal, *data.Session, parsed)
 		if err != nil {
 			if !bytes.Equal(parsed.Response.UserHandle, principal.handle) {
 				logPasskeyFailure("user_handle")
