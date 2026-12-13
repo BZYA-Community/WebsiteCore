@@ -26,7 +26,7 @@
                             },
                         }"
                     >
-                        #{{ tag.tag }}
+                        #{{ displayTopicName(tag.tag, t) }}
                     </router-link>
 
                     <div class="post-num">
@@ -48,7 +48,7 @@
                             },
                         }"
                     >
-                        #{{ tag.tag }}
+                        #{{ displayTopicName(tag.tag, t) }}
                     </router-link>
 
                     <div class="post-num">
@@ -90,6 +90,7 @@ import { useI18n } from 'vue-i18n';
 import { useStoreMain } from '@/store/main';
 import { useRouter } from 'vue-router';
 import { getTags } from '@/api/post';
+import { displayTopicName } from '@/composables/usePostContent';
 import { Search } from '@vicons/ionicons5';
 import { formatRelativeTime } from '@/utils/formatTime';
 import { useStoreProfile } from '@/store/profile';
