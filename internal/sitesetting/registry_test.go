@@ -8,7 +8,6 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
-	"github.com/alimy/tryst/cfg"
 )
 
 func TestAliyunSMSSettingsProtectCredentials(t *testing.T) {
@@ -26,7 +25,7 @@ func TestAliyunSMSSettingsProtectCredentials(t *testing.T) {
 			t.Fatalf("missing SMS setting %s", key)
 		}
 		secret := field == "access_key_id" || field == "access_key_secret"
-		if def.Group != "notifications" || def.Section != "sms_aliyun" || def.Secret != secret || def.Readonly || def.ApplyMode != ApplyModeRestartRequired || activeState(def) != cfg.If("Sms") {
+		if def.Group != "notifications" || def.Section != "sms_aliyun" || def.Secret != secret || def.Readonly || def.ApplyMode != ApplyModeRestartRequired || !activeState(def) {
 			t.Fatalf("incorrect SMS registration for %s", key)
 		}
 	}
@@ -41,7 +40,7 @@ func TestAliyunSMSSettingsProtectCredentials(t *testing.T) {
 	}
 	for _, item := range response.Items {
 		if item.Key == "sms_aliyun.access_key_id" || item.Key == "sms_aliyun.access_key_secret" {
-			if !item.Secret || !item.BootstrapConfigured || item.BootstrapValue != nil {
+			if !item.Active || !item.Secret || !item.BootstrapConfigured || item.BootstrapValue != nil {
 				t.Fatalf("SMS credential was exposed or lost its configured state: %s", item.Key)
 			}
 		}

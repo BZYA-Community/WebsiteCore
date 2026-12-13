@@ -34,7 +34,6 @@ Runtime overrides:
 
 ```sh
 ./paopao serve                                  # default suite
-./paopao serve --features sms                   # default + Sms
 ./paopao serve --no-default-features --features develop   # only the named suite
 ```
 
@@ -48,7 +47,7 @@ Feature names are case-insensitive. Every feature recognized by the codebase, gr
 | Search | `Meili` | Meilisearch is the recommended engine; without it, search falls back to PostgreSQL `ILIKE` |
 | Cache index | `BigCacheIndex`, `SimpleCacheIndex`, `RedisCacheIndex` | timeline caching strategy |
 | Object storage | `LocalOSS`, `AliOSS` | enable exactly one (defaults to `LocalOSS`); sub-features `OSS:TempDir`, `OSS:Retention` control upload staging |
-| SMS settings | `Sms` | shows the Alibaba Cloud SMS admin settings; phone verification uses `account_verify.mode: phone` and complete `SmsAliyun` settings; see [sms.md](sms.md) |
+| SMS settings | None required | Alibaba Cloud SMS uses complete `SmsAliyun` settings; see [sms.md](sms.md) |
 | Logging | `LoggerFile`, `LoggerOtlp` | |
 | Observability | `Sentry`, `Pyroscope` | |
 | Migration | `Migration` | auto-migrate schema at startup; requires a binary built with the `migration` tag |
@@ -157,7 +156,7 @@ All of these are also manageable from the admin UI (storage group). `LocalOSS.Sa
 
 ### SMS (`SmsAliyun`)
 
-Keys: `AccessKeyID`, `AccessKeySecret`, `SignName`, `TemplateCode`. Select `account_verify.mode: phone` and use an approved template with the single `${code}` variable. Enable `Sms` to show the admin settings section; sending with complete YAML configuration does not depend on that feature flag. Any missing SMS field makes phone verification unavailable. There is no automatic fallback to another provider. Old `SmsJuhe` and `sms_juhe.*` values are no longer used; configure all four Alibaba Cloud fields and restart after upgrading. See [sms.md](sms.md) for RAM permissions, setup, and delivery checks.
+Keys: `AccessKeyID`, `AccessKeySecret`, `SignName`, `TemplateCode`. Select `account_verify.mode: phone` and use an approved template with the single `${code}` variable. The admin settings and SMS sending do not require the legacy `Sms` feature flag. Any missing SMS field makes phone verification unavailable. There is no automatic fallback to another provider. Old `SmsJuhe` and `sms_juhe.*` values are no longer used; configure all four Alibaba Cloud fields and restart after upgrading. See [sms.md](sms.md) for RAM permissions, setup, and delivery checks.
 
 `account_verify` controls code lifetime (`code_ttl_seconds`, default 300), resend cooldown (`cooldown_seconds`, 60), attempts (`max_attempts`, 5), and sends per account/address over the last 24 hours (`max_daily_sends`, 10). `dev_skip_code` defaults to `false`; only its explicit combination with `App.RunMode: debug` bypasses provider delivery and code matching for local development. Startup rejects it outside debug mode.
 
@@ -213,7 +212,7 @@ Site-level UI knobs: trends bar, attachments/videos allowed, registration allowe
 
 ## Admin-managed settings (`/#/admin/settings`)
 
-Settings registered in `internal/sitesetting/registry.go` are grouped in the admin UI as: web/profile, app (general, limits), search (bridge, meili), storage (common + each backend), notifications/sms_aliyun, and audit. The SMS section is visible only when `Sms` is enabled.
+Settings registered in `internal/sitesetting/registry.go` are grouped in the admin UI as: web/profile, app (general, limits), search (bridge, meili), storage (common + each backend), notifications/sms_aliyun, and audit. The SMS section remains editable before SMS has been configured.
 
 Each setting has an apply mode:
 

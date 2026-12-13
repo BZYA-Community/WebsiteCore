@@ -8,6 +8,7 @@
   "sectionCount": "{count} 项",
   "inactiveTitle": "未激活配置 ({count})",
   "tag": {
+    "smsConfigured": "短信配置已生效",
     "secret": "机密",
     "pendingRestart": "待重启",
     "readonly": "只读",
@@ -67,6 +68,7 @@
     "inputValue": "请输入配置值"
   },
   "hint": {
+    "smsInactive": "填写四项阿里云短信配置，保存并重启后端。配置状态不代表短信已送达。",
     "inactiveItem": "当前功能未启用，所以这项配置暂不参与当前运行行为。",
     "secretReadonly": "为安全起见不会显示当前明文，当前项仅展示是否已配置。",
     "secretEditable": "为安全起见不会回显当前明文。留空表示保持原值，输入新内容后会安全替换。",

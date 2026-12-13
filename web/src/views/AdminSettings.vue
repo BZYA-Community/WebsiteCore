@@ -45,6 +45,14 @@
                             <template #header>
                                 <div class="section-header">
                                     <div class="section-title">{{ section.label }}</div>
+                                    <n-tag
+                                        v-if="section.key === 'sms_aliyun'"
+                                        round
+                                        size="small"
+                                        :type="section.items[0]?.schema.active ? 'success' : 'default'"
+                                    >
+                                        {{ section.items[0]?.schema.active ? t('adminSettings.tag.smsConfigured') : t('adminSettings.tag.inactive') }}
+                                    </n-tag>
                                     <div class="section-subtitle">
                                         {{ t('adminSettings.sectionCount', { count: section.items.length }) }}
                                     </div>
@@ -404,12 +412,14 @@ const inactiveItemCount = computed(() => {
     return inactiveDomains.value.reduce((count, domain) => count + domain.itemCount, 0);
 });
 
+const showInMainForm = (schema: SchemaItem) => schema.active || schema.section === "sms_aliyun";
+
 const buildDomains = (active: boolean): GroupedDomain[] => {
     const domains: GroupedDomain[] = [];
     const domainMap: Record<string, GroupedDomain> = {};
 
     for (const schema of schemaItems.value) {
-        if (schema.active !== active) {
+        if (showInMainForm(schema) !== active) {
             continue;
         }
 
@@ -469,7 +479,7 @@ const sectionLabel = (section: string) => {
 };
 
 const isEditable = (schema: SchemaItem) => {
-    return schema.active && !schema.readonly && schema.apply_mode !== "bootstrap_only";
+    return showInMainForm(schema) && !schema.readonly && schema.apply_mode !== "bootstrap_only";
 };
 
 const hasOptions = (schema: SchemaItem) => {
@@ -661,6 +671,11 @@ const useTextarea = (schema: SchemaItem) => {
 
 const editorHintText = (entry: ViewItem) => {
     if (!entry.schema.active) {
+        if (entry.schema.section === "sms_aliyun") {
+            return entry.value?.pending_restart
+                ? t('adminSettings.hint.pendingRestart')
+                : t('adminSettings.hint.smsInactive');
+        }
         return t('adminSettings.hint.inactiveItem');
     }
     if (entry.schema.secret) {
