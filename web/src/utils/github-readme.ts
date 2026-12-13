@@ -54,6 +54,9 @@ function readmeImageURL(source: string, base?: URL) {
   const url = httpsURL(source, base);
   if (!url || url.port) return '';
   if (imageHosts.has(url.hostname)) return url.href;
+  // Allow public contribution image URLs, not arbitrary paths on this host.
+  if (url.hostname === 'ghchart.rshah.org' && !url.search && !url.hash
+      && /^\/(?:[a-f0-9]{6}\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(url.pathname)) return url.href;
   if (url.hostname !== 'github.com') return '';
   if (url.pathname.startsWith('/user-attachments/assets/')) return url.href;
   const rawPath = /^\/([^/]+\/[^/]+)\/(?:blob|raw)\/(.+)$/.exec(url.pathname);
