@@ -285,8 +285,8 @@ func (s *chatSrv) SendChatMessage(req *web.SendChatMessageReq) (*web.SendChatMes
 	}
 	// 内容校验
 	content := strings.TrimSpace(req.Content)
-	if content == "" {
-		return nil, web.ErrSendWhisperFailed.WithDetails("私信内容不能为空")
+	if err := requireVisibleText(content); err != nil {
+		return nil, err
 	}
 	if utf8.RuneCountInString(content) > _maxWhisperContentLen {
 		return nil, web.ErrSendWhisperFailed.WithDetails(fmt.Sprintf("私信内容不能超过%d字", _maxWhisperContentLen))

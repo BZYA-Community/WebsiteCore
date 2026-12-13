@@ -1,18 +1,7 @@
 import { request } from '@/utils/request';
-import type { LoginResult } from '@/utils/account-security';
+import { openOAuthAuthorization, type OAuthIntent, type OAuthLink, type OAuthProof, type OAuthResult } from '@/api/oauth';
 
-export type GitHubAuthIntent = 'signin' | 'signup';
-export type GitHubAuthResult = LoginResult & { mode: GitHubAuthIntent | 'bind' };
-export type GitHubProof = { password: string; code?: string };
-export type GitHubLink = {
-  available: boolean;
-  linked: boolean;
-  login?: string;
-  has_password: boolean;
-  can_unlink: boolean;
-  totp_enabled: boolean;
-  avatar_sync: boolean;
-};
+export type GitHubLink = OAuthLink & { avatar_sync?: boolean };
 export type GitHubPublicRepository = {
   name: string;
   url: string;
@@ -32,22 +21,14 @@ const authPath = '/v1/auth/github';
 const linkPath = '/v1/user/github';
 
 export function openGitHubAuthorization(value: string): boolean {
-  let url: URL;
-  try { url = new URL(value); }
-  catch { return false; }
-  if (url.origin !== 'https://github.com' || url.pathname !== '/login/oauth/authorize'
-      || url.username || url.password || url.hash) {
-    return false;
-  }
-  window.location.assign(url.href);
-  return true;
+  return openOAuthAuthorization(value, 'https://github.com');
 }
 
-export function startGitHubAuth(intent: GitHubAuthIntent, proof?: string): Promise<{ url: string }> {
+export function startGitHubAuth(intent: OAuthIntent, proof?: string): Promise<{ url: string }> {
   return request({ method: 'post', url: `${authPath}/start`, data: { intent, captcha_verify_param: proof } });
 }
 
-export function finishGitHubAuth(): Promise<GitHubAuthResult> {
+export function finishGitHubAuth(): Promise<OAuthResult> {
   return request({ method: 'post', url: `${authPath}/finish`, data: {} });
 }
 
@@ -55,11 +36,11 @@ export function getGitHubLink(): Promise<GitHubLink> {
   return request({ url: linkPath });
 }
 
-export function startGitHubLink(proof: GitHubProof): Promise<{ url: string }> {
+export function startGitHubLink(proof: OAuthProof): Promise<{ url: string }> {
   return request({ method: 'post', url: `${linkPath}/start`, data: proof });
 }
 
-export function unlinkGitHub(proof: GitHubProof): Promise<unknown> {
+export function unlinkGitHub(proof: OAuthProof): Promise<unknown> {
   return request({ method: 'post', url: `${linkPath}/unlink`, data: proof });
 }
 

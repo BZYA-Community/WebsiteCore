@@ -160,6 +160,7 @@ import { debounce } from 'lodash';
 import { ImageOutline } from '@vicons/ionicons5';
 import { createCourseComment } from '@/api/course';
 import { parsePostTag } from '@/utils/content';
+import { textInputError } from '@/utils/text-input';
 import type { MentionOption, UploadFileInfo, UploadInst } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
@@ -315,10 +316,8 @@ const cancelComment = () => {
 // 发布评论
 const submitPost = () => {
   if (submitting.value || fileQueue.value.some((file) => file.status !== 'finished')) return;
-  if (content.value.trim().length === 0) {
-    window.$message.warning(t('course.comment.inputRequired'));
-    return;
-  }
+  const error = textInputError(content.value);
+  if (error) return window.$message.warning(t(error));
 
   // 解析用户at
   let { users } = parsePostTag(content.value);

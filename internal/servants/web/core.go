@@ -13,6 +13,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
@@ -22,6 +23,8 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 type coreSrv struct {
@@ -29,6 +32,7 @@ type coreSrv struct {
 	*base.DaoServant
 	oss            core.ObjectStorageService
 	captcha        captchaVerifier
+	security       *accountSecurity
 	wc             core.WebCache
 	messagesExpire int64
 	prefixMessages string
@@ -57,23 +61,26 @@ func (s *coreSrv) GetUserInfo(req *web.UserInfoReq) (*web.UserInfoResp, error) {
 		return nil, web.ErrGetFollowCountFailed
 	}
 	resp := &web.UserInfoResp{
-		Email:           maskEmail(req.User.Email),
-		ContactVerified: req.User.ContactVerified(),
-		Id:              user.ID,
-		Nickname:        user.Nickname,
-		Username:        user.Username,
-		Status:          user.Status,
-		Avatar:          req.User.AvatarURL(),
-		IsAdmin:         req.User.HasPermission("user.manage"),
-		IsOperator:      req.User.IsOperator,
-		IdentityGroups:  req.User.GroupList(),
-		Permissions:     req.User.PermissionList(),
-		Roles:           req.User.RoleList(),
-		Identity:        req.User.DisplayIdentity(),
-		CreatedOn:       user.CreatedOn,
-		Follows:         follows,
-		Followings:      followings,
-		TweetsCount:     user.TweetsCount,
+		Email:              maskEmail(req.User.Email),
+		ContactVerified:    req.User.ContactVerified(),
+		PhoneVerified:      req.User.Phone != "",
+		OAuthPhoneRequired: req.User.OAuthSignup,
+		HasPassword:        req.User.Password != "",
+		Id:                 user.ID,
+		Nickname:           user.Nickname,
+		Username:           user.Username,
+		Status:             user.Status,
+		Avatar:             req.User.AvatarURL(),
+		IsAdmin:            req.User.HasPermission("user.manage"),
+		IsOperator:         req.User.IsOperator,
+		IdentityGroups:     req.User.GroupList(),
+		Permissions:        req.User.PermissionList(),
+		Roles:              req.User.RoleList(),
+		Identity:           req.User.DisplayIdentity(),
+		CreatedOn:          user.CreatedOn,
+		Follows:            follows,
+		Followings:         followings,
+		TweetsCount:        user.TweetsCount,
 	}
 	if req.User.Phone != "" {
 		resp.Phone = dbr.MaskPhone(req.User.Phone)
@@ -235,11 +242,19 @@ func (s *coreSrv) ChangePassword(req *web.ChangePasswordReq) error {
 	if !validPassword(user.Password, req.OldPassword) {
 		return web.ErrErrorOldPassword
 	}
-	// 更新入库
-	user.Password, user.Salt = encryptPasswordAndSalt(req.Password)
-	if err := s.Ds.UpdateUser(user, "password", "salt"); err != nil {
-		logrus.Errorf("Ds.UpdateUser err: %s", err)
+	if s.security == nil {
+		return errSecurityUnavailable
+	}
+	password, salt := encryptPasswordAndSalt(req.Password)
+	result := s.security.db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)}).Table("p_user").
+		Where("id = ? AND is_del = 0 AND status = ? AND salt = ? AND password = ?", user.ID, ms.UserStatusNormal, user.Salt, user.Password).
+		Updates(map[string]any{"password": password, "salt": salt})
+	if result.Error != nil {
+		logrus.Error("account password update failed")
 		return xerror.ServerError
+	}
+	if result.RowsAffected != 1 {
+		return errSecurityConflict
 	}
 	return nil
 }
@@ -271,10 +286,16 @@ func (s *coreSrv) SuggestUsers(req *web.SuggestUsersReq) (*web.SuggestUsersResp,
 }
 
 func (s *coreSrv) ChangeNickname(req *web.ChangeNicknameReq) error {
+	user := req.User
+	if user == nil || user.OAuthSignup {
+		return web.ErrNoPermission
+	}
+	if err := requireVisibleName(req.Nickname); err != nil {
+		return err
+	}
 	if utf8.RuneCountInString(req.Nickname) < 2 || utf8.RuneCountInString(req.Nickname) > 12 {
 		return web.ErrNicknameLengthLimit
 	}
-	user := req.User
 	if _, err := s.Ds.SubmitProfileReview(user, ms.ReviewNickname, req.Nickname); err != nil {
 		return reviewError(err)
 	}
@@ -298,7 +319,11 @@ func (s *coreSrv) ChangeAvatar(req *web.ChangeAvatarReq) (*web.ChangeAvatarResp,
 	if err != nil {
 		return nil, reviewError(err)
 	}
-	onChangeUsernameEvent(user.ID, user.Username)
+	if result.Pending {
+		onChangeUsernameEvent(user.ID, user.Username)
+	} else {
+		expireAvatarCaches(user.ID, user.Username)
+	}
 	return &web.ChangeAvatarResp{Pending: result.Pending}, nil
 }
 
@@ -326,7 +351,8 @@ func (s *coreSrv) TweetStarStatus(req *web.TweetStarStatusReq) (*web.TweetStarSt
 
 func (s *coreSrv) messagesFromCache(req *web.GetMessagesReq, limit int, offset int) (res *web.GetMessagesResp, key string, ok bool) {
 	key = fmt.Sprintf("%s%d:%s:%d:%d", s.prefixMessages, req.Uid, req.Style, limit, offset)
-	if data, err := s.wc.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.wc, key)
+	if len(data) != 0 {
 		ok, res = true, &web.GetMessagesResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,
@@ -336,7 +362,7 @@ func (s *coreSrv) messagesFromCache(req *web.GetMessagesReq, limit int, offset i
 	return
 }
 
-func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache) api.Core {
+func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache, security *accountSecurity) api.Core {
 	cs := conf.CacheSetting
 	gate, err := postcaptcha.Default()
 	if err != nil {
@@ -344,6 +370,7 @@ func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCa
 	}
 	return &coreSrv{
 		captcha:        gate,
+		security:       security,
 		DaoServant:     s,
 		oss:            oss,
 		wc:             wc,

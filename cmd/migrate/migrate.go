@@ -10,6 +10,7 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/cmd"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu"
 	"github.com/BZYA-Community/WebsiteCore/internal/infra/migration"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -44,5 +45,11 @@ func migrateRun(_cmd *cobra.Command, _args []string) {
 	if err := migration.Run(); err != nil {
 		logrus.Error(err)
 		os.Exit(1)
+	}
+	if conf.AIModerationEnabled() {
+		if err := jinzhu.AdoptAIReviewPolicy(conf.MustGormDB()); err != nil {
+			logrus.Error("automatic moderation database policy reconciliation failed")
+			os.Exit(1)
+		}
 	}
 }

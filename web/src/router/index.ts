@@ -1,9 +1,8 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
-import { watch } from 'vue';
-import i18n from '@/locales';
 import { useStoreUser } from '@/store/user';
 import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
+import { useStoreUIBundle } from '@/store/uiBundle';
 
 const routes = [
   { path: '/columns', name: 'columns', meta: { titleKey: 'nav.columns' }, component: () => import('@/views/Columns.vue') },
@@ -127,6 +126,12 @@ const routes = [
     component: () => import('@/views/Setting.vue'),
   },
   {
+    path: '/personal-frontend',
+    name: 'personal-frontend',
+    meta: { titleKey: 'uiBundle.pageTitle', hideSidebar: true },
+    component: () => import('@/views/PersonalFrontend.vue'),
+  },
+  {
     path: '/admin/settings',
     name: 'admin-settings',
     meta: {
@@ -154,7 +159,13 @@ const routes = [
     path: '/github-auth',
     name: 'github-auth',
     meta: { titleKey: 'githubOAuth.callbackTitle', hideSidebar: true },
-    component: () => import('@/views/GitHubAuth.vue'),
+    component: () => import('@/views/OAuthAuth.vue'),
+  },
+  {
+    path: '/codeberg-auth',
+    name: 'codeberg-auth',
+    meta: { titleKey: 'codebergOAuth.callbackTitle', hideSidebar: true },
+    component: () => import('@/views/OAuthAuth.vue'),
   },
   {
     path: '/external-link',
@@ -190,16 +201,10 @@ const router = createRouter({
   },
 });
 
-function updateDocumentTitle(titleKey?: unknown) {
-  const title = titleKey ? i18n.global.t(titleKey as string) : '';
-  document.title = title
-    ? `${title} | ${i18n.global.t('common.siteName')}`
-    : i18n.global.t('common.siteName');
-}
-
 export const routePermissions: Record<string, string[]> = {
   home: ['post.view'], post: ['post.view'], topic: ['post.view'], user: ['post.view'],
   projects: ['post.view'], project: ['post.view'],
+  'personal-frontend': ['post.view'],
   'image-host': ['image_host.upload'],
   'compose-md': ['post.create'], courses: ['course.catalog'], course: ['course.view'],
   collection: ['community.interact'], following: ['community.interact'],
@@ -209,9 +214,8 @@ export const routePermissions: Record<string, string[]> = {
 };
 
 router.beforeEach(async (to) => {
-  updateDocumentTitle(to.meta.titleKey);
   // An OAuth handoff must complete before the browser fetches guest/session data.
-  if (['404', 'external-link', 'github-auth'].includes(String(to.name))) return true;
+  if (['404', 'external-link', 'github-auth', 'codeberg-auth'].includes(String(to.name))) return true;
   const user = useStoreUser();
   try {
     await Promise.all([user.loadSession(), useStoreProfile().loadSiteProfile()]);
@@ -223,19 +227,22 @@ router.beforeEach(async (to) => {
   if (to.name === 'course' && !user.hasPermission('course.view') && user.hasPermission('course.catalog')) {
     return { name: 'courses', query: { course: to.query.id } };
   }
-  if ((String(to.name).startsWith('admin-') || ['profile', 'setting', 'messages', 'collection', 'following', 'compose-md', 'image-host'].includes(String(to.name))) && !user.userLogined) {
+  if ((String(to.name).startsWith('admin-') || ['profile', 'setting', 'personal-frontend', 'messages', 'collection', 'following', 'compose-md', 'image-host'].includes(String(to.name))) && !user.userLogined) {
     useStoreMain().triggerAuth(true);
     useStoreMain().triggerAuthKey('signin');
     return { name: 'home' };
   }
   const required = routePermissions[String(to.name)];
-  return !required || user.hasAnyPermission(required) ? true : { name: '404' };
+  const forbidden = required && !user.hasAnyPermission(required);
+  if (user.needsPhoneVerification && (forbidden || to.name === 'personal-frontend')) {
+    return { name: 'setting', query: { onboarding: 'phone' } };
+  }
+  if (forbidden) return { name: '404' };
+  if (user.userLogined && !user.needsPhoneVerification && to.name === 'home' && !to.hash && Object.keys(to.query).length === 0) {
+    const bundle = await useStoreUIBundle().ensureLoaded();
+    if (bundle?.default_home) return { name: 'personal-frontend' };
+  }
+  return true;
 });
-
-// 语言切换时刷新当前路由标题
-watch(
-  () => i18n.global.locale.value,
-  () => updateDocumentTitle(router.currentRoute.value.meta.titleKey),
-);
 
 export default router;

@@ -3,9 +3,7 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 
-	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
@@ -20,7 +18,7 @@ type githubAvatarPreference struct {
 	Avatar     string `json:"avatar"`
 }
 
-func (s *githubOAuth) updateAvatarPreference(c *gin.Context) (any, error) {
+func (s *accountOAuth) updateAvatarPreference(c *gin.Context) (any, error) {
 	var req struct {
 		Enabled *bool `json:"enabled"`
 	}
@@ -68,20 +66,19 @@ func (s *accountSecurity) setGitHubAvatarSync(ctx context.Context, session *ms.U
 		return dbr.AppendOperationLog(tx, user.ID, "github.avatar_sync", "user", user.ID, row.SyncEnabled, enabled)
 	})
 	if err == nil && changed {
-		expireGitHubAvatarCaches(session.ID, session.Username)
+		expireAvatarCaches(session.ID, session.Username)
 	}
 	return result, err
 }
 
-func expireGitHubAvatarCaches(uid int64, username string) {
+func expireAvatarCaches(uid int64, username string) {
 	if _ac == nil {
 		return
 	}
 	if err := cache.NewBaseCacheEvent(_ac).ExpireUserData(uid, username); err != nil {
-		logrus.WithError(err).Warn("GitHub avatar: expire user profile cache")
+		logrus.WithError(err).Warn("avatar: expire user profile cache")
 	}
-	// Profile post lists cache the rendered author, independently of profile data.
-	if err := _ac.DelAny(fmt.Sprintf("%s%d:*", conf.PrefixUserTweets, uid)); err != nil {
-		logrus.WithError(err).Warn("GitHub avatar: expire user posts cache")
+	if err := cache.ExpireAvatarSnapshots(_ac); err != nil {
+		logrus.WithError(err).Warn("avatar: expire rendered page caches")
 	}
 }

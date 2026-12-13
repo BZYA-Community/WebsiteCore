@@ -53,6 +53,13 @@ func (u *User) HasPermission(permission string) bool {
 	if u == nil || u.Status != UserStatusNormal || (u.Model != nil && u.IsDel != 0) || !authz.Valid(permission) {
 		return false
 	}
+	if permission == authz.ContentReview && conf.AIModerationEnabled() {
+		return false
+	}
+	if u.OAuthPhonePending() {
+		return (permission == authz.PostView || permission == authz.CourseCatalog || permission == authz.CourseView) &&
+			slices.Contains(u.Permissions, permission)
+	}
 	return u.IsOperator || (slices.Contains(u.Permissions, permission) &&
 		(permission != authz.ContentReview || !u.hasReviewAdministration()))
 }
@@ -67,9 +74,6 @@ func (u *User) hasReviewAdministration() bool {
 func (u *User) PermissionList() []string {
 	if u == nil || u.Status != UserStatusNormal || (u.Model != nil && u.IsDel != 0) {
 		return []string{}
-	}
-	if u.IsOperator {
-		return authz.All()
 	}
 	result := []string{}
 	for _, p := range authz.All() {
@@ -89,11 +93,11 @@ func (u *User) GroupList() []IdentityGroup {
 
 // EligibleReviewers selects one row per user who can receive an automatic assignment.
 func EligibleReviewers(db *gorm.DB) *gorm.DB {
-	// Both contact columns are NOT NULL. Use the direct predicate so PostgreSQL
-	// can use the partial index for active accounts with a verified contact.
-	contact := "email"
-	if conf.VerificationMode() == "phone" {
-		contact = "phone"
+	// OAuth registrations use the phone even when ordinary accounts verify email.
+	phoneMode := conf.VerificationMode() == "phone"
+	verified := "CASE WHEN oauth_signup THEN phone ELSE email END <> ''"
+	if phoneMode {
+		verified = "phone <> ''"
 	}
 	groups := db.Model(&IdentityGroup{}).Select("id").Session(&gorm.Session{})
 	reviewGrants := func(groups *gorm.DB) *gorm.DB {
@@ -108,7 +112,8 @@ func EligibleReviewers(db *gorm.DB) *gorm.DB {
 	memberAdmin := adminGroups.Where("key = ?", memberIdentityGroupKey)
 	eligibleUsers := func() *gorm.DB {
 		return db.Model(&User{}).Select("id").Where("is_del = 0 AND status = ? AND NOT is_operator", UserStatusNormal).
-			Where("NOT (EXISTS (?) AND "+contact+" = '') AND NOT (EXISTS (?) AND "+contact+" <> '')", guestAdmin, memberAdmin)
+			Where("(NOT oauth_signup OR phone <> '')").
+			Where("NOT (EXISTS (?) AND NOT ("+verified+")) AND NOT (EXISTS (?) AND ("+verified+"))", guestAdmin, memberAdmin)
 	}
 	assigned := db.Model(&UserIdentityGroup{}).Distinct("user_id").
 		Where("group_id IN (?)", reviewGrants(groups.Where("key NOT IN ?", automaticIdentityGroupKeys)))
@@ -121,10 +126,19 @@ func EligibleReviewers(db *gorm.DB) *gorm.DB {
 
 	// Automatic groups can grant review without a membership row. UNION keeps
 	// overlapping grants from giving any user extra weight in random selection.
+	memberPhones := eligibleUsers().Where("EXISTS (?) AND phone <> ''", memberGrant)
+	memberReviewers := memberPhones
+	if !phoneMode {
+		// The two branches retain the partial indexes on verified contacts.
+		memberReviewers = db.Raw("? UNION ALL ?",
+			eligibleUsers().Where("EXISTS (?) AND NOT oauth_signup AND email <> ''", memberGrant),
+			memberPhones.Where("oauth_signup"),
+		)
+	}
 	candidates := db.Raw("? UNION ? UNION ?",
 		assignedReviewers,
-		eligibleUsers().Where("EXISTS (?) AND "+contact+" = ''", guestGrant),
-		eligibleUsers().Where("EXISTS (?) AND "+contact+" <> ''", memberGrant),
+		eligibleUsers().Where("EXISTS (?) AND NOT ("+verified+")", guestGrant),
+		memberReviewers,
 	)
 	return db.Table("(?) AS reviewers", candidates).Where("id NOT IN (?)", assignedAdmins)
 }
@@ -166,7 +180,7 @@ func LoadUserIdentities(db *gorm.DB, users ...*User) error {
 			continue
 		}
 		u.Groups, u.Permissions = []IdentityGroup{}, []string{}
-		if !u.IsOperator {
+		if !u.IsOperator || u.OAuthPhonePending() {
 			subjects[u] = struct{}{}
 		}
 	}
@@ -182,7 +196,7 @@ func LoadUserIdentities(db *gorm.DB, users ...*User) error {
 			baseKey = memberIdentityGroupKey
 		}
 		byBaseKey[baseKey] = append(byBaseKey[baseKey], u)
-		if u.Model != nil {
+		if u.Model != nil && !u.OAuthPhonePending() {
 			byUserID[u.ID] = append(byUserID[u.ID], u)
 		}
 	}
@@ -223,7 +237,7 @@ func (u *User) ContactVerified() bool {
 	if u == nil {
 		return false
 	}
-	if conf.VerificationMode() == "phone" {
+	if u.OAuthSignup || conf.VerificationMode() == "phone" {
 		return u.Phone != ""
 	}
 	return u.Email != ""

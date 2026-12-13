@@ -1,9 +1,8 @@
 package security
 
 import (
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +12,8 @@ import (
 	"time"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	openapiutil "github.com/alibabacloud-go/darabonba-openapi/v2/utils"
+	"github.com/alibabacloud-go/tea/dara"
 )
 
 const aliyunSMSRequestTimeout = 10 * time.Second
@@ -80,18 +81,20 @@ func (s *aliyunSmsServant) SendPhoneCaptcha(phone, captcha string, _ time.Durati
 	return nil
 }
 
-// ACS3 signing: https://help.aliyun.com/zh/sdk/product-overview/v3-request-structure-and-signature
+// Use the SDK's ACS3 canonicalization and signature with the fixed SMS request.
 func signAliyunRequest(req *http.Request, accessKeyID, accessKeySecret string) {
-	const signedHeaders = "host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-signature-nonce;x-acs-version"
-	payloadHash := fmt.Sprintf("%x", sha256.Sum256(nil))
+	algorithm := dara.String("ACS3-HMAC-SHA256")
+	payloadHash := hex.EncodeToString(openapiutil.Hash(nil, algorithm))
 	req.Header.Set("x-acs-content-sha256", payloadHash)
-	canonicalHeaders := "host:" + req.URL.Host + "\n"
-	for _, name := range strings.Split(signedHeaders, ";")[1:] {
-		canonicalHeaders += name + ":" + strings.TrimSpace(req.Header.Get(name)) + "\n"
+	headers := map[string]*string{"host": dara.String(req.URL.Host)}
+	for _, name := range []string{"x-acs-action", "x-acs-content-sha256", "x-acs-date", "x-acs-signature-nonce", "x-acs-version"} {
+		headers[name] = dara.String(req.Header.Get(name))
 	}
-	canonicalRequest := req.Method + "\n/\n" + req.URL.RawQuery + "\n" + canonicalHeaders + "\n" + signedHeaders + "\n" + payloadHash
-	stringToSign := fmt.Sprintf("ACS3-HMAC-SHA256\n%x", sha256.Sum256([]byte(canonicalRequest)))
-	mac := hmac.New(sha256.New, []byte(accessKeySecret))
-	mac.Write([]byte(stringToSign))
-	req.Header.Set("Authorization", fmt.Sprintf("ACS3-HMAC-SHA256 Credential=%s,SignedHeaders=%s,Signature=%x", accessKeyID, signedHeaders, mac.Sum(nil)))
+	query := make(map[string]*string)
+	for key, values := range req.URL.Query() {
+		query[key] = dara.String(values[0])
+	}
+	request := &dara.Request{Method: dara.String(req.Method), Pathname: dara.String(req.URL.EscapedPath()), Headers: headers, Query: query}
+	value := openapiutil.GetAuthorization(request, algorithm, dara.String(payloadHash), dara.String(accessKeyID), dara.String(accessKeySecret))
+	req.Header.Set("Authorization", dara.StringValue(value))
 }

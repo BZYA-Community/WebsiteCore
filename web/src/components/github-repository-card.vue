@@ -1,21 +1,23 @@
 <template>
-  <div class="github-repository">
-    <div class="github-icon" aria-hidden="true"><n-icon :size="23"><logo-github /></n-icon></div>
+  <div class="github-repository" :data-provider="isCodeberg ? 'codeberg' : 'github'">
+    <div class="github-icon" aria-hidden="true">
+      <n-icon :size="23"><git-network-outline v-if="isCodeberg" /><logo-github v-else /></n-icon>
+    </div>
     <div class="github-identity">
       <div class="github-path"><span>{{ repository.owner }}</span><span aria-hidden="true">/</span></div>
       <strong>{{ repository.name }}</strong>
     </div>
-    <span v-if="preview" class="github-source">GitHub</span>
+    <span v-if="preview || isCodeberg" class="github-source">{{ isCodeberg ? 'Codeberg' : 'GitHub' }}</span>
     <n-button
-      v-else
+      v-if="!preview"
       circle
       quaternary
       tag="a"
       :href="repository.url"
       target="_blank"
       rel="noopener noreferrer"
-      :title="t('project.openGitHub')"
-      :aria-label="t('project.openGitHub')"
+      :title="linkLabel"
+      :aria-label="linkLabel"
     >
       <template #icon><n-icon><open-outline /></n-icon></template>
     </n-button>
@@ -23,13 +25,16 @@
 </template>
 
 <script setup lang="ts">
-import type { GitHubRepository } from '@/utils/github-repository';
-import { LogoGithub, OpenOutline } from '@vicons/ionicons5';
+import type { GitHubRepository, ProjectRepository } from '@/utils/github-repository';
+import { GitNetworkOutline, LogoGithub, OpenOutline } from '@vicons/ionicons5';
 import { useI18n } from 'vue-i18n';
+import { computed } from 'vue';
 
-defineProps<{ repository: GitHubRepository; preview?: boolean }>();
+const props = defineProps<{ repository: GitHubRepository | ProjectRepository; preview?: boolean }>();
 
 const { t } = useI18n();
+const isCodeberg = computed(() => 'provider' in props.repository && props.repository.provider === 'codeberg');
+const linkLabel = computed(() => isCodeberg.value ? t('project.openCodeberg') : t('project.openGitHub'));
 </script>
 
 <style scoped>
@@ -52,12 +57,26 @@ const { t } = useI18n();
   color: var(--repository-ink);
 }
 
+.github-repository[data-provider='codeberg'] {
+  --repository-surface: #eef6fc;
+  --repository-line: #bfdae9;
+  --repository-ink: #135385;
+  --repository-icon: #d9eafa;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
 @media (prefers-color-scheme: dark) {
   .github-repository {
     --repository-surface: var(--dark-hover, #292929);
     --repository-line: var(--dark-line, #3b3b3b);
     --repository-ink: #e2e2e2;
     --repository-icon: var(--dark-raised, #303030);
+  }
+  .github-repository[data-provider='codeberg'] {
+    --repository-surface: #24292d;
+    --repository-line: #465965;
+    --repository-ink: #c5def0;
+    --repository-icon: #303c45;
   }
 }
 
@@ -74,4 +93,10 @@ const { t } = useI18n();
 .github-path { display: flex; gap: 5px; font-size: 13px; line-height: 1.4; }
 .github-identity strong { display: block; font-size: clamp(17px, 2.4vw, 22px); font-weight: 700; line-height: 1.25; }
 .github-source { font-size: 12px; font-weight: 600; }
+
+@media (max-width: 420px) {
+  .github-repository[data-provider='codeberg'] { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .github-repository[data-provider='codeberg'] .github-source { grid-column: 2; grid-row: 2; }
+  .github-repository[data-provider='codeberg'] :deep(.n-button) { grid-column: 3; grid-row: 1; }
+}
 </style>

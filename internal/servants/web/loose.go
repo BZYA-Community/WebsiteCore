@@ -14,6 +14,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/githubnet"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
@@ -177,7 +178,8 @@ func (s *looseSrv) indexTweetsFromCache(req *web.TimelineReq, limit int, offset 
 	default:
 		return
 	}
-	if data, err := s.ac.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.ac, key)
+	if len(data) != 0 {
 		ok, res = true, &web.TimelineResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,
@@ -189,7 +191,8 @@ func (s *looseSrv) indexTweetsFromCache(req *web.TimelineReq, limit int, offset 
 
 func (s *looseSrv) tweetCommentsFromCache(req *web.TweetCommentsReq, limit int, offset int) (res *web.TweetCommentsResp, key string, ok bool) {
 	key = fmt.Sprintf("%s%d:%s:%d:%d", s.prefixTweetComment, req.TweetId, req.Style, limit, offset)
-	if data, err := s.ac.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.ac, key)
+	if len(data) != 0 {
 		ok, res = true, &web.TweetCommentsResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,
@@ -244,7 +247,8 @@ func (s *looseSrv) userTweetsFromCache(req *web.GetUserTweetsReq, user *cs.VistU
 		}
 		key = fmt.Sprintf("%s%d:%s:%s:%d:%d", s.prefixUserTweets, user.UserId, req.Style, meName, req.Page, req.PageSize)
 	}
-	if data, err := s.ac.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.ac, key)
+	if len(data) != 0 {
 		ok, res = true, &web.GetUserTweetsResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,

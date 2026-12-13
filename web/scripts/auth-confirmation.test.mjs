@@ -10,17 +10,21 @@ const require = createRequire(import.meta.url);
 const Schema = require('async-validator').default;
 const source = fs.readFileSync(new URL('../src/components/auth.vue', import.meta.url), 'utf8');
 const script = parse(source).descriptor.scriptSetup.content.replace(/^import .*;\r?$/gm, '');
-const code = ts.transpileModule(`${script}\nmodule.exports = { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, handleTwoFactor, twoFactorTicket, twoFactorCode, handleGitHubAuth, loading };`, {
+const code = ts.transpileModule(`${script}\nmodule.exports = { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, handleTwoFactor, twoFactorTicket, twoFactorCode, handleOAuth, loading };`, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 const submitted = [];
 const loginRequests = [];
 const actions = [];
 const navigations = [];
+const homeRefreshes = [];
 const messages = [];
 const githubStarts = [];
 const githubNavigations = [];
+const codebergStarts = [];
+const codebergNavigations = [];
 const githubAuthorize = 'https://github.com/login/oauth/authorize?state=fixture';
+const codebergAuthorize = 'https://codeberg.org/login/oauth/authorize?state=fixture';
 const profile = vue.ref({ accountVerifyMode: 'phone', allowPhoneBind: true, contactVerificationAvailable: true });
 let contactVerified = false;
 let cancelCaptcha = false;
@@ -46,7 +50,11 @@ vm.runInNewContext(code, {
   ...vue, module, useI18n: () => ({ t: (key) => key }),
   useStoreMain: () => store, useStoreUser: () => store,
   useStoreProfile: () => ({ profile }),
-  useRouter: () => ({ push: ({name, query}) => { navigations.push([name, query?.onboarding]); return Promise.resolve(); } }),
+  useRouter: () => ({
+    currentRoute: vue.ref({ name: 'home', hash: '', query: {} }),
+    push: ({name, query}) => { navigations.push([name, query?.onboarding]); return Promise.resolve(); },
+    replace: (target) => { homeRefreshes.push(target); return Promise.resolve(); },
+  }),
   storeToRefs: (value) => value,
   supportsPasskeys: () => false,
   startGitHubAuth: async (intent, proof) => {
@@ -54,6 +62,11 @@ vm.runInNewContext(code, {
     return { url: githubAuthorize };
   },
   openGitHubAuthorization(url) { githubNavigations.push(url); return true; },
+  startCodebergAuth: async (intent, proof) => {
+    codebergStarts.push([intent, proof]);
+    return { url: codebergAuthorize };
+  },
+  openCodebergAuthorization(url) { codebergNavigations.push(url); return true; },
   finishTwoFactor: async (ticket, code) => {
     assert.equal(ticket, 'fixture-stage-token');
     assert.equal(code, '123456');
@@ -77,7 +90,7 @@ vm.runInNewContext(code, {
   } } } },
   window: { $message: { success: (message) => messages.push(message) } },
 });
-const { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, handleTwoFactor, twoFactorTicket, twoFactorCode, handleGitHubAuth, loading } = module.exports;
+const { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, handleTwoFactor, twoFactorTicket, twoFactorCode, handleOAuth, loading } = module.exports;
 // Naive UI submits all rules through async-validator, independently of input triggers.
 registerRef.value = {
   validate() { return new Schema(registerRule.value).validate(registerForm); },
@@ -151,6 +164,8 @@ assert.equal(loginRequests[0].captcha_verify_param, 'fixture-proof-login');
 assert.equal(actions.at(-1), 'login');
 assert.equal(loginForm.password, '');
 assert.equal(token, 'synthetic-login-token');
+assert.equal(homeRefreshes.at(-1).name, 'home');
+assert.equal(homeRefreshes.at(-1).force, true);
 
 assert.match(source, /auth.msg.phoneVerificationNext/);
 assert.match(source, /auth.msg.verificationNext/);
@@ -176,37 +191,79 @@ await handleTwoFactor();
 assert.equal(twoFactorTicket.value, '');
 assert.equal(token, 'synthetic-verified-token');
 
-await handleGitHubAuth();
+await handleOAuth('github');
 assert.deepEqual(githubStarts, [], 'OAuth hidden or disabled must not start a flow');
+await handleOAuth('codeberg');
+assert.deepEqual(codebergStarts, [], 'Codeberg hidden or disabled must not start a flow');
 Object.assign(profile.value, { githubOAuthAvailable: true, allowUserRegister: true });
 store.triggerAuthKey('signup');
 cancelCaptcha = true;
-await handleGitHubAuth();
+await handleOAuth('github');
 assert.deepEqual(githubStarts, [], 'declining signup CAPTCHA must not start GitHub authorization');
 assert.equal(loading.value, false);
 cancelCaptcha = false;
-await Promise.all([handleGitHubAuth(), handleGitHubAuth()]);
+await Promise.all([handleOAuth('github'), handleOAuth('github')]);
 assert.deepEqual(githubStarts, [['signup', 'fixture-proof-register']]);
 assert.deepEqual(githubNavigations, [githubAuthorize]);
 assert.equal(loading.value, false, 'returning with browser Back must not leave OAuth actions busy');
 profile.value.allowUserRegister = false;
-await handleGitHubAuth();
+await handleOAuth('github');
 assert.deepEqual(githubStarts.at(-1), ['signin', 'fixture-proof-login'], 'disabled registration must not select signup proof');
 
-const oauthSource = fs.readFileSync(new URL('../src/api/github-oauth.ts', import.meta.url), 'utf8');
-const oauthCode = ts.transpileModule(oauthSource.replace(/^import .*;\r?$/gm, ''), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
-const oauthModule = { exports: {} };
-const redirects = [];
-vm.runInNewContext(oauthCode, { URL, exports: oauthModule.exports, window: { location: { assign: (url) => redirects.push(url) } } });
-for (const target of ['/login/oauth/authorize', 'https://github.com.evil.test/login/oauth/authorize', 'https://user@github.com/login/oauth/authorize', 'https://github.com/login/oauth/authorize#token']) {
-  assert.equal(oauthModule.exports.openGitHubAuthorization(target), false);
-}
-assert.equal(oauthModule.exports.openGitHubAuthorization(githubAuthorize), true);
-assert.deepEqual(redirects, [githubAuthorize]);
+Object.assign(profile.value, { codebergOAuthAvailable: true, allowUserRegister: true });
+await Promise.all([handleOAuth('codeberg'), handleOAuth('github')]);
+assert.deepEqual(codebergStarts, [['signup', 'fixture-proof-register']]);
+assert.deepEqual(codebergNavigations, [codebergAuthorize]);
+assert.equal(githubNavigations.length, 2, 'Codeberg in progress prevents a concurrent GitHub flow');
+profile.value.allowUserRegister = false;
+await handleOAuth('codeberg');
+assert.deepEqual(codebergStarts.at(-1), ['signin', 'fixture-proof-login']);
 
-const callbackSource = fs.readFileSync(new URL('../src/views/GitHubAuth.vue', import.meta.url), 'utf8');
+Object.assign(profile.value, { allowUserRegister: true, phoneVerificationAvailable: false });
+store.triggerAuthKey('signup');
+const oauthAttempts = [githubStarts.length, codebergStarts.length, actions.length];
+await handleOAuth('github');
+await handleOAuth('codeberg');
+assert.deepEqual([githubStarts.length, codebergStarts.length, actions.length], oauthAttempts,
+  'SMS outage prevents new OAuth signup before CAPTCHA');
+store.triggerAuthKey('signin');
+await handleOAuth('github');
+await handleOAuth('codeberg');
+assert.deepEqual(githubStarts.at(-1), ['signin', 'fixture-proof-login']);
+assert.deepEqual(codebergStarts.at(-1), ['signin', 'fixture-proof-login']);
+assert.deepEqual([githubStarts.length, codebergStarts.length], oauthAttempts.slice(0, 2).map(count => count + 1));
+
+const redirects = [];
+function loadRedirectRules(filename, dependencies = {}) {
+  const authSource = fs.readFileSync(new URL(`../src/api/${filename}.ts`, import.meta.url), 'utf8');
+  const authCode = ts.transpileModule(authSource.replace(/^import .*;\r?$/gm, ''), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const auth = { exports: {} };
+  vm.runInNewContext(authCode, {
+    URL, exports: auth.exports, window: { location: { assign: (url) => redirects.push(url) } }, ...dependencies,
+  });
+  return auth.exports;
+}
+const sharedRedirect = loadRedirectRules('oauth');
+const { openGitHubAuthorization } = loadRedirectRules('github-oauth', sharedRedirect);
+const { openCodebergAuthorization } = loadRedirectRules('codeberg-oauth', sharedRedirect);
+for (const [open, authorize, other] of [
+  [openGitHubAuthorization, githubAuthorize, codebergAuthorize],
+  [openCodebergAuthorization, codebergAuthorize, githubAuthorize],
+]) {
+  const host = new URL(authorize).host;
+  for (const target of [
+    '/login/oauth/authorize', other, `https://${host}.evil.test/login/oauth/authorize`,
+    `https://user@${host}/login/oauth/authorize`, `https://${host}/login/oauth/authorize#token`,
+  ]) {
+    assert.equal(open(target), false);
+  }
+  assert.equal(open(authorize), true);
+}
+assert.deepEqual(redirects, [githubAuthorize, codebergAuthorize]);
+
+const callbackSource = fs.readFileSync(new URL('../src/views/OAuthAuth.vue', import.meta.url), 'utf8');
 const callbackScript = parse(callbackSource).descriptor.scriptSetup.content.replace(/^import .*;\r?$/gm, '');
 const callbackCode = ts.transpileModule(`${callbackScript}\nmodule.exports = { twoFactorTicket, code, verify, failure };`, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
@@ -215,7 +272,7 @@ function prepareCallback(response, verifyTwoFactor = async (ticket, code) => {
   assert.equal(ticket, 'oauth-stage-ticket');
   assert.equal(code, '654321');
   return { token: 'oauth-totp-jwt' };
-}) {
+}, provider = 'github', session = { contact_verified: false }) {
   const callback = { exports: {} };
   const sessions = [];
   const routes = [];
@@ -227,9 +284,11 @@ function prepareCallback(response, verifyTwoFactor = async (ticket, code) => {
     useStoreMain: () => store,
     useStoreProfile: () => ({ profile: profile.value, loadSiteProfile: async () => {} }),
     useMessage: () => ({ success() {} }),
-    useStoreUser: () => ({ establishSession: async (jwt) => { sessions.push(jwt); return { contact_verified: false }; } }),
+    useStoreUser: () => ({ establishSession: async (jwt) => { sessions.push(jwt); return session; } }),
     useRouter: () => ({ replace: async ({ name, query }) => routes.push([name, query?.onboarding]) }),
-    finishGitHubAuth: response,
+    useRoute: () => ({ name: provider + '-auth' }),
+    finishGitHubAuth: provider === 'github' ? response : undefined,
+    finishCodebergAuth: provider === 'codeberg' ? response : undefined,
     translateErrMsg: (code, fallback) => code || fallback,
     finishTwoFactor: verifyTwoFactor,
   });
@@ -270,4 +329,30 @@ const expiredCallback = prepareCallback(async () => { throw { code: 23301 }; });
 await expiredCallback.mount();
 assert.equal(expiredCallback.failure.value, 23301);
 assert.deepEqual(expiredCallback.sessions, []);
-console.log('GitHub OAuth UI checks passed for CAPTCHA, redirect allow-list, signup, binding, two-factor and expired callbacks.');
+const codebergSignup = prepareCallback(async () => ({ mode: 'signup', token: 'codeberg-signup-jwt' }), undefined, 'codeberg');
+await codebergSignup.mount();
+assert.deepEqual(codebergSignup.sessions, ['codeberg-signup-jwt']);
+assert.deepEqual(codebergSignup.routes, [['setting', 'contact']]);
+const codebergBind = prepareCallback(async () => ({ mode: 'bind' }), undefined, 'codeberg');
+await codebergBind.mount();
+assert.deepEqual(codebergBind.sessions, []);
+assert.deepEqual(codebergBind.routes, [['setting', undefined]]);
+const codebergTOTP = prepareCallback(async () => ({ mode: 'signin', two_factor_ticket: 'oauth-stage-ticket' }), undefined, 'codeberg');
+await codebergTOTP.mount();
+assert.equal(codebergTOTP.twoFactorTicket.value, 'oauth-stage-ticket');
+codebergTOTP.code.value = '654321';
+await codebergTOTP.verify();
+assert.deepEqual(codebergTOTP.sessions, ['oauth-totp-jwt']);
+assert.deepEqual(codebergTOTP.routes, [['home', undefined]]);
+for (const provider of ['github', 'codeberg']) {
+  for (const mode of ['signup', 'signin']) {
+    for (const phoneVerified of [false, true]) {
+      const result = prepareCallback(async () => ({ mode, token: 'synthetic-identity-jwt' }), undefined, provider,
+        { contact_verified: true, oauth_phone_required: true, phone_verified: phoneVerified });
+      await result.mount();
+      assert.deepEqual(result.routes, [phoneVerified ? ['home', undefined] : ['setting', 'phone']],
+        'OAuth-origin accounts must bind a phone even when the site contact mode is email');
+    }
+  }
+}
+console.log('GitHub and Codeberg OAuth UI checks passed for CAPTCHA, redirect allow-lists, signup, binding and two-factor callbacks.');

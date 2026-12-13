@@ -117,6 +117,7 @@ func (s *Service) GetProfile(ctx context.Context) (*web.SiteProfileResp, error) 
 		ProjectsEnabled:              conf.ProjectsEnabled(),
 		AccountVerifyMode:            conf.VerificationMode(),
 		ContactVerificationAvailable: conf.VerificationAvailable(),
+		PhoneVerificationAvailable:   conf.PhoneVerificationAvailable(),
 		EnableTrendsBar:              conf.WebProfileSetting.EnableTrendsBar,
 		AllowTweetAttachment:         conf.WebProfileSetting.AllowTweetAttachment,
 		AllowTweetVideo:              conf.WebProfileSetting.AllowTweetVideo,

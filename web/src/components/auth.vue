@@ -7,17 +7,21 @@
         size="small"
         :mask-closable="false"
         :close-on-esc="!loading"
-        :trap-focus="!loading"
+        :trap-focus="recovering || ircSigningIn ? !profile.writeCaptcha : !loading"
         :internal-appear="false"
         :closable="!loading"
         :bordered="false"
-        :aria-label="twoFactorTicket ? t('security.title') : t(gitHubIntent === 'signup' ? 'auth.tab.signup' : 'auth.title.login')"
+        :aria-label="t(recovering ? 'auth.recovery.title' : ircSigningIn ? 'ircLogin.signIn' : twoFactorTicket ? 'security.title' : oauthIntent === 'signup' ? 'auth.tab.signup' : 'auth.title.login')"
         :aria-busy="loading"
         style="width: min(360px, calc(100vw - 24px))"
         header-style="min-height: 40px; padding: 0 16px"
     >
         <template #header><span aria-hidden="true" /></template>
-        <two-factor-proof v-if="twoFactorTicket" v-model:code="twoFactorCode" :busy="loading"
+        <password-recovery v-if="recovering" :initial-username="loginForm.username"
+            @working="recoveryBusy = $event" @cancel="recovering = false" @complete="finishRecovery" />
+        <irc-account-auth v-else-if="ircSigningIn" mode="signin" @working="ircBusy = $event"
+            @cancel="ircSigningIn = false" @two-factor="finishIRC" />
+        <two-factor-proof v-else-if="twoFactorTicket" v-model:code="twoFactorCode" :busy="pendingAction === 'totp'"
             @verify="handleTwoFactor" @cancel="clearTwoFactor" />
         <div v-else-if="!profile.allowUserRegister">
             <n-space justify="center"><n-h3><n-text type="success">{{ t('auth.title.login') }}</n-text></n-h3></n-space>
@@ -58,7 +62,8 @@
                     block
                     secondary
                     strong
-                    :loading="loading"
+                    :loading="pendingAction === 'password'"
+                    :disabled="loading && pendingAction !== 'password'"
                     @click="handleLogin"
                 >
                     {{ t('auth.action.login') }}
@@ -109,7 +114,8 @@
                     block
                     secondary
                     strong
-                    :loading="loading"
+                    :loading="pendingAction === 'password'"
+                    :disabled="loading && pendingAction !== 'password'"
                     @click="handleLogin"
                 >
                     {{ t('auth.action.login') }}
@@ -155,22 +161,40 @@
                     block
                     secondary
                     strong
-                    :loading="loading"
+                    :loading="pendingAction === 'register'"
+                    :disabled="loading && pendingAction !== 'register'"
                     @click="handleRegister"
                 >
                     {{ t('auth.action.register') }}
                 </n-button>
             </n-tab-pane>
         </n-tabs>
-        <n-button v-if="!twoFactorTicket && profile.passkeyAvailable && passkeySupported
+        <n-button v-if="showLoginActions && profile.passwordRecoveryAvailable && oauthIntent === 'signin'"
+            text type="primary" class="auth-provider-action" :disabled="loading" @click="recovering = true">
+            {{ t('auth.recovery.action') }}
+        </n-button>
+        <n-button v-if="showLoginActions && profile.passkeyAvailable && passkeySupported
             && (!profile.allowUserRegister || authModelTab === 'signin')"
-            block secondary class="auth-provider-action" :loading="loading" @click="handlePasskeyLogin">
+            block secondary class="auth-provider-action" :loading="pendingAction === 'passkey'"
+            :disabled="loading && pendingAction !== 'passkey'" @click="handlePasskeyLogin">
             {{ t('security.passkeyLogin') }}
         </n-button>
-        <n-button v-if="!twoFactorTicket && profile.githubOAuthAvailable" block secondary
-            class="auth-provider-action" :loading="loading" @click="handleGitHubAuth">
+        <n-alert v-if="showLoginActions && oauthSignupUnavailable && (profile.githubOAuthAvailable || profile.codebergOAuthAvailable)"
+            type="warning" class="auth-provider-action">{{ t('auth.msg.oauthSignupUnavailable') }}</n-alert>
+        <n-button v-if="showLoginActions && profile.githubOAuthAvailable" block secondary
+            class="auth-provider-action" :loading="pendingAction === 'github'"
+            :disabled="oauthSignupUnavailable || (loading && pendingAction !== 'github')" @click="handleOAuth('github')">
             <template #icon><n-icon :component="LogoGithub" /></template>
-            {{ gitHubIntent === 'signup' ? t('githubOAuth.signUp') : t('githubOAuth.signIn') }}
+            {{ oauthIntent === 'signup' ? t('githubOAuth.signUp') : t('githubOAuth.signIn') }}
+        </n-button>
+        <n-button v-if="showLoginActions && profile.codebergOAuthAvailable" block secondary
+            class="auth-provider-action" :loading="pendingAction === 'codeberg'"
+            :disabled="oauthSignupUnavailable || (loading && pendingAction !== 'codeberg')" @click="handleOAuth('codeberg')">
+            {{ oauthIntent === 'signup' ? t('codebergOAuth.signUp') : t('codebergOAuth.signIn') }}
+        </n-button>
+        <n-button v-if="showLoginActions && profile.ircLoginAvailable && oauthIntent === 'signin'" block secondary
+            class="auth-provider-action" :disabled="loading" @click="ircSigningIn = true">
+            {{ t('ircLogin.signIn') }}
         </n-button>
     </n-modal>
 </template>
@@ -181,14 +205,18 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useStoreMain } from '@/store/main';
 import { useStoreUser } from '@/store/user';
-import { openGitHubAuthorization, startGitHubAuth, type GitHubAuthIntent } from '@/api/github-oauth';
+import { openGitHubAuthorization, startGitHubAuth } from '@/api/github-oauth';
+import { openCodebergAuthorization, startCodebergAuth } from '@/api/codeberg-oauth';
+import type { OAuthIntent, OAuthProvider } from '@/api/oauth';
 import { LogoGithub } from '@vicons/ionicons5';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
+import PasswordRecovery from '@/components/password-recovery.vue';
+import IrcAccountAuth from '@/components/irc-account-auth.vue';
 import { useStoreProfile } from '@/store/profile';
 import { withWriteCaptcha } from '@/utils/write-captcha';
-import { finishTwoFactor, loginWithPasskey, supportsPasskeys, type LoginResult } from '@/utils/account-security';
+import { finishTwoFactor, startPasskeyLogin, loginWithPasskey, supportsPasskeys, type LoginResult } from '@/utils/account-security';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -198,23 +226,40 @@ const storeProfile = useStoreProfile();
 const { authModalShow, authModelTab } = storeToRefs(storeMain);
 const { profile } = storeToRefs(storeProfile);
 
-const gitHubIntent = computed<GitHubAuthIntent>(() =>
+const oauthIntent = computed<OAuthIntent>(() =>
   profile.value.allowUserRegister && authModelTab.value === 'signup' ? 'signup' : 'signin');
+const oauthSignupUnavailable = computed(() => oauthIntent.value === 'signup' && profile.value.phoneVerificationAvailable === false);
 
 const onboardingMode = computed(() => {
   if (!profile.value.contactVerificationAvailable) return undefined;
   if (profile.value.accountVerifyMode === 'phone') return profile.value.allowPhoneBind ? 'phone' : undefined;
   return 'email';
 });
-const loading = ref(false);
+const pendingAction = ref<'password' | 'register' | OAuthProvider | 'passkey' | 'totp'>();
+const recovering = ref(false);
+const recoveryBusy = ref(false);
+const ircSigningIn = ref(false);
+const ircBusy = ref(false);
+const loading = computed(() => pendingAction.value !== undefined || recoveryBusy.value || ircBusy.value);
 const twoFactorTicket = ref('');
 const twoFactorCode = ref('');
+const showLoginActions = computed(() => !recovering.value && !ircSigningIn.value && !twoFactorTicket.value);
 const passkeySupported = supportsPasskeys();
 function clearTwoFactor() {
   twoFactorTicket.value = '';
   twoFactorCode.value = '';
 }
-watch(authModalShow, (show) => { if (!show) clearTwoFactor(); });
+watch(authModalShow, (show) => {
+  if (show) {
+    if (profile.value.ircLoginConfigured) void storeProfile.loadSiteProfile(true).catch(() => {});
+    return;
+  }
+  clearTwoFactor();
+  recovering.value = false;
+  recoveryBusy.value = false;
+  ircSigningIn.value = false;
+  ircBusy.value = false;
+});
 const changeTab = (tab: string) => { if (!loading.value) storeMain.triggerAuthKey(tab); };
 const loginRef = ref<FormInst>();
 const loginForm = reactive({
@@ -227,6 +272,18 @@ const registerForm = reactive({
   password: '',
   repassword: '',
 });
+function finishRecovery(username: string) {
+  loginForm.username = username;
+  loginForm.password = '';
+  recovering.value = false;
+  storeMain.triggerAuthKey('signin');
+}
+function finishIRC(ticket: string) {
+  ircSigningIn.value = false;
+  ircBusy.value = false;
+  twoFactorCode.value = '';
+  twoFactorTicket.value = ticket;
+}
 const registerRule = computed(() => ({
   username: {
     required: true,
@@ -254,7 +311,7 @@ const handleLogin = async (e: Event) => {
   e.stopPropagation();
   const form = loginRef.value;
   if (loading.value || !form) return;
-  loading.value = true;
+  pendingAction.value = 'password';
   try {
     await form.validate();
     const data = { username: loginForm.username, password: loginForm.password };
@@ -265,7 +322,7 @@ const handleLogin = async (e: Event) => {
   } catch {
     // The API/widget reports errors. Leave the form ready to retry or cancel.
   } finally {
-    loading.value = false;
+    pendingAction.value = undefined;
   }
 };
 
@@ -282,40 +339,49 @@ async function handleFirstFactor(result: LoginResult) {
   storeMain.triggerAuth(false);
   storeMain.doRefresh();
   loginForm.username = '';
+  const current = router.currentRoute.value;
+  if (current.name === 'home' && !current.hash && Object.keys(current.query).length === 0) {
+    void router.replace({ name: 'home', force: true });
+  }
 }
 async function handlePasskeyLogin() {
   if (loading.value || !passkeySupported) return;
-  loading.value = true;
+  pendingAction.value = 'passkey';
   try {
-    await handleFirstFactor(await withWriteCaptcha('login', (proof) => loginWithPasskey(proof)));
+    const challenge = await withWriteCaptcha('login', startPasskeyLogin);
+    await handleFirstFactor(await loginWithPasskey(challenge));
   } catch (error) {
-    if (error instanceof DOMException && error.name !== 'NotAllowedError' && error.name !== 'AbortError') {
-      window.$message.error(t('security.passkeyError'));
+    if (error instanceof DOMException) {
+      if (error.name === 'NotAllowedError') window.$message.info(t('settingsPage.passkeyNotCompleted'));
+      else if (error.name !== 'AbortError') window.$message.error(t('security.passkeyError'));
     }
   } finally {
-    loading.value = false;
+    pendingAction.value = undefined;
   }
 }
-async function handleGitHubAuth() {
-  if (loading.value || !profile.value.githubOAuthAvailable) return;
-  const intent = gitHubIntent.value;
-  loading.value = true;
+async function handleOAuth(provider: OAuthProvider) {
+  const github = provider === 'github';
+  if (loading.value || oauthSignupUnavailable.value || !(github ? profile.value.githubOAuthAvailable : profile.value.codebergOAuthAvailable)) return;
+  const intent = oauthIntent.value;
+  const start = github ? startGitHubAuth : startCodebergAuth;
+  const open = github ? openGitHubAuthorization : openCodebergAuthorization;
+  pendingAction.value = provider;
   try {
-    const response = await withWriteCaptcha(intent === 'signup' ? 'register' : 'login', (proof) => startGitHubAuth(intent, proof));
-    if (!openGitHubAuthorization(response.url)) window.$message.error(t('githubOAuth.unavailable'));
+    const response = await withWriteCaptcha(intent === 'signup' ? 'register' : 'login', (proof) => start(intent, proof));
+    if (!open(response.url)) window.$message.error(t(github ? 'githubOAuth.unavailable' : 'codebergOAuth.unavailable'));
   } catch { /* The API/widget reports errors. */ } finally {
-    loading.value = false;
+    pendingAction.value = undefined;
   }
 }
 async function handleTwoFactor() {
   if (loading.value || !twoFactorTicket.value || !twoFactorCode.value.trim()) return;
-  loading.value = true;
+  pendingAction.value = 'totp';
   try {
     await handleFirstFactor(await finishTwoFactor(twoFactorTicket.value, twoFactorCode.value.trim()));
   } catch {
     clearTwoFactor();
   } finally {
-    loading.value = false;
+    pendingAction.value = undefined;
   }
 }
 
@@ -324,7 +390,7 @@ const handleRegister = async (e: Event) => {
   e.stopPropagation();
   const form = registerRef.value;
   if (loading.value || !form) return;
-  loading.value = true;
+  pendingAction.value = 'register';
   try {
     await form.validate();
     const data = { username: registerForm.username, password: registerForm.password };
@@ -357,7 +423,7 @@ const handleRegister = async (e: Event) => {
   } catch {
     // Leave values intact if verification or registration was not completed.
   } finally {
-    loading.value = false;
+    pendingAction.value = undefined;
   }
 };
 

@@ -44,17 +44,21 @@ func VerificationMode() string {
 }
 
 func VerificationAvailable() bool {
+	if VerificationMode() == "phone" {
+		return PhoneVerificationAvailable()
+	}
 	if ContactVerificationDevBypass() {
 		return true
 	}
 	if AccountVerifySetting == nil {
 		return false
 	}
-	if VerificationMode() == "phone" {
-		return SmsConfigured()
-	}
 	a := AccountVerifySetting.Aliyun
 	return a.ClientID != "" && a.ClientSecret != "" && a.Sender != ""
+}
+
+func PhoneVerificationAvailable() bool {
+	return AccountVerifySetting != nil && (ContactVerificationDevBypass() || SmsConfigured())
 }
 
 func SmsConfigured() bool {

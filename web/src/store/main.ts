@@ -18,6 +18,7 @@ export const useStoreMain = defineStore('main', () => {
   const authModalShow = ref(false);
   const authModelTab = ref('signin');
   const unreadMsgCount = ref(0);
+  const unreadWhisperCount = ref(0);
 
   function doRefresh(val?: number) {
     refresh.value = val || Date.now();
@@ -27,8 +28,9 @@ export const useStoreMain = defineStore('main', () => {
     refreshTopicFollow.value = Date.now();
   }
 
-  function updateUnreadMsgCount(count: number) {
+  function updateUnreadMsgCount(count: number, whisperCount = 0) {
     unreadMsgCount.value = count;
+    unreadWhisperCount.value = whisperCount;
   }
 
   function triggerAuth(status: boolean) {
@@ -58,6 +60,7 @@ export const useStoreMain = defineStore('main', () => {
     authModalShow,
     authModelTab,
     unreadMsgCount,
+    unreadWhisperCount,
     doRefresh,
     doRefreshTopicFollow,
     updateUnreadMsgCount,

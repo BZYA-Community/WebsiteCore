@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { build } from 'vite';
+import { textInputError } from '../src/utils/text-input.ts';
 
 const cases = [
   ['Never Gonna Give You Up', 'https://www.bilibili.com/video/BV1dyXqBaEE5/'],
@@ -43,6 +44,28 @@ const redirects = [];
 const contentEntry = new URL('../src/utils/content.ts', import.meta.url);
 const contentSource = fs.readFileSync(contentEntry, 'utf8');
 const envFlag = 'import.meta.env.VITE_ENABLE_POST_EASTER_EGGS';
+
+for (const file of [
+  'components/compose.vue', 'views/ComposeMd.vue', 'components/compose-comment.vue',
+  'components/compose-reply.vue', 'components/course/course-compose-comment.vue', 'components/course/course-compose-reply.vue',
+]) {
+  const source = fs.readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+  const submit = file.endsWith('-reply.vue') ? 'submitReply' : 'submitPost';
+  const handler = source.match(new RegExp(`const ${submit} = \\(\\) => \\{[\\s\\S]*?\\r?\\n\\};`))[0];
+  const warnings = [];
+  const input = { value: '' };
+  const run = vm.runInNewContext(`${handler}\n${submit};`, {
+    content: input, replyContent: input, processingVideo: { value: false },
+    fileQueue: { value: [] }, submitting: { value: false }, props: { lock: 0 },
+    textInputError, t: (key) => key, window: { $message: { warning: (key) => warnings.push(key) } },
+  });
+  for (const value of ['\u3000\u200B\uFE0F\u2800', 'Visible\u202E', 'Visible\0']) {
+    input.value = value;
+    run();
+    assert.equal(input.value, value, `${file}: rejected input remains available for editing`);
+  }
+  assert.deepEqual(warnings, ['errors.codes.E30016', 'errors.codes.E30029', 'errors.codes.E30029'], file);
+}
 
 for (const flag of [undefined, 'false', 'true', '', 'TRUE', '1']) {
   const enabled = flag === 'true';

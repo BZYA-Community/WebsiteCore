@@ -24,7 +24,7 @@ type githubMockTransport func(*http.Request) (*http.Response, error)
 
 func (f githubMockTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
-func githubFixtureOAuth(t *testing.T) *githubOAuth {
+func githubFixtureOAuth(t *testing.T) *accountOAuth {
 	t.Helper()
 	s := newGitHubOAuth(nil)
 	s.config = &conf.GitHubOAuthConf{

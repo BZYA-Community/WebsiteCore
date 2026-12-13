@@ -25,6 +25,8 @@ type VerifyContactCodeReq struct {
 	Mode     string          `json:"mode" binding:"required,oneof=email phone"`
 	Address  string          `json:"address" binding:"required,max=254"`
 	Code     string          `json:"code" binding:"required,len=6"`
+	Password string          `json:"password" binding:"omitempty,max=128"`
+	TOTPCode string          `json:"totp_code" binding:"omitempty,max=40"`
 	Context  context.Context `json:"-" binding:"-"`
 }
 

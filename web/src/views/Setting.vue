@@ -1,329 +1,422 @@
 <template>
-    <div>
-        <main-nav :title="t('setting.title')" />
-        <n-card :title="t('setting.base.title')" size="small" class="setting-card">
-            <div class="base-line avatar">
-                <n-avatar
-                    class="avatar-img"
-                    :size="80"
-                    :src="userInfo.avatar"
-                />
-                <n-upload
-                    v-if="storeUser.hasPermission('profile.edit') && !githubAvatarSync"
-                    ref="avatarRef"
-                    :show-file-list="false"
-                    @before-upload="beforeUpload"
-                >
-                    <n-button size="small">{{ t('setting.base.changeAvatar') }}</n-button>
-                </n-upload>
-                <n-text v-if="githubAvatarSync" depth="3">{{ t('githubOAuth.avatarSync') }}</n-text>
-                <avatar-cropper
-                    v-model:show="showAvatarCropper"
-                    :src="cropSrc"
-                    :loading="cropUploading"
-                    @confirm="handleCropConfirm"
-                />
-            </div>
-            <div class="base-line">
-                <span class="base-label">{{ t('setting.base.nickname') }}</span>
-                <div v-if="!showNicknameEdit">
-                    {{ userInfo.nickname }}
-                </div>
-                <n-input
-                    ref="inputInstRef"
-                    v-show="showNicknameEdit"
-                    class="nickname-input"
-                    v-model:value="userInfo.nickname"
-                    type="text"
-                    size="small"
-                    :placeholder="t('setting.base.nicknamePlaceholder')"
-                    @blur="handleNicknameChange"
-                    :maxlength="16"
-                />
-                <n-button
-                    quaternary
-                    round
-                    type="success"
-                    size="small"
-                    v-if="storeUser.hasPermission('profile.edit') && !showNicknameEdit"
-                    @click="handleNicknameShow"
-                >
-                    <template #icon>
-                        <n-icon>
-                            <edit />
-                        </n-icon>
-                    </template>
-                </n-button>
-            </div>
-            <div class="base-line">
-                <span class="base-label">{{ t('setting.base.username') }}</span> @{{
-                    userInfo.username
-                }}
-            </div>
+  <div>
+    <main-nav :title="t('setting.title')" />
+    <div v-if="userInfo.id" class="settings-index">
+      <section
+        v-for="group in groups"
+        :key="group.id"
+        class="settings-group"
+        :aria-labelledby="'settings-' + group.id"
+      >
+        <h2 :id="'settings-' + group.id">{{ group.title }}</h2>
+        <n-card size="small" :content-style="{ padding: 0 }" class="settings-card">
+          <button
+            v-for="row in group.rows"
+            :key="row.id"
+            type="button"
+            class="settings-row"
+            aria-haspopup="dialog"
+            @click="openDialog(row.id)"
+          >
+            <span>
+              {{ row.title }}
+              <span v-if="row.expression" class="row-expression" aria-hidden="true">{{ row.expression }}</span>
+            </span>
+            <n-avatar v-if="row.id === 'avatar'" :size="30" :src="userInfo.avatar" round />
+            <n-text v-else-if="row.detail" depth="3" class="row-detail">{{ row.detail }}</n-text>
+            <n-icon :component="ChevronRight" :size="18" class="row-chevron" aria-hidden="true" />
+          </button>
         </n-card>
-
-        <contact-verification />
-        <account-security v-if="hasLocalPassword !== false" />
-        <github-account @update:has-password="hasLocalPassword = $event" @update:avatar-sync="githubAvatarSync = $event" />
-
-        <n-card v-if="allowActivation" :title="t('setting.activation.title')" size="small" class="setting-card">
-            <div
-                v-if="
-                    userInfo.activation &&
-                    userInfo.activation.length > 0
-                "
-            >
-                {{ userInfo.activation }}
-
-                <n-button
-                    quaternary
-                    round
-                    type="success"
-                    v-if="!showActivation"
-                    @click="showActivation = true"
-                >
-                    {{ t('setting.activation.reActivate') }}
-                </n-button>
-            </div>
-            <div v-else>
-                <n-alert :title="t('setting.activation.alertTitle')" type="warning">
-                    {{ t('setting.activation.alertContent') }}<br />
-                    <a
-                        class="hash-link"
-                        @click="showActivation = true"
-                        v-if="!showActivation"
-                    >
-                    {{ t('setting.activation.activateNow') }}
-                    </a>
-                </n-alert>
-            </div>
-
-            <div class="phone-bind-wrap" v-if="showActivation">
-                <n-form
-                    ref="activateFormRef"
-                    :model="activateData"
-                    :rules="activateRules"
-                >
-                    <n-form-item path="activate_code" :label="t('setting.activation.label')">
-                        <n-input
-                            :value="activateData.activate_code"
-                            @update:value="(v: string) => (activateData.activate_code = v.trim())"
-                            :placeholder="t('setting.activation.placeholder')"
-                            @keydown.enter.prevent
-                        />
-                    </n-form-item>
-                    <n-form-item path="img_captcha" :label="t('setting.phone.imgCaptchaLabel')">
-                        <div class="captcha-img-wrap">
-                            <n-input
-                                v-model:value="activateData.imgCaptcha"
-                                :placeholder="t('setting.phone.imgCaptchaPlaceholder')"
-                            />
-                            <div class="captcha-img">
-                                <img
-                                    v-if="activateData.b64s"
-                                    :src="activateData.b64s"
-                                    @click="loadCaptcha4Activate"
-                                />
-                            </div>
-                        </div>
-                    </n-form-item>
-                    <n-row :gutter="[0, 24]">
-                        <n-col :span="24">
-                            <div class="form-submit-wrap">
-                                <n-button
-                                    quaternary
-                                    round
-                                    @click="showActivation = false"
-                                >
-                                    {{ t('common.cancel') }}
-                                </n-button>
-                                <n-button
-                                    secondary
-                                    round
-                                    type="primary"
-                                    :loading="activating"
-                                    @click="handleActivation"
-                                >
-                                    {{ t('setting.activation.activate') }}
-                                </n-button>
-                            </div>
-                        </n-col>
-                    </n-row>
-                </n-form>
-            </div>
-        </n-card>
-
-        <n-card v-if="hasLocalPassword === false" :title="t('setting.password.title')" size="small" class="setting-card">
-            {{ t('githubOAuth.noLocalPassword') }}
-        </n-card>
-        <n-card v-else :title="t('setting.password.title')" size="small" class="setting-card">
-            {{ t('setting.password.hasSet') }}
-            <n-button
-                quaternary
-                round
-                type="success"
-                v-if="!showPasswordSetting"
-                @click="showPasswordSetting = true"
-            >
-                {{ t('setting.password.reset') }}
-            </n-button>
-            <div class="phone-bind-wrap" v-if="showPasswordSetting">
-                <n-form ref="formRef" :model="modelData" :rules="passwordRules">
-                    <n-form-item path="old_password" :label="t('setting.password.oldLabel')">
-                        <n-input
-                            v-model:value="modelData.old_password"
-                            type="password"
-                            :placeholder="t('setting.password.oldPlaceholder')"
-                            @keydown.enter.prevent
-                        />
-                    </n-form-item>
-                    <n-form-item path="password" :label="t('setting.password.newLabel')">
-                        <n-input
-                            v-model:value="modelData.password"
-                            type="password"
-                            :placeholder="t('setting.password.newPlaceholder')"
-                            @input="handlePasswordInput"
-                            @keydown.enter.prevent
-                        />
-                    </n-form-item>
-                    <n-form-item
-                        ref="rPasswordFormItemRef"
-                        first
-                        path="reenteredPassword"
-                        :label="t('setting.password.repeatLabel')"
-                    >
-                        <n-input
-                            v-model:value="modelData.reenteredPassword"
-                            :disabled="!modelData.password"
-                            type="password"
-                            :placeholder="t('setting.password.repeatPlaceholder')"
-                            @keydown.enter.prevent
-                        />
-                    </n-form-item>
-                    <n-row :gutter="[0, 24]">
-                        <n-col :span="24">
-                            <div class="form-submit-wrap">
-                                <n-button
-                                    quaternary
-                                    round
-                                    @click="showPasswordSetting = false"
-                                >
-                                    {{ t('common.cancel') }}
-                                </n-button>
-                                <n-button
-                                    secondary
-                                    round
-                                    type="primary"
-                                    :loading="passwordSetting"
-                                    @click="handleValidateButtonClick"
-                                >
-                                    {{ t('setting.password.update') }}
-                                </n-button>
-                            </div>
-                        </n-col>
-                    </n-row>
-                </n-form>
-            </div>
-        </n-card>
+      </section>
     </div>
+
+    <n-modal
+      :show="showDialog"
+      :title="activeRow?.title"
+      :aria-label="activeRow?.title"
+      :closable="!dialogBusy"
+      :close-on-esc="!dialogBusy"
+      :mask-closable="!dialogBusy"
+      :trap-focus="trapDialogFocus"
+      :internal-appear="false"
+      preset="card"
+      class="settings-dialog"
+      style="width: min(560px, calc(100vw - 24px))"
+      @update:show="updateDialogVisibility"
+    >
+      <div v-if="active === 'avatar'" class="avatar-setting">
+        <n-avatar :size="80" :src="userInfo.avatar" round />
+        <n-upload
+          v-if="canEditProfile && !githubAvatarSync"
+          ref="avatarRef"
+          accept="image/png,image/jpeg"
+          :show-file-list="false"
+          @before-upload="beforeUpload"
+        >
+          <n-button>{{ t('setting.base.changeAvatar') }}</n-button>
+        </n-upload>
+        <n-text v-if="githubAvatarSync" depth="3">{{ t('githubOAuth.avatarSync') }}</n-text>
+      </div>
+      <form v-else-if="active === 'nickname' && canEditNickname" @submit.prevent="saveNickname">
+        <n-input
+          v-model:value="nicknameDraft"
+          :input-props="{ 'aria-label': t('setting.base.nickname') }"
+          :placeholder="t('setting.base.nicknamePlaceholder')"
+          :disabled="savingNickname"
+          :maxlength="16"
+        />
+        <div class="settings-actions">
+          <n-button attr-type="submit" type="primary" :loading="savingNickname" :disabled="!nicknameDraft">
+            {{ t('common.save') }}
+          </n-button>
+        </div>
+      </form>
+      <n-text v-else-if="active === 'nickname'">{{ userInfo.nickname }}</n-text>
+      <n-text v-else-if="active === 'username'">@{{ userInfo.username }}</n-text>
+      <contact-verification v-else-if="active === 'contact'" :mode="contactMode" @working="sectionBusy = $event" />
+      <template v-else-if="active === 'password'">
+        <initial-password v-if="hasLocalPassword === false"
+          :phone-verified="userInfo.phone_verified === true"
+          :sms-available="storeProfile.profile.phoneVerificationAvailable === true"
+          @working="sectionBusy = $event" @bind-phone="openDialog('contact')" @saved="finishInitialPassword" />
+        <n-form
+          v-else
+          ref="passwordForm"
+          :model="passwordData"
+          :rules="passwordRules"
+          :disabled="savingPassword"
+          @submit.prevent="savePassword"
+        >
+          <n-form-item path="old_password" :label="t('setting.password.oldLabel')">
+            <n-input
+              v-model:value="passwordData.old_password"
+              type="password"
+              :input-props="{ autocomplete: 'current-password', 'aria-label': t('setting.password.oldLabel') }"
+              :placeholder="t('setting.password.oldPlaceholder')"
+            />
+          </n-form-item>
+          <n-form-item path="password" :label="t('setting.password.newLabel')">
+            <n-input
+              v-model:value="passwordData.password"
+              type="password"
+              :input-props="{ autocomplete: 'new-password', 'aria-label': t('setting.password.newLabel') }"
+              :placeholder="t('setting.password.newPlaceholder')"
+            />
+          </n-form-item>
+          <n-form-item path="repeat" :label="t('setting.password.repeatLabel')">
+            <n-input
+              v-model:value="passwordData.repeat"
+              type="password"
+              :input-props="{ autocomplete: 'new-password', 'aria-label': t('setting.password.repeatLabel') }"
+              :placeholder="t('setting.password.repeatPlaceholder')"
+            />
+          </n-form-item>
+          <div class="settings-actions">
+            <n-button attr-type="submit" type="primary" :loading="savingPassword">
+              {{ t('setting.password.update') }}
+            </n-button>
+          </div>
+        </n-form>
+      </template>
+      <account-security
+        v-else-if="active === 'passkeys' || active === 'totp'"
+        :key="active"
+        :section="active"
+        @working="sectionBusy = $event"
+      />
+      <oauth-account v-else-if="active === 'github'" provider="github"
+        v-model:status="githubConnection" @working="sectionBusy = $event" />
+      <oauth-account v-else-if="active === 'codeberg'" provider="codeberg"
+        v-model:status="codebergConnection" @working="sectionBusy = $event" />
+      <irc-account-auth v-else-if="active === 'irc'" mode="link" @working="sectionBusy = $event" />
+      <div v-else-if="active === 'language'" class="language-options">
+        <n-button
+          v-for="option in localeOptions"
+          :key="option.value"
+          :lang="option.value"
+          :aria-pressed="locale === option.value"
+          :type="locale === option.value ? 'primary' : 'default'"
+          secondary
+          @click="selectLanguage(option.value)"
+        >
+          {{ option.label }}
+        </n-button>
+      </div>
+      <custom-ui-settings v-else-if="active === 'appearance'" />
+      <ui-bundle-settings v-else-if="active === 'frontend'" @working="sectionBusy = $event" />
+      <template v-else-if="active === 'activation'">
+        <p v-if="userInfo.activation" class="activation-note">{{ userInfo.activation }}</p>
+        <n-alert v-else :title="t('setting.activation.alertTitle')" type="warning" class="activation-note">
+          {{ t('setting.activation.alertContent') }}
+        </n-alert>
+        <n-form
+          ref="activationForm"
+          :model="activationData"
+          :rules="activationRules"
+          :disabled="activating"
+          @submit.prevent="saveActivation"
+        >
+          <n-form-item path="code" :label="t('setting.activation.label')">
+            <n-input
+              v-model:value="activationData.code"
+              :input-props="{ 'aria-label': t('setting.activation.label') }"
+              :placeholder="t('setting.activation.placeholder')"
+            />
+          </n-form-item>
+          <n-form-item :label="t('setting.phone.imgCaptchaLabel')">
+            <div class="captcha-row">
+              <n-input
+                v-model:value="activationData.imgCaptcha"
+                :input-props="{ 'aria-label': t('setting.phone.imgCaptchaLabel') }"
+                :placeholder="t('setting.phone.imgCaptchaPlaceholder')"
+              />
+              <button type="button" :aria-label="t('settingsPage.refreshCaptcha')" :disabled="activating" @click="loadActivationCaptcha">
+                <img v-if="activationData.b64s" :src="activationData.b64s" :alt="t('setting.phone.imgCaptchaLabel')" />
+                <span v-else>{{ t('settingsPage.refreshCaptcha') }}</span>
+              </button>
+            </div>
+          </n-form-item>
+          <div class="settings-actions">
+            <n-button attr-type="submit" type="primary" :loading="activating">
+              {{ t(userInfo.activation ? 'setting.activation.reActivate' : 'setting.activation.activate') }}
+            </n-button>
+          </div>
+        </n-form>
+      </template>
+    </n-modal>
+    <avatar-cropper v-model:show="showAvatarCropper" :src="cropSrc" :loading="cropUploading" @confirm="saveAvatar" />
+  </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, reactive, computed, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useStoreMain } from '@/store/main';
-import { Edit } from '@vicons/tabler';
-import type {
-  UploadInst,
-  FormItemRule,
-  FormItemInst,
-  FormInst,
-  InputInst,
-} from 'naive-ui';
-import { useStoreUser } from '@/store/user';
-import { useStoreProfile } from '@/store/profile';
-import ContactVerification from '@/components/contact-verification.vue';
-import AccountSecurity from '@/components/account-security.vue';
-import GithubAccount from '@/components/github-account.vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ChevronRight } from '@vicons/tabler';
+import type { FormInst, FormItemRule, UploadFileInfo, UploadInst } from 'naive-ui';
 import { storeToRefs } from 'pinia';
-import { Api, request } from '@/utils/request';
 import { userInfo as fetchUserInfo } from '@/api/auth';
+import { getCodebergLink } from '@/api/codeberg-oauth';
+import IrcAccountAuth from '@/components/irc-account-auth.vue';
+import { getGitHubLink, type GitHubLink } from '@/api/github-oauth';
+import type { OAuthLink } from '@/api/oauth';
+import AccountSecurity from '@/components/account-security.vue';
 import AvatarCropper from '@/components/AvatarCropper.vue';
+import ContactVerification from '@/components/contact-verification.vue';
+import CustomUiSettings from '@/components/custom-ui-settings.vue';
+import InitialPassword from '@/components/initial-password.vue';
+import OauthAccount from '@/components/oauth-account.vue';
+import UiBundleSettings from '@/components/ui-bundle-settings.vue';
+import { localeOptions, setLocale, type SupportedLocale } from '@/locales';
+import { useStoreMain } from '@/store/main';
+import { useStoreProfile } from '@/store/profile';
+import { useStoreUser } from '@/store/user';
+import { Api, request } from '@/utils/request';
+import { nameInputError } from '@/utils/text-input';
 
-const { t } = useI18n();
+type Setting = 'avatar' | 'nickname' | 'username' | 'contact' | 'password' | 'passkeys'
+  | 'totp' | 'github' | 'codeberg' | 'irc' | 'language' | 'appearance' | 'frontend' | 'activation';
+type SettingsRow = { id: Setting; title: string; detail?: string; expression?: string };
+type SettingsGroup = { id: string; title: string; rows: SettingsRow[] };
 
-const allowActivation =
-  import.meta.env.VITE_ALLOW_ACTIVATION.toLowerCase() === 'true';
-
+const { t, locale } = useI18n();
+const route = useRoute();
+const router = useRouter();
 const storeMain = useStoreMain();
 const storeUser = useStoreUser();
 const storeProfile = useStoreProfile();
 const { userInfo } = storeToRefs(storeUser);
+const allowActivation = import.meta.env.VITE_ALLOW_ACTIVATION?.toLowerCase() === 'true';
+const canEditProfile = computed(() => storeUser.hasPermission('profile.edit'));
+const canEditNickname = computed(() => canEditProfile.value && !userInfo.value.oauth_phone_required);
+const githubConnection = ref<GitHubLink>();
+const codebergConnection = ref<OAuthLink>();
+const hasLocalPassword = computed(() => userInfo.value.has_password ?? githubConnection.value?.has_password ?? codebergConnection.value?.has_password);
+const githubAvatarSync = computed(() => githubConnection.value?.avatar_sync === true);
+const contactMode = computed(() => userInfo.value.oauth_phone_required ? 'phone' : storeProfile.profile.accountVerifyMode);
+const contactVerified = computed(() => contactMode.value === 'phone'
+  ? userInfo.value.phone_verified ?? userInfo.value.contact_verified
+  : !!userInfo.value.email);
 
-const sending = ref(false);
-const activating = ref(false);
+const active = ref<Setting>();
+const showDialog = ref(false);
+const sectionBusy = ref(false);
 const avatarRef = ref<UploadInst>();
-const inputInstRef = ref<InputInst>();
-const showNicknameEdit = ref(false);
-const passwordSetting = ref(false);
-const showPasswordSetting = ref(false);
-const hasLocalPassword = ref<boolean>();
-const githubAvatarSync = ref(false);
-const showActivation = ref(false);
-const activateFormRef = ref<FormInst>();
-const formRef = ref<FormInst>();
-const rPasswordFormItemRef = ref<FormItemInst>();
-const modelData = reactive({
-  id: '',
-  b64s: '',
-  imgCaptcha: '',
-  password: '',
-  old_password: '',
-  reenteredPassword: '',
-});
-
-const activateData = reactive({
-  id: '',
-  b64s: '',
-  imgCaptcha: '',
-  activate_code: '',
-});
-
-// 头像裁剪: 选择文件后先弹出正方形裁剪框, 裁剪结果再手动上传
 const showAvatarCropper = ref(false);
 const cropSrc = ref('');
 const cropUploading = ref(false);
+const nicknameDraft = ref('');
+const savingNickname = ref(false);
+const passwordForm = ref<FormInst>();
+const passwordData = reactive({ old_password: '', password: '', repeat: '' });
+const savingPassword = ref(false);
+const activationForm = ref<FormInst>();
+const activationData = reactive({ code: '', id: '', b64s: '', imgCaptcha: '' });
+const activating = ref(false);
 
-watch(showAvatarCropper, (show) => {
-  if (!show && cropSrc.value) {
-    URL.revokeObjectURL(cropSrc.value);
-    cropSrc.value = '';
+const dialogBusy = computed(() => sectionBusy.value || showAvatarCropper.value || cropUploading.value
+  || savingNickname.value || savingPassword.value || activating.value);
+const trapDialogFocus = computed(() => !showAvatarCropper.value && !(storeProfile.profile.writeCaptcha
+  && (active.value === 'contact' || (active.value === 'password' && hasLocalPassword.value === false))));
+const groups = computed<SettingsGroup[]>(() => {
+  const accountRows: SettingsRow[] = [
+    { id: 'password', title: t(hasLocalPassword.value === false ? 'setting.password.initialAction' : 'settingsPage.password') },
+  ];
+  if (!storeUser.needsPhoneVerification && hasLocalPassword.value !== false) {
+    accountRows.push(
+      { id: 'passkeys', title: t('settingsPage.passkeys') },
+      { id: 'totp', title: t('settingsPage.totp') },
+    );
   }
+  if (!storeUser.needsPhoneVerification) {
+    accountRows.push({
+      id: 'github',
+      title: t('githubOAuth.account'),
+      detail: githubConnection.value?.linked
+        ? githubConnection.value.login
+          ? '@' + githubConnection.value.login
+          : t('githubOAuth.connected')
+        : githubConnection.value?.available
+          ? t('githubOAuth.disconnected')
+          : undefined,
+    });
+  }
+  if (!storeUser.needsPhoneVerification && (storeProfile.profile.codebergOAuthAvailable || codebergConnection.value?.linked)) {
+    accountRows.push({
+      id: 'codeberg',
+      title: t('codebergOAuth.account'),
+      detail: codebergConnection.value?.linked
+        ? codebergConnection.value.login
+          ? '@' + codebergConnection.value.login
+          : t('codebergOAuth.connected')
+        : codebergConnection.value?.available
+          ? t('codebergOAuth.disconnected')
+          : undefined,
+    });
+  }
+  if (!storeUser.needsPhoneVerification && storeProfile.profile.ircLoginConfigured) {
+    accountRows.push({ id: 'irc', title: t('ircLogin.account') });
+  }
+  const sections: SettingsGroup[] = [
+    {
+      id: 'profile',
+      title: t('setting.base.title'),
+      rows: [
+        { id: 'avatar', title: t('settingsPage.avatar'), expression: '(・ᴗ・)' },
+        { id: 'nickname', title: t('setting.base.nickname'), detail: userInfo.value.nickname },
+        { id: 'username', title: t('setting.base.username'), detail: '@' + userInfo.value.username },
+        {
+          id: 'contact',
+          title: t(contactMode.value === 'phone' ? 'setting.contact.phone' : 'setting.contact.email'),
+          detail: t(contactVerified.value ? 'setting.contact.verified' : 'setting.contact.unverified'),
+        },
+      ],
+    },
+    { id: 'security', title: t('settingsPage.loginSecurity'), rows: accountRows },
+    {
+      id: 'personalization',
+      title: t('settingsPage.personalization'),
+      rows: [
+        { id: 'language', title: t('sidebar.language'), detail: localeOptions.find(item => item.value === locale.value)?.label },
+        ...(!storeUser.needsPhoneVerification ? [
+          { id: 'appearance', title: t('settingsPage.customUI'), expression: '(´▽`)' },
+          { id: 'frontend', title: t('uiBundle.pageTitle') },
+        ] as const : []),
+      ],
+    },
+  ];
+  if (allowActivation && !storeUser.needsPhoneVerification) {
+    sections.push({
+      id: 'activation',
+      title: t('settingsPage.accountAccess'),
+      rows: [{ id: 'activation', title: t('setting.activation.title') }],
+    });
+  }
+  return sections;
 });
+const activeRow = computed(() => groups.value.flatMap(group => group.rows).find(row => row.id === active.value));
 
-const beforeUpload = (data: any) => {
-  const file = data.file?.file as File | undefined;
-  if (!file) {
-    return false;
+watch([() => userInfo.value.id, () => storeUser.needsPhoneVerification], ([id, needsPhone], _previous, onCleanup) => {
+  githubConnection.value = undefined;
+  codebergConnection.value = undefined;
+  if (!id) {
+    showDialog.value = false;
+    return;
   }
-  // 图片类型校验
+  if (needsPhone) return;
+  let current = true;
+  onCleanup(() => { current = false; });
+  void getGitHubLink().then(connection => {
+    if (current) githubConnection.value = connection;
+  }).catch(() => {});
+  void getCodebergLink().then(connection => {
+    if (current) codebergConnection.value = connection;
+  }).catch(() => {});
+}, { immediate: true });
+
+watch(
+  () => {
+    if (!userInfo.value.id) return;
+    if (route.query.onboarding === 'frontend' && !storeUser.needsPhoneVerification) return 'frontend';
+    if (route.query.onboarding === 'phone' && storeUser.needsPhoneVerification) return 'contact';
+    if (route.query.onboarding === 'contact' && !contactVerified.value) return 'contact';
+  },
+  (onboarding) => { if (onboarding) openDialog(onboarding); },
+  { immediate: true },
+);
+
+function updateDialogVisibility(show: boolean) {
+  showDialog.value = show;
+  if (!show && active.value === 'contact' && route.query.onboarding === 'phone') {
+    const query = { ...route.query };
+    delete query.onboarding;
+    void router.replace({ name: 'setting', query });
+  }
+}
+
+function openDialog(setting: Setting) {
+  if (showDialog.value && dialogBusy.value) return;
+  if (setting === 'nickname') nicknameDraft.value = userInfo.value.nickname || '';
+  if (setting === 'password') Object.assign(passwordData, { old_password: '', password: '', repeat: '' });
+  if (setting === 'activation') {
+    Object.assign(activationData, { code: '', id: '', b64s: '', imgCaptcha: '' });
+    void loadActivationCaptcha();
+  }
+  active.value = setting;
+  showDialog.value = true;
+}
+
+function selectLanguage(value: SupportedLocale) {
+  setLocale(value);
+  showDialog.value = false;
+}
+
+function releaseCropSource() {
+  if (cropSrc.value) URL.revokeObjectURL(cropSrc.value);
+  cropSrc.value = '';
+}
+watch(showAvatarCropper, show => { if (!show) releaseCropSource(); });
+onBeforeUnmount(releaseCropSource);
+
+function beforeUpload({ file: upload }: { file: UploadFileInfo }) {
+  const file = upload.file;
+  if (!file) return false;
   if (!['image/png', 'image/jpg', 'image/jpeg'].includes(file.type)) {
     window.$message.warning(t('setting.avatar.formatError'));
     return false;
   }
-  // 源文件大小上限 10MB(裁剪后输出为 512px 内 PNG, 体积远小于此)
-  if (file.size > 10485760) {
+  if (file.size > 10 * 1024 * 1024) {
     window.$message.warning(t('setting.avatar.sizeError'));
     return false;
   }
   cropSrc.value = URL.createObjectURL(file);
   showAvatarCropper.value = true;
-  // 阻止 n-upload 默认上传, 由裁剪确认后的 handleCropConfirm 接管
   avatarRef.value?.clear();
   return false;
-};
+}
 
-const handleCropConfirm = async (blob: Blob) => {
+async function saveAvatar(blob: Blob) {
+  if (cropUploading.value) return;
   const limit = storeProfile.profile.uploadLimits.attachment_max_bytes;
   if (blob.size > limit) {
     window.$message.warning(t('compose.attachmentSizeError', { limit: limit / 1024 ** 2 }));
@@ -331,282 +424,178 @@ const handleCropConfirm = async (blob: Blob) => {
   }
   cropUploading.value = true;
   try {
-    const formData = new FormData();
-    formData.append('type', 'public/avatar');
-    formData.append(
-      'file',
-      new File([blob], 'avatar.png', { type: 'image/png' }),
-      'avatar.png',
-    );
-    const uploadRes = await request<FormData, { content: string }>({
-      method: 'post',
-      url: '/v1/attachment',
-      data: formData,
-    });
-    const res = await Api.v1.user.post.avatar({
-      avatar: uploadRes.content,
-    });
-    if (res?.pending) {
-      // 审核开启: 已提交待审, 旧头像继续生效
+    const data = new FormData();
+    data.append('type', 'public/avatar');
+    data.append('file', blob, 'avatar.png');
+    const { content } = await request<FormData, { content: string }>({ method: 'post', url: '/v1/attachment', data });
+    const result = await Api.v1.user.post.avatar({ avatar: content });
+    if (result?.pending) {
       window.$message.success(t('setting.avatar.auditPending'));
     } else {
+      storeUser.updateUserinfo({ ...userInfo.value, avatar: content });
       window.$message.success(t('setting.avatar.updateSuccess'));
-      storeUser.updateUserinfo({
-        ...userInfo.value,
-        avatar: uploadRes.content,
-      });
     }
     showAvatarCropper.value = false;
-  } catch (_err) {
+  } catch {
     window.$message.error(t('setting.avatar.uploadFailed'));
   } finally {
     cropUploading.value = false;
   }
-};
+}
 
-const validatePasswordStartWith = (rule: FormItemRule, value: any) => {
-  return (
-    !!modelData.password &&
-    (modelData.password as any).startsWith(value) &&
-    (modelData.password as any).length >= value.length
-  );
-};
-
-const validatePasswordSame = (rule: FormItemRule, value: any) => {
-  return value === modelData.password;
-};
-
-const handlePasswordInput = () => {
-  if (modelData.reenteredPassword) {
-    rPasswordFormItemRef.value?.validate({ trigger: 'password-input' });
+async function saveNickname() {
+  if (savingNickname.value || !canEditNickname.value) return;
+  const error = nameInputError(nicknameDraft.value);
+  if (error) return window.$message.warning(t(error));
+  const nickname = nicknameDraft.value.trim();
+  if (nickname === userInfo.value.nickname) {
+    showDialog.value = false;
+    return;
   }
-};
-
-const handleValidateButtonClick = (e: MouseEvent) => {
-  e.preventDefault();
-  formRef.value?.validate((errors) => {
-    if (!errors) {
-      passwordSetting.value = true;
-      Api.v1.user.post.password({
-        password: modelData.password,
-        old_password: modelData.old_password,
-      })
-        .then((res) => {
-          passwordSetting.value = false;
-          showPasswordSetting.value = false;
-          window.$message.success(t('setting.password.resetSuccess'));
-
-          // 用户退出登录
-          storeUser.userLogout();
-          storeMain.triggerAuth(true);
-          storeMain.triggerAuthKey('signin');
-        })
-        .catch((err) => {
-          passwordSetting.value = false;
-        });
+  savingNickname.value = true;
+  try {
+    await Api.v1.user.post.nickname({ nickname });
+    showDialog.value = false;
+    try {
+      const fresh = await fetchUserInfo();
+      storeUser.updateUserinfo(fresh);
+      if (fresh.nickname === nickname) window.$message.success(t('setting.nickname.changeSuccess'));
+      else window.$message.info(t('setting.nickname.auditPending'));
+    } catch {
+      window.$message.success(t('setting.nickname.submitted'));
     }
-  });
-};
-
-const handleActivation = (e: MouseEvent) => {
-  e.preventDefault();
-  activateFormRef.value?.validate((errors) => {
-    if (activateData.imgCaptcha === '') {
-      window.$message.warning(t('setting.imgCaptchaRequired'));
-      return;
-    }
-    sending.value = true;
-    if (!errors) {
-      activating.value = true;
-      Api.v1.user.post.activate({
-        activate_code: activateData.activate_code,
-        captcha_id: activateData.id,
-        imgCaptcha: activateData.imgCaptcha,
-      })
-        .then((res) => {
-          activating.value = false;
-          showActivation.value = false;
-          window.$message.success(t('setting.activation.activateSuccess'));
-
-          storeUser.updateUserinfo({
-            ...userInfo.value,
-            activation: activateData.activate_code,
-          });
-
-          activateData.id = '';
-          activateData.b64s = '';
-          activateData.imgCaptcha = '';
-          activateData.activate_code = '';
-        })
-        .catch((err) => {
-          activating.value = false;
-          if (err.code === 20012) {
-            loadCaptcha4Activate();
-          }
-        });
-    }
-  });
-};
-
-const loadCaptcha4Activate = () => {
-  Api.v1.captcha.get._self({})
-    .then((res) => {
-      activateData.id = res.id;
-      activateData.b64s = res.b64s;
-    })
-    .catch((err) => {
-      console.log(err);
-    });
-};
-
-const handleNicknameChange = () => {
-  const submitted = userInfo.value.nickname || '';
-  Api.v1.user.post.nickname({
-    nickname: submitted,
-  })
-    .then(async (_res) => {
-      showNicknameEdit.value = false;
-      // 昵称可能需要审核: 重新拉取用户信息以恢复服务端权威昵称
-      // 返回昵称==提交值说明立即生效(免审核权限) 否则处于待审核状态
-      try {
-        const fresh = await fetchUserInfo();
-        storeUser.updateUserinfo(fresh);
-        if ((fresh.nickname || '') === submitted) {
-          window.$message.success(t('setting.nickname.changeSuccess'));
-        } else {
-          window.$message.info(t('setting.nickname.auditPending'));
-        }
-      } catch (_err) {
-        window.$message.success(t('setting.nickname.submitted'));
-      }
-    })
-    .catch((err) => {
-      showNicknameEdit.value = true;
-    });
-};
-
-const activateRules = computed(() => ({
-  activate_code: [
-    {
-      required: true,
-      message: t('setting.rule.activationRequired'),
-      trigger: ['input'],
-      validator: (rule: FormItemRule, value: any) => {
-        return /\d{6}$/.test(value);
-      },
-    },
-  ],
-}));
+  } catch { /* The request layer reports errors. */ }
+  finally { savingNickname.value = false; }
+}
 
 const passwordRules = computed(() => ({
-  password: [
+  password: { required: true, message: t('setting.rule.newPasswordRequired') },
+  old_password: { required: true, message: t('setting.rule.oldPasswordRequired') },
+  repeat: [
+    { required: true, message: t('setting.rule.repeatRequired') },
     {
-      required: true,
-      message: t('setting.rule.newPasswordRequired'),
-    },
-  ],
-  old_password: [
-    {
-      required: true,
-      message: t('setting.rule.oldPasswordRequired'),
-    },
-  ],
-  reenteredPassword: [
-    {
-      required: true,
-      message: t('setting.rule.repeatRequired'),
-      trigger: ['input', 'blur'],
-    },
-    {
-      validator: validatePasswordStartWith,
+      validator: (_rule: FormItemRule, value: string) => value === passwordData.password,
+      trigger: ['blur', 'change'],
       message: t('setting.rule.passwordMismatch'),
-      trigger: 'input',
-    },
-    {
-      validator: validatePasswordSame,
-      message: t('setting.rule.passwordMismatch'),
-      trigger: ['blur', 'password-input'],
     },
   ],
 }));
 
-const handleNicknameShow = () => {
-  showNicknameEdit.value = true;
-  setTimeout(() => {
-    inputInstRef.value?.focus();
-  }, 30);
-};
-onMounted(() => {
-  if (userInfo.value.id === 0) {
-    storeMain.triggerAuth(true);
+async function savePassword() {
+  if (!passwordForm.value || savingPassword.value) return;
+  savingPassword.value = true;
+  try {
+    await passwordForm.value.validate();
+    await Api.v1.user.post.password({
+      password: passwordData.password,
+      old_password: passwordData.old_password,
+    });
+    showDialog.value = false;
+    window.$message.success(t('setting.password.resetSuccess'));
+    storeUser.userLogout();
     storeMain.triggerAuthKey('signin');
+    storeMain.triggerAuth(true);
+  } catch { /* Form validation and the request layer provide feedback. */ }
+  finally { savingPassword.value = false; }
+}
+
+async function finishInitialPassword(token: string) {
+  showDialog.value = false;
+  window.$message.success(t('setting.password.initialSuccess'));
+  try {
+    await storeUser.establishSession(token);
+    storeMain.doRefresh();
+  } catch {
+    storeMain.triggerAuthKey('signin');
+    storeMain.triggerAuth(true);
   }
-  if (allowActivation) loadCaptcha4Activate();
+}
+
+const activationRules = computed(() => ({
+  code: {
+    required: true,
+    message: t('setting.rule.activationRequired'),
+    validator: (_rule: FormItemRule, value: string) => /\d{6}$/.test(value?.trim() ?? ''),
+  },
+}));
+
+async function loadActivationCaptcha() {
+  try {
+    const { id, b64s } = await Api.v1.captcha.get._self({});
+    Object.assign(activationData, { id, b64s, imgCaptcha: '' });
+  } catch { /* The request layer reports errors. */ }
+}
+
+async function saveActivation() {
+  if (!activationForm.value || activating.value) return;
+  if (!activationData.imgCaptcha.trim()) {
+    window.$message.warning(t('setting.imgCaptchaRequired'));
+    return;
+  }
+  activating.value = true;
+  try {
+    await activationForm.value.validate();
+    const code = activationData.code.trim();
+    await Api.v1.user.post.activate({
+      activate_code: code,
+      captcha_id: activationData.id,
+      imgCaptcha: activationData.imgCaptcha,
+    });
+    storeUser.updateUserinfo({ ...userInfo.value, activation: code });
+    showDialog.value = false;
+    window.$message.success(t('setting.activation.activateSuccess'));
+  } catch (error) {
+    if ((error as { code?: number })?.code === 20012) await loadActivationCaptcha();
+  } finally { activating.value = false; }
+}
+
+onMounted(() => {
+  if (userInfo.value.id) return;
+  storeMain.triggerAuthKey('signin');
+  storeMain.triggerAuth(true);
 });
 </script>
 
-<style lang="less" scoped>
-.setting-card {
-    margin-top: -1px;
-    border-radius: 0;
-    .form-submit-wrap {
-        display: flex;
-        justify-content: flex-end;
-    }
-
-    .base-line {
-        line-height: 2;
-        display: flex;
-        align-items: center;
-        .base-label {
-            opacity: 0.75;
-            margin-right: 12px;
-        }
-
-        .nickname-input {
-            margin-right: 10px;
-            width: 120px;
-        }
-    }
-
-    .avatar {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        margin-bottom: 20px;
-        .avatar-img {
-            margin-bottom: 10px;
-        }
-    }
-
-    .hash-link {
-        margin-left: 12px;
-    }
-
-    .phone-bind-wrap {
-        margin-top: 20px;
-        .captcha-img-wrap {
-            width: 100%;
-            display: flex;
-            align-items: center;
-        }
-        .captcha-img {
-            width: 125px;
-            height: 34px;
-            border-radius: 3px;
-            margin-left: 10px;
-            overflow: hidden;
-            cursor: pointer;
-            img {
-                width: 100%;
-                height: 100%;
-            }
-        }
-    }
+<style scoped>
+.settings-index {
+  display: grid;
+  gap: 24px;
+  padding: 20px clamp(12px, 4%, 28px) 32px;
 }
-.dark {
-    .setting-card {
-        background-color: var(--dark-surface);
-    }
+.settings-group h2 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 0 0 8px;
 }
+.settings-card { border-radius: 12px; }
+:global(.dark) .settings-card { background-color: var(--dark-surface); }
+.settings-row {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+  min-height: 53px;
+  padding: 8px 14px;
+  text-align: start;
+  width: 100%;
+}
+.settings-row + .settings-row { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.settings-row:first-child { border-start-start-radius: 11px; border-start-end-radius: 11px; }
+.settings-row:last-child { border-end-start-radius: 11px; border-end-end-radius: 11px; }
+.settings-row:hover { background-color: color-mix(in srgb, currentColor 6%, transparent); }
+.settings-row:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.row-expression { font-size: 0.82em; margin-inline-start: 6px; opacity: 0.65; white-space: nowrap; }
+.row-detail { font-size: 0.85rem; max-width: min(42vw, 200px); overflow-wrap: anywhere; text-align: end; }
+.row-chevron { grid-column: 3; opacity: 0.65; }
+.avatar-setting, .language-options { align-items: start; display: grid; gap: 12px; }
+.settings-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.activation-note { margin: 0 0 16px; overflow-wrap: anywhere; }
+.captcha-row { align-items: center; display: flex; gap: 8px; width: 100%; }
+.captcha-row button { color: inherit; background: none; border: 0; cursor: pointer; padding: 0; flex-shrink: 0; }
+.captcha-row img { display: block; max-width: 100px; }
 </style>

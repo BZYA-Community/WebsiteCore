@@ -122,10 +122,15 @@ declare namespace NetReq {
     passkey_available?: boolean;
     totp_available?: boolean;
     github_oauth_available?: boolean;
+    codeberg_oauth_available?: boolean;
+    irc_login_configured?: boolean;
+    irc_login_available?: boolean;
     courses_enabled: boolean;
     projects_enabled: boolean;
     account_verify_mode: 'email' | 'phone';
     contact_verification_available: boolean;
+    phone_verification_available?: boolean;
+    password_recovery_available?: boolean;
     upload_limits?: { attachment_max_bytes: number; course_attachment_max_bytes: number; course_resource_max_bytes: number; video_input_max_bytes: number };
     enable_trends_bar?: boolean;
     allow_tweet_attachment?: boolean;

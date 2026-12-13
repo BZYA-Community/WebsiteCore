@@ -1,0 +1,32 @@
+{
+  "title": "Operations",
+  "cache": {
+    "title": "Redis cache",
+    "description": "Clear rebuildable forum caches. Requests rebuild them as needed.",
+    "action": "Force refresh",
+    "success": "Cache refresh completed. Removed {count} cache keys.",
+    "partial": "Cache refresh stopped early after removing {count} cache keys."
+  },
+  "sql": {
+    "title": "SQL workbench",
+    "description": "Run a single PostgreSQL query or table change.",
+    "disabled": "Set ops_sql.dsn in config.yaml to enable the workbench.",
+    "open": "Open workbench",
+    "read": "Read only",
+    "write": "Write",
+    "statement": "PostgreSQL statement",
+    "execute": "Run SQL",
+    "confirm": "Running this SQL commits database changes. Continue?",
+    "result": "Showing {returned} rows. The command reported {affected} rows processed.",
+    "truncated": "The display limit has been reached.",
+    "errors": {
+      "statement": "Enter a single SQL statement supported in this mode, up to 16 KiB.",
+      "role": "The SQL workbench requires a separate database role with limited privileges.",
+      "columns": "This result exceeds 64 columns. Select the columns you want to see.",
+      "parameters": "The workbench does not support SQL parameter placeholders.",
+      "timeout": "The SQL operation timed out. Query the database to check the previous result before retrying a write.",
+      "postgres": "PostgreSQL returned SQLSTATE {code} at statement position {position} (0 means position was not provided).",
+      "unavailable": "The SQL workbench is unavailable."
+    }
+  }
+}

@@ -25,26 +25,45 @@ type githubIdentity struct {
 }
 
 func (identity githubIdentity) valid() bool {
+	return identity.validFor(githubProvider)
+}
+
+func (identity githubIdentity) validFor(provider oauthProvider) bool {
 	return identity.ID > 0 && len(identity.Login) > 0 && len(identity.Login) <= 100 &&
 		strings.IndexFunc(identity.Login, func(char rune) bool {
 			return !(char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' ||
-				char >= '0' && char <= '9' || char == '-' || char == '_')
+				char >= '0' && char <= '9' || char == '-' || char == '_' || provider.name == "codeberg" && char == '.')
 		}) == -1
 }
 
-type githubAccountLink struct {
-	GitHubID int64 `gorm:"column:github_user_id;primaryKey;autoIncrement:false"`
-	UserID   int64
-	Login    string `gorm:"column:github_login"`
-}
-
-type githubLinkStatus struct {
+type OAuthLinkStatus struct {
 	Linked      bool   `json:"linked"`
 	Login       string `json:"login,omitempty"`
 	HasPassword bool   `json:"has_password"`
 	TOTPEnabled bool   `json:"totp_enabled"`
 	CanUnlink   bool   `json:"can_unlink"`
-	AvatarSync  bool   `json:"avatar_sync"`
+}
+
+type githubLinkStatus struct {
+	OAuthLinkStatus
+	AvatarSync bool `json:"avatar_sync"`
+}
+
+func (s *accountSecurity) codebergLinkStatus(ctx context.Context, session *ms.User) (OAuthLinkStatus, error) {
+	var status OAuthLinkStatus
+	err := s.db.WithContext(ctx).Table("p_user").Select(`p_user.password <> '' AS has_password,
+		p_account_totp.user_id IS NOT NULL AS totp_enabled,
+		p_account_codeberg.user_id IS NOT NULL AS linked,
+		COALESCE(p_account_codeberg.codeberg_login, '') AS login`).
+		Joins("LEFT JOIN p_account_totp ON p_account_totp.user_id = p_user.id").
+		Joins("LEFT JOIN p_account_codeberg ON p_account_codeberg.user_id = p_user.id").
+		Where("p_user.id = ? AND p_user.salt = ? AND p_user.status = ? AND p_user.is_del = 0",
+			session.ID, session.Salt, ms.UserStatusNormal).Take(&status).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return status, errSecurityInvalid
+	}
+	status.CanUnlink = status.Linked && status.HasPassword
+	return status, err
 }
 
 func (s *accountSecurity) githubLinkStatus(ctx context.Context, session *ms.User) (githubLinkStatus, error) {
@@ -65,16 +84,16 @@ func (s *accountSecurity) githubLinkStatus(ctx context.Context, session *ms.User
 	return status, err
 }
 
-func (s *accountSecurity) confirmGitHubLink(ctx context.Context, session *ms.User, proof securityProof) error {
+func (s *accountSecurity) confirmOAuthLink(ctx context.Context, provider oauthProvider, session *ms.User, proof securityProof) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		user, err := lockSecurityUser(tx, session.ID, &session.Salt)
 		if err != nil {
 			return err
 		}
-		var link githubAccountLink
-		err = tx.Table(githubAccountTable).Where("user_id = ?", user.ID).Take(&link).Error
+		var link struct{ UserID int64 }
+		err = tx.Table(provider.table).Select("user_id").Where("user_id = ?", user.ID).Take(&link).Error
 		if err == nil {
-			return errGitHubConflict
+			return provider.conflict
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
@@ -83,66 +102,66 @@ func (s *accountSecurity) confirmGitHubLink(ctx context.Context, session *ms.Use
 	})
 }
 
-func (s *accountSecurity) bindGitHub(ctx context.Context, sessionID int64, salt string, identity githubIdentity) error {
-	if !identity.valid() || sessionID <= 0 || salt == "" {
-		return errGitHubInvalid
+func (s *accountSecurity) bindOAuth(ctx context.Context, provider oauthProvider, sessionID int64, salt string, identity githubIdentity) error {
+	if !identity.validFor(provider) || sessionID <= 0 || salt == "" {
+		return provider.invalid
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		user, err := lockSecurityUser(tx, sessionID, &salt)
 		if err != nil {
 			return err
 		}
-		if err := insertGitHubLink(tx, user.ID, identity); err != nil {
+		if err := insertOAuthLink(tx, provider, user.ID, identity); err != nil {
 			return err
 		}
-		return dbr.AppendOperationLog(tx, user.ID, "github.link", "user", user.ID, false, true)
+		return dbr.AppendOperationLog(tx, user.ID, provider.name+".link", "user", user.ID, false, true)
 	})
 }
 
-func insertGitHubLink(tx *gorm.DB, uid int64, identity githubIdentity) error {
-	link := githubAccountLink{GitHubID: identity.ID, UserID: uid, Login: identity.Login}
-	result := tx.Table(githubAccountTable).Clauses(clause.OnConflict{DoNothing: true}).Create(&link)
+func insertOAuthLink(tx *gorm.DB, provider oauthProvider, uid int64, identity githubIdentity) error {
+	link := map[string]any{provider.idColumn: identity.ID, "user_id": uid, provider.loginColumn: identity.Login}
+	result := tx.Table(provider.table).Clauses(clause.OnConflict{DoNothing: true}).Create(link)
 	if result.Error != nil {
 		return result.Error
 	}
 	if result.RowsAffected != 1 {
-		return errGitHubConflict
+		return provider.conflict
 	}
 	return nil
 }
 
-func (s *accountSecurity) unlinkGitHub(ctx context.Context, session *ms.User, proof securityProof) error {
+func (s *accountSecurity) unlinkOAuth(ctx context.Context, provider oauthProvider, session *ms.User, proof securityProof) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		user, err := lockSecurityUser(tx, session.ID, &session.Salt)
 		if err != nil {
 			return err
 		}
 		if user.Password == "" {
-			return errGitHubCannotUnlink
+			return provider.cannotUnlink
 		}
 		if err := s.confirmPassword(tx, user, proof); err != nil {
 			return err
 		}
-		result := tx.Table(githubAccountTable).Where("user_id = ?", user.ID).Delete(&githubAccountLink{})
+		result := tx.Exec("DELETE FROM "+provider.table+" WHERE user_id = ?", user.ID)
 		if result.Error != nil {
 			return result.Error
 		}
 		if result.RowsAffected != 1 {
-			return errGitHubNotLinked
+			return provider.notLinked
 		}
 		if err := rotateSecuritySessions(tx, user.ID); err != nil {
 			return err
 		}
-		return dbr.AppendOperationLog(tx, user.ID, "github.unlink", "user", user.ID, true, false)
+		return dbr.AppendOperationLog(tx, user.ID, provider.name+".unlink", "user", user.ID, true, false)
 	})
-	if err == nil {
-		expireGitHubAvatarCaches(session.ID, session.Username)
+	if err == nil && provider.name == "github" {
+		expireAvatarCaches(session.ID, session.Username)
 	}
 	return err
 }
 
-func (s *accountSecurity) githubSignIn(ctx context.Context, identity githubIdentity) (*model.LoginResp, error) {
-	user, err := s.resolveGitHubUser(ctx, identity)
+func (s *accountSecurity) oauthSignIn(ctx context.Context, provider oauthProvider, identity githubIdentity) (*model.LoginResp, error) {
+	user, err := s.resolveOAuthUser(ctx, provider, identity)
 	if err != nil {
 		return nil, err
 	}
@@ -153,16 +172,16 @@ func (s *accountSecurity) githubSignIn(ctx context.Context, identity githubIdent
 	})
 }
 
-func (s *accountSecurity) resolveGitHubUser(ctx context.Context, identity githubIdentity) (securityUser, error) {
+func (s *accountSecurity) resolveOAuthUser(ctx context.Context, provider oauthProvider, identity githubIdentity) (securityUser, error) {
 	var user securityUser
-	if !identity.valid() {
-		return user, errGitHubInvalid
+	if !identity.validFor(provider) {
+		return user, provider.invalid
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var link githubAccountLink
-		err := tx.Table(githubAccountTable).Where("github_user_id = ?", identity.ID).Take(&link).Error
+		var link struct{ UserID int64 }
+		err := tx.Table(provider.table).Select("user_id").Where(provider.idColumn+" = ?", identity.ID).Take(&link).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errGitHubNotLinked
+			return provider.notLinked
 		}
 		if err != nil {
 			return err
@@ -173,46 +192,46 @@ func (s *accountSecurity) resolveGitHubUser(ctx context.Context, identity github
 		}
 		// The binding may have changed before acquiring the same user lock
 		// used by unlink. Recheck it before accepting this first factor.
-		result := tx.Table(githubAccountTable).Where("github_user_id = ? AND user_id = ?", identity.ID, user.ID).
-			Update("github_login", identity.Login)
+		result := tx.Table(provider.table).Where(provider.idColumn+" = ? AND user_id = ?", identity.ID, user.ID).
+			Update(provider.loginColumn, identity.Login)
 		if result.Error != nil {
 			return result.Error
 		}
 		if result.RowsAffected != 1 {
-			return errGitHubNotLinked
+			return provider.notLinked
 		}
 		return nil
 	})
 	return user, err
 }
 
-func gitHubUsername(identityID int64, attempt int) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("github:%d:%d", identityID, attempt)))
-	return "gh" + hex.EncodeToString(sum[:5])
+func oauthUsername(provider oauthProvider, identityID int64, attempt int) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%d", provider.name, identityID, attempt)))
+	return provider.usernamePrefix + hex.EncodeToString(sum[:5])
 }
 
-func (s *accountSecurity) githubSignUp(ctx context.Context, identity githubIdentity) (*model.LoginResp, error) {
+func (s *accountSecurity) oauthSignUp(ctx context.Context, provider oauthProvider, identity githubIdentity) (*model.LoginResp, error) {
 	if !githubSignupAllowed() {
 		return nil, model.ErrDisallowUserRegister
 	}
-	if !identity.valid() {
-		return nil, errGitHubInvalid
+	if !identity.validFor(provider) {
+		return nil, provider.invalid
 	}
-	var existing githubAccountLink
-	err := s.db.WithContext(ctx).Table(githubAccountTable).Where("github_user_id = ?", identity.ID).Take(&existing).Error
+	var existing struct{ UserID int64 }
+	err := s.db.WithContext(ctx).Table(provider.table).Select("user_id").Where(provider.idColumn+" = ?", identity.ID).Take(&existing).Error
 	if err == nil {
-		return nil, errGitHubConflict
+		return nil, provider.conflict
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
 	for attempt := range 5 {
-		username := gitHubUsername(identity.ID, attempt)
+		username := oauthUsername(provider, identity.ID, attempt)
 		avatarKey, err := avatar.Generate(username)
 		if err != nil {
 			return nil, model.ErrUserRegisterFailed
 		}
-		user, err := s.createGitHubUser(ctx, identity, username, avatarKey)
+		user, err := s.createOAuthUser(ctx, provider, identity, username, avatarKey)
 		if err != nil {
 			return nil, err
 		}
@@ -225,23 +244,23 @@ func (s *accountSecurity) githubSignUp(ctx context.Context, identity githubIdent
 
 // A nil user with no error means that the generated name collided with a
 // local username. The caller can try the next candidate without an account link.
-func (s *accountSecurity) createGitHubUser(ctx context.Context, identity githubIdentity, username, avatarKey string) (*ms.User, error) {
+func (s *accountSecurity) createOAuthUser(ctx context.Context, provider oauthProvider, identity githubIdentity, username, avatarKey string) (*ms.User, error) {
 	user := &ms.User{
 		Model: &ms.Model{}, Username: username, Nickname: username, Status: ms.UserStatusNormal,
-		Avatar: avatarKey, Salt: rand.Text()[:16],
+		Avatar: avatarKey, Salt: rand.Text()[:16], OAuthSignup: true,
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		insert := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "username"}}, DoNothing: true}).Create(user)
 		if insert.Error != nil || insert.RowsAffected == 0 {
 			return insert.Error
 		}
-		if err := insertGitHubLink(tx, user.ID, identity); err != nil {
+		if err := insertOAuthLink(tx, provider, user.ID, identity); err != nil {
 			return err
 		}
 		if _, err := (&dbr.UserMetric{Model: &dbr.Model{}, UserId: user.ID}).Create(tx); err != nil {
 			return err
 		}
-		return dbr.AppendOperationLog(tx, user.ID, "github.link", "user", user.ID, false, true)
+		return dbr.AppendOperationLog(tx, user.ID, provider.name+".link", "user", user.ID, false, true)
 	})
 	if err != nil || user.ID == 0 {
 		return nil, err

@@ -13,18 +13,79 @@ type Ticket<T> = { ticket: string; options: T };
 
 export function supportsPasskeys() {
   return window.isSecureContext && typeof PublicKeyCredential !== 'undefined'
-    && typeof PublicKeyCredential.parseCreationOptionsFromJSON === 'function'
-    && typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function'
-    && typeof PublicKeyCredential.prototype.toJSON === 'function';
+    && typeof navigator.credentials?.get === 'function' && typeof navigator.credentials?.create === 'function';
 }
 
-export async function loginWithPasskey(proof?: string): Promise<LoginResult> {
-  const { ticket, options } = await request<{ captcha_verify_param?: string }, Ticket<PublicKeyCredentialRequestOptionsJSON>>({
+function fromBase64URL(value: string): ArrayBuffer {
+  return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (byte) => byte.charCodeAt(0)).buffer;
+}
+
+function toBase64URL(value: ArrayBuffer): string {
+  return btoa(Array.from(new Uint8Array(value), (byte) => String.fromCharCode(byte)).join(''))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function credentialDescriptors(values?: PublicKeyCredentialDescriptorJSON[]): PublicKeyCredentialDescriptor[] | undefined {
+  return values?.map(({ id, type, transports }) => ({
+    id: fromBase64URL(id), type: type as PublicKeyCredentialType, transports: transports as AuthenticatorTransport[],
+  }));
+}
+
+// These fallbacks convert the fields currently sent by the server on browsers
+// that support WebAuthn without its newer JSON methods.
+function requestOptions(options: PublicKeyCredentialRequestOptionsJSON): PublicKeyCredentialRequestOptions {
+  if (typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function') {
+    return PublicKeyCredential.parseRequestOptionsFromJSON(options);
+  }
+  const { allowCredentials, challenge, rpId, timeout, userVerification } = options;
+  return { allowCredentials: credentialDescriptors(allowCredentials), challenge: fromBase64URL(challenge),
+    rpId, timeout, userVerification: userVerification as UserVerificationRequirement };
+}
+
+function creationOptions(options: PublicKeyCredentialCreationOptionsJSON): PublicKeyCredentialCreationOptions {
+  if (typeof PublicKeyCredential.parseCreationOptionsFromJSON === 'function') {
+    return PublicKeyCredential.parseCreationOptionsFromJSON(options);
+  }
+  const { excludeCredentials, challenge, user, timeout, rp, pubKeyCredParams, authenticatorSelection, attestation } = options;
+  return { excludeCredentials: credentialDescriptors(excludeCredentials), challenge: fromBase64URL(challenge),
+    user: { ...user, id: fromBase64URL(user.id) }, timeout, rp, pubKeyCredParams, authenticatorSelection,
+    attestation: attestation as AttestationConveyancePreference };
+}
+
+function commonCredentialFields(credential: PublicKeyCredential) {
+  return { id: credential.id, rawId: toBase64URL(credential.rawId), type: credential.type,
+    authenticatorAttachment: credential.authenticatorAttachment ?? undefined,
+    clientExtensionResults: credential.getClientExtensionResults() };
+}
+
+function assertionJSON(credential: PublicKeyCredential) {
+  if (typeof credential.toJSON === 'function') return credential.toJSON();
+  const response = credential.response as AuthenticatorAssertionResponse;
+  return { ...commonCredentialFields(credential), response: {
+    clientDataJSON: toBase64URL(response.clientDataJSON), authenticatorData: toBase64URL(response.authenticatorData),
+    signature: toBase64URL(response.signature), userHandle: response.userHandle ? toBase64URL(response.userHandle) : undefined,
+  } };
+}
+
+function attestationJSON(credential: PublicKeyCredential) {
+  if (typeof credential.toJSON === 'function') return credential.toJSON();
+  const response = credential.response as AuthenticatorAttestationResponse;
+  return { ...commonCredentialFields(credential), response: {
+    clientDataJSON: toBase64URL(response.clientDataJSON), attestationObject: toBase64URL(response.attestationObject),
+    transports: response.getTransports?.(),
+  } };
+}
+
+export function startPasskeyLogin(proof?: string) {
+  return request<{ captcha_verify_param?: string }, Ticket<PublicKeyCredentialRequestOptionsJSON>>({
     url: '/v1/auth/passkey/start', method: 'POST', data: { captcha_verify_param: proof },
   });
-  const credential = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) });
+}
+
+export async function loginWithPasskey({ ticket, options }: Ticket<PublicKeyCredentialRequestOptionsJSON>): Promise<LoginResult> {
+  const credential = await navigator.credentials.get({ publicKey: requestOptions(options) });
   if (!(credential instanceof PublicKeyCredential)) throw new DOMException('No credential', 'NotAllowedError');
-  return request({ url: '/v1/auth/passkey/finish', method: 'POST', data: { ticket, credential: credential.toJSON() } });
+  return request({ url: '/v1/auth/passkey/finish', method: 'POST', data: { ticket, credential: assertionJSON(credential) } });
 }
 
 export function finishTwoFactor(ticket: string, code: string): Promise<LoginResult> {
@@ -38,9 +99,9 @@ export async function addPasskey(label: string, proof: Proof) {
   const { ticket, options } = await request<Proof & { label: string }, Ticket<PublicKeyCredentialCreationOptionsJSON>>({
     url: `${base}/passkey/start`, method: 'POST', data: { ...proof, label },
   });
-  const credential = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) });
+  const credential = await navigator.credentials.create({ publicKey: creationOptions(options) });
   if (!(credential instanceof PublicKeyCredential)) throw new DOMException('No credential', 'NotAllowedError');
-  await request({ url: `${base}/passkey/finish`, method: 'POST', data: { ticket, credential: credential.toJSON() } });
+  await request({ url: `${base}/passkey/finish`, method: 'POST', data: { ticket, credential: attestationJSON(credential) } });
 }
 
 export function removePasskey(id: string, proof: Proof) {

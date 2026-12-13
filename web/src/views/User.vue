@@ -63,6 +63,7 @@
                                 {{ t('user.userPage.tweets') }}&nbsp;&nbsp;{{ prettyQuoteNum(user.tweets_count || 0) }}
                             </span>
                         </div>
+                        <public-ui-copy :key="user.id" :username="user.username" />
                     </div>
 
                     <div class="user-opts" v-if="userInfo.id > 0">

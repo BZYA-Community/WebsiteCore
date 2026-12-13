@@ -36,7 +36,7 @@ func TestGitHubOAuthReadsOnlyTheSecretFile(t *testing.T) {
 	if err := config.LoadClientSecret(); err == nil || strings.Contains(err.Error(), file) || config.ClientSecret != "" {
 		t.Fatal("missing secret must fail closed without exposing the path")
 	}
-	for _, contents := range []string{"\n", "one\ntwo", strings.Repeat("a", maxGitHubClientSecretFileSize+1)} {
+	for _, contents := range []string{"\n", "one\ntwo", strings.Repeat("a", maxOAuthClientSecretFileSize+1)} {
 		if err := os.WriteFile(file, []byte(contents), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -53,5 +53,23 @@ func TestGitHubOAuthReadsOnlyTheSecretFile(t *testing.T) {
 	config.Enabled = false
 	if err := config.LoadClientSecret(); err != nil || config.ClientSecret != "" {
 		t.Fatal("disabled GitHub OAuth must clear the in-memory secret")
+	}
+}
+
+func TestCodebergOAuthReadsOnlyItsSecretAndExactCallback(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "codeberg-client-secret")
+	if err := os.WriteFile(file, []byte("fixture-codeberg-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config := CodebergOAuthConf{
+		Enabled: true, ClientID: "fixture-codeberg-client", ClientSecretFile: file,
+		CallbackURL: "https://forum.example.com" + GitHubOAuthCallbackPath,
+	}
+	if err := config.LoadClientSecret(); err == nil || config.ClientSecret != "" || strings.Contains(err.Error(), file) {
+		t.Fatal("accepted the other provider's callback or exposed the secret path")
+	}
+	config.CallbackURL = "https://forum.example.com" + CodebergOAuthCallbackPath
+	if err := config.LoadClientSecret(); err != nil || config.ClientSecret != "fixture-codeberg-secret" {
+		t.Fatal("could not load Codeberg OAuth using its exact callback")
 	}
 }

@@ -6,7 +6,7 @@
   "edit": "Edit identity group",
   "builtin": "Default group",
   "permissionCount": "{count} permissions",
-  "deleteConfirm": "Delete \"{name}\"? Groups with members cannot be deleted. Reassign their members first.",
+  "deleteConfirm": "Delete 「{name}」? Groups with members cannot be deleted. Reassign their members first.",
   "name": "Group name",
   "key": "Group key",
   "keyHint": "Start with a lowercase letter; use letters, digits or underscores",

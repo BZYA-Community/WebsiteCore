@@ -23,7 +23,7 @@ Two values must be set before first launch:
 
 ## The `Features` section
 
-`Features` selects capability bundles ("feature suites"). `Default` is applied on every start; additional suites can be activated per-run with CLI flags.
+`Features` selects capability bundles (「feature suites」). `Default` is applied on every start; additional suites can be activated per-run with CLI flags.
 
 ```yaml
 Features:
@@ -193,6 +193,8 @@ projects:
 
 `courses.enabled` controls course routes and APIs. `projects.enabled` controls the Projects navigation entry and route, project publishing, and project-specific rendering in the public timeline and post detail pages. Both default to `true` when their section is absent. Disabling Projects also rejects new posts carrying the reserved `项目` tag; existing posts remain ordinary posts and are still accessible through the timeline and their direct links. Project names are limited to 30 Unicode characters. Project tags are stored separately from post tags, and project introductions support Markdown (with raw HTML disabled).
 
+Project cards accept GitHub repositories and public Codeberg repositories at `https://codeberg.org/owner/repo`. Codeberg links are verified anonymously through the Codeberg API when you create or edit a project. The request uses direct HTTPS to `codeberg.org`, so the server needs outbound access to that host. Existing GitHub DNS and relay settings apply to GitHub. [Forgejo API documentation](https://forgejo.org/docs/latest/user/api/usage/)
+
 These switches are file-based and require a server restart after changing `config.yaml`.
 
 ### Bootstrap operator account (`Operator`)
@@ -320,9 +322,33 @@ github_oauth:
 
 管理员可以在「系统配置 → Web 站点 → GitHub 登录」保存开关、Client ID 和回调地址，重启后生效。密钥文件路径只从服务端 YAML 读取，相对路径以服务工作目录为准。页面只显示文件的配置状态与 GitHub 登录可用状态。启用前按 [反向代理部署示例](production.md#6-nginx-reverse-proxy-with-https) 验证 `/v1/auth/github/callback` 的请求查询参数不会进入访问日志。
 
-用户在登录或注册窗口选择 GitHub，已登录用户可在个人设置中绑定。GitHub 提供的账号标识用于登录，社区邮箱和手机号验证按原流程完成。已启用的社区两步验证仍适用于 GitHub 登录。只通过 GitHub 登录的账号需保留该绑定。
+用户在登录或注册窗口选择 GitHub，已登录用户可在个人设置中绑定。GitHub 提供的账号标识用于登录。通过 GitHub 注册的账号遵循下文的「第三方注册与手机号验证」。已启用的社区两步验证仍适用于 GitHub 登录。
 
 绑定用户的公开个人页优先显示 GitHub 的同名仓库 README，没有 README 时列出公开仓库。发言和留言可在活动标签查看。社区封停会关闭公开个人页。迁移 **0045** 提供个人设置中的 GitHub 头像同步开关，默认关闭。关闭同步或解除绑定后恢复社区头像。
+
+### Codeberg 登录
+
+在 Codeberg 的「设置 → 应用」中注册 OAuth2 应用，生产回调登记为 `https://forum.aiyf.org.cn/v1/auth/codeberg/callback`。测试站登记其浏览器实际使用的回调地址。本机测试支持 HTTP 回环地址。 [Codeberg 官方配置说明](https://docs.codeberg.org/integrations/keycloak/)
+
+部署前执行 PostgreSQL 迁移。在服务端 `config.yaml` 中配置后重启。密钥单独存放在服务账户可读的文本文件中，相对路径以服务工作目录为准。
+
+```yaml
+codeberg_oauth:
+  enabled: true
+  client_id: ""
+  callback_url: "https://forum.aiyf.org.cn/v1/auth/codeberg/callback"
+  client_secret_file: "custom/codeberg-oauth.secret"
+```
+
+Codeberg 支持绑定、登录和注册，沿用论坛的人机校验、注册开关和已有的登录二次验证。论坛仅保留 Codeberg 账号的数字标识和用户名，OAuth 令牌在授权回调中用于读取账号标识。回调路径的访问日志配置见 [反向代理部署示例](production.md#6-nginx-reverse-proxy-with-https)。
+
+### 第三方注册与手机号验证
+
+用 GitHub 或 Codeberg 创建的论坛账号可以直接用该平台登录。登录后先验证中国大陆手机号，随后才能发帖、评论、上传、使用私信和其他需登录的社区功能。验证期间可浏览公开页面。通过密码注册后再绑定第三方的已有账号，继续沿用站点原有验证规则。
+
+站内 `@用户名` 和昵称由论坛生成，第三方注册账号的昵称固定。验证手机号后，用户可以继续只用 GitHub 或 Codeberg 登录。需要备用密码时，可在「设置 → 账户安全 → 密码」将验证码发送到已绑定的手机号，设置首个论坛密码。后续改密继续使用现有的密码变更流程。
+
+部署前执行迁移 **0050–0051**，并配置 [阿里云短信](sms.md)。站点可继续使用 `account_verify.mode: email` 为密码注册用户验证邮箱。未配置短信的站点暂停新用户的第三方注册，已有绑定仍可用于登录。配置完成后重启后端服务。
 
 ### GitHub 网络回退
 
@@ -333,5 +359,24 @@ github_network:
   dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
   public_proxies: ['https://gh-proxy.org']
 ```
+
+### 账号找回
+
+配置完整的 [阿里云短信](sms.md) 和 `write_captcha.sms_scene_id` 后，登录窗口会显示「找回账号」。用户输入站内 `@用户名` 和已绑定的手机号，通过人机验证后申请短信。发送接口统一提示。验证码确认后只能在有效期内完成一次密码重置，之后重新登录。已有的 TOTP、Passkey 和第三方绑定继续生效。
+
+### Libera.Chat 登录
+
+启用 `account_security.totp_encryption_key` 后，可用独立的 Libera.Chat 机器人账号接收私聊验证。`password_file` 指向服务可读的一行文本文件，文件路径以服务工作目录为准。`realname` 应注明能在 Libera.Chat 联系到的机器人运营者或运营频道。生产部署中只启用一个使用同一机器人昵称的实例，并允许它出站连接 `irc.libera.chat:6697`。 [Libera.Chat 机器人规则](https://libera.chat/policies/)
+
+```yaml
+irc_login:
+  enabled: true
+  nickname: "StarisleBot"
+  account: "StarisleBot"
+  password_file: "custom/irc-bot.secret"
+  realname: "Starisle login bot (operator contact: #starisle)"
+```
+
+用户先在论坛开启两步验证，并在「设置 → 账户安全与登录 → Libera.Chat 账号」绑定已注册的 IRC 账号。之后可从登录窗口生成一次性指令，在已登录的 IRC 客户端私聊机器人，再完成论坛两步验证。机器人通过 Libera.Chat 的 SASL 验证自身身份，并使用服务器提供的 `account` 消息标签确认对方的已注册账号。 [Libera.Chat SASL](https://libera.chat/guides/sasl) [IRCv3 account-tag](https://ircv3.net/specs/extensions/account-tag)
 
 每项最多四个候选，按配置顺序尝试。将 `public_proxies` 设为 `[]` 可关闭第三方回退。前缀代理会接收公开 GitHub 资源的 URL。配置在服务启动时读取。[GH-Proxy 前缀格式](https://gh-proxy.com/en/docs/quick-start)

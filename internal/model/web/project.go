@@ -51,17 +51,19 @@ func (r *CreateProjectReq) Bind(c *gin.Context) error {
 
 type UpdateProjectReq struct {
 	BaseInfo `json:"-" binding:"-"`
-	ID       int64    `json:"id" binding:"required,gt=0"`
-	Title    string   `json:"title"`
-	Intro    string   `json:"intro"`
-	URL      string   `json:"url" binding:"required"`
-	Images   []string `json:"images" binding:"max=6"`
-	Tags     []string `json:"tags" binding:"max=8"`
+	ID       int64           `json:"id" binding:"required,gt=0"`
+	Title    string          `json:"title"`
+	Intro    string          `json:"intro"`
+	URL      string          `json:"url" binding:"required"`
+	Images   []string        `json:"images" binding:"max=6"`
+	Tags     []string        `json:"tags" binding:"max=8"`
+	Context  context.Context `json:"-" binding:"-"`
 }
 
 type UpdateProjectResp ms.ProjectFormated
 
 func (r *UpdateProjectReq) Bind(c *gin.Context) error {
+	r.Context = c.Request.Context()
 	return bindAny(c, r)
 }
 

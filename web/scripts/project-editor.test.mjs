@@ -27,7 +27,11 @@ const githubRepositoryModule = { exports: {} };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/utils/github-repository.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { exports: githubRepositoryModule.exports });
-const { parseGitHubRepository } = githubRepositoryModule.exports;
+const { parseProjectRepository } = githubRepositoryModule.exports;
+const textInputModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/utils/text-input.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: textInputModule.exports });
 
 function editorHarness(edit) {
   const filename = edit ? 'ProjectDetail.vue' : 'Projects.vue';
@@ -64,7 +68,7 @@ function editorHarness(edit) {
     useStoreUser: () => user,
     useMediaUpload: () => ({ beforeUpload: () => true }),
     useRoute: () => route, useRouter: () => ({ push() {} }),
-    mdTheme: () => 'light', prepareMdRender: (value) => value, parseGitHubRepository,
+    mdTheme: () => 'light', prepareMdRender: (value) => value, parseProjectRepository, ...textInputModule.exports,
     getProject: async (id) => ({ project: fixture(id) }),
     getProjects: async () => ({ list: [], pager: { total_rows: 0 } }),
     followProject: () => { const call = deferred(); followCalls.push(call); return call.promise; },
@@ -102,6 +106,18 @@ for (const edit of [false, true]) {
   await tick();
   e.open();
   validDraft(e);
+  e.draft.title = '\u200B\u2800';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30016');
+  e.draft.title = 'Project\u2028';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30029', 'single-line titles reject separators before trimming');
+  e.draft.title = 'Normal project';
+  e.draft.intro = 'Description\u202E';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30029');
+  assert.equal(e.calls.length, 0, `${label}: invalid text must preserve the unsent draft`);
+  validDraft(e);
   const initialImages = edit ? 1 : 0;
   const original = e.fileQueue.value[0];
   addURL(e, 'javascript:alert(1)');
@@ -129,7 +145,7 @@ for (const edit of [false, true]) {
   e.draft.url = 'javascript:alert(1)';
   await e.submit();
   assert.equal(e.calls.length, 0, `${label}: invalid project links must not submit`);
-  assert.equal(e.linkError.value, edit ? 'project.linkInvalid' : 'project.githubInvalid');
+  assert.equal(e.linkError.value, edit ? 'project.linkInvalid' : 'project.repositoryInvalid');
   validDraft(e);
 
   const pendingFile = { id: 'upload', name: 'file.png', status: 'uploading' };
@@ -223,7 +239,7 @@ soloRepository.open();
 soloRepository.draft.url = 'github.com.example.test/acme/repo';
 await soloRepository.submit();
 assert.equal(soloRepository.calls.length, 0);
-assert.equal(soloRepository.linkError.value, 'project.githubInvalid');
+assert.equal(soloRepository.linkError.value, 'project.repositoryInvalid');
 soloRepository.draft.url = 'github.com/acme/repo.git';
 const publishing = soloRepository.submit();
 assert.deepEqual(soloRepository.calls[0].data, { title: '', intro: '', url: 'https://github.com/acme/repo', images: [], tags: [] });
@@ -231,6 +247,15 @@ soloRepository.calls[0].resolve(fixture());
 await publishing;
 assert.equal(soloRepository.showEditor.value, false);
 soloRepository.dispose();
+
+const codebergRepository = editorHarness(false);
+codebergRepository.open();
+codebergRepository.draft.url = 'https://Codeberg.org/forgejo/forgejo.git/';
+const codebergPublish = codebergRepository.submit();
+assert.equal(codebergRepository.calls[0].data.url, 'https://codeberg.org/forgejo/forgejo');
+codebergRepository.calls[0].resolve(fixture());
+await codebergPublish;
+codebergRepository.dispose();
 
 const navigation = editorHarness(true);
 await tick();

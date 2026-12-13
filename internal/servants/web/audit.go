@@ -554,10 +554,12 @@ func (s *auditSrv) AuditAvatarAction(req *web.AdminAuditAvatarReq) error {
 	if err != nil {
 		return xerror.ServerError
 	}
-	onChangeUsernameEvent(user.ID, user.Username)
 	brief, content := "头像审核通过", "你的新头像已通过审核并生效。"
 	if req.Action == "reject" {
+		onChangeUsernameEvent(user.ID, user.Username)
 		brief, content = "头像审核未通过", "你的头像变更未通过审核。原因："+auditBriefText(req.Reason)
+	} else {
+		expireAvatarCaches(user.ID, user.Username)
 	}
 	onCreateMessageEvent(&ms.Message{ReceiverUserID: user.ID, Type: ms.MsgTypeSystem, Brief: brief, Content: content})
 	return nil

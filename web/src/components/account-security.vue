@@ -1,6 +1,5 @@
 <template>
-    <n-card v-if="showCard" :title="t('security.title')" size="small" class="security-card">
-        <div class="security-fields">
+    <div class="security-card security-fields">
             <template v-if="recoveryCodes.length">
                 <n-alert type="warning">{{ t('security.recoveryHelp') }}</n-alert>
                 <ul class="codes">
@@ -9,27 +8,31 @@
                 <n-button type="primary" @click="signInAgain">{{ t('security.recoverySaved') }}</n-button>
             </template>
             <template v-else-if="state">
-                <n-alert v-if="state.totp_enabled && !state.totp_available" type="warning">
-                    {{ t('security.notAvailable') }}
-                </n-alert>
-                <span>{{ t(state.totp_enabled ? 'security.totpOn' : 'security.totpOff') }}</span>
-                <p v-if="state.passkey_available && !passkeySupported">{{ t('security.passkeyUnsupported') }}</p>
-                <n-space v-if="!operation">
-                    <n-button v-if="state.passkey_available && passkeySupported" @click="choose('add')">
-                        {{ t('security.addPasskey') }}
-                    </n-button>
-                    <n-button v-if="state.totp_available" @click="choose(state.totp_enabled ? 'disable' : 'enable')">
+                <template v-if="section === 'totp'">
+                    <span>{{ t(state.totp_enabled ? 'security.totpOn' : 'security.totpOff') }}</span>
+                    <n-alert v-if="!state.totp_available" type="warning">{{ t('security.notAvailable') }}</n-alert>
+                    <div v-else-if="!operation">
+                        <n-button @click="choose(state.totp_enabled ? 'disable' : 'enable')">
                         {{ t(state.totp_enabled ? 'security.disable' : 'security.enable') }}
-                    </n-button>
-                </n-space>
-                <ul v-if="state.passkeys.length" class="passkeys">
-                    <li v-for="key in state.passkeys" :key="key.id">
-                        <span>{{ key.label }}</span>
-                        <n-button v-if="!operation" text @click="choose('remove', key.id)">
-                            {{ t('security.removePasskey') }}
                         </n-button>
-                    </li>
-                </ul>
+                    </div>
+                </template>
+                <template v-else>
+                    <n-alert v-if="!state.passkey_available" type="warning">{{ t('settingsPage.passkeyUnavailable') }}</n-alert>
+                    <p v-else-if="!passkeySupported">{{ t('security.passkeyUnsupported') }}</p>
+                    <ul v-if="state.passkeys.length" class="passkeys">
+                        <li v-for="key in state.passkeys" :key="key.id">
+                            <span>{{ key.label }}</span>
+                            <n-button v-if="state.passkey_available && !operation" text @click="choose('remove', key.id)">
+                                {{ t('security.removePasskey') }}
+                            </n-button>
+                        </li>
+                    </ul>
+                    <n-text v-else-if="state.passkey_available" depth="3">{{ t('settingsPage.noPasskeys') }}</n-text>
+                    <div v-if="state.passkey_available && passkeySupported && !operation">
+                        <n-button @click="choose('add')">{{ t('security.addPasskey') }}</n-button>
+                    </div>
+                </template>
                 <template v-if="setup">
                     <p>{{ t('security.setupHelp') }}</p>
                     <code class="setup-code">{{ setup.secret }}</code>
@@ -59,12 +62,13 @@
                     </n-space>
                 </template>
             </template>
-        </div>
-    </n-card>
+            <n-spin v-else-if="loadingStatus" :aria-label="t('settingsPage.loading')" />
+            <n-alert v-else type="warning">{{ t('security.notAvailable') }}</n-alert>
+    </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useStoreMain } from '@/store/main';
@@ -75,11 +79,14 @@ import {
 } from '@/utils/account-security';
 
 type Operation = 'add' | 'remove' | 'enable' | 'disable';
+defineProps<{ section: 'passkeys' | 'totp' }>();
+const emit = defineEmits<{ working: [value: boolean] }>();
 const { t } = useI18n();
 const main = useStoreMain();
 const user = useStoreUser();
 const router = useRouter();
 const state = ref<SecurityStatus>();
+const loadingStatus = ref(true);
 const operation = ref<Operation>();
 const passkeySupported = supportsPasskeys();
 const selected = ref('');
@@ -90,8 +97,7 @@ const enrollCode = ref('');
 const busy = ref(false);
 const setup = ref<TOTPSetup>();
 const recoveryCodes = ref<string[]>([]);
-const showCard = computed(() => !!state.value && (state.value.passkey_available
-    || state.value.totp_available || state.value.totp_enabled || state.value.passkeys.length > 0));
+watch(() => busy.value || recoveryCodes.value.length > 0, value => emit('working', value));
 const canSubmit = computed(() => !!password.value && (!state.value?.totp_enabled || !!proofCode.value.trim())
     && (operation.value !== 'add' || !!label.value.trim()));
 const operationLabel = computed(() => ({
@@ -101,6 +107,7 @@ const operationLabel = computed(() => ({
 
 async function refresh() {
   try { state.value = await securityStatus(); } catch { /* Request layer reports failure. */ }
+  finally { loadingStatus.value = false; }
 }
 onMounted(refresh);
 function clear() {
@@ -146,8 +153,8 @@ async function submit() {
       await signInAgain();
     }
   } catch (error) {
-    if (error instanceof DOMException && error.name !== 'NotAllowedError' && error.name !== 'AbortError') {
-      window.$message.error(t('security.passkeyError'));
+    if (error instanceof DOMException && error.name !== 'AbortError') {
+      window.$message.error(t(error.name === 'NotAllowedError' ? 'settingsPage.passkeyNotCompleted' : 'security.passkeyError'));
     }
   } finally {
     password.value = '';
@@ -170,7 +177,6 @@ async function submitSetup() {
 </script>
 
 <style scoped>
-.security-card { margin-bottom: 12px; }
 .security-fields { display: grid; gap: 12px; }
 .passkeys, .codes { margin: 0; padding-inline-start: 22px; }
 .passkeys li { margin-block: 4px; overflow-wrap: anywhere; }

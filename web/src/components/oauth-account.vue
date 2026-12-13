@@ -1,11 +1,11 @@
 <template>
-  <n-card v-if="status?.available || status?.linked" :title="t('githubOAuth.account')" size="small" class="github-account-card">
+  <div v-if="status?.available || status?.linked" :class="`${provider}-account-card`">
     <p v-if="status.linked" class="github-account-status">
-      {{ status.login ? t('githubOAuth.connectedAs', { login: `@${status.login}` }) : t('githubOAuth.connected') }}
+      {{ status.login ? text('connectedAs', { login: `@${status.login}` }) : text('connected') }}
     </p>
-    <p v-else class="github-account-status">{{ t('githubOAuth.disconnected') }}</p>
-    <p v-if="status.linked && !status.can_unlink" class="github-account-status">{{ t('githubOAuth.onlySignIn') }}</p>
-    <div v-if="status.linked" class="github-avatar-sync">
+    <p v-else class="github-account-status">{{ text('disconnected') }}</p>
+    <p v-if="status.linked && !status.can_unlink" class="github-account-status">{{ text('onlySignIn') }}</p>
+    <div v-if="provider === 'github' && status.linked" class="github-avatar-sync">
       <div>
         <div>{{ t('githubOAuth.avatarSync') }}</div>
         <n-text depth="3">{{ t('githubOAuth.avatarSyncHelp') }}</n-text>
@@ -33,17 +33,18 @@
         <n-button :disabled="busy" @click="clear">{{ t('common.cancel') }}</n-button>
         <n-button attr-type="submit" :type="operation === 'link' ? 'primary' : 'error'" :loading="busy"
           :disabled="!password || (status.totp_enabled && !code.trim())">
-          {{ operation === 'link' ? t('githubOAuth.authorize') : t('githubOAuth.confirmUnlink') }}
+          {{ text(operation === 'link' ? 'authorize' : 'confirmUnlink') }}
         </n-button>
       </div>
     </form>
     <n-button v-else-if="status.available && !status.linked && status.has_password" @click="operation = 'link'">
-      {{ t('githubOAuth.link') }}
+      {{ text('link') }}
     </n-button>
     <n-button v-else-if="status.linked && status.can_unlink" :disabled="savingAvatar" @click="operation = 'unlink'">
-      {{ t('githubOAuth.unlink') }}
+      {{ text('unlink') }}
     </n-button>
-  </n-card>
+  </div>
+  <n-alert v-else type="warning">{{ text('unavailable') }}</n-alert>
 </template>
 
 <script setup lang="ts">
@@ -51,42 +52,32 @@ import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useMessage } from 'naive-ui';
-import { getGitHubLink, openGitHubAuthorization, setGitHubAvatarSync, startGitHubLink, unlinkGitHub, type GitHubLink } from '@/api/github-oauth';
+import { openGitHubAuthorization, setGitHubAvatarSync, startGitHubLink, unlinkGitHub, type GitHubLink } from '@/api/github-oauth';
+import { openCodebergAuthorization, startCodebergLink, unlinkCodeberg } from '@/api/codeberg-oauth';
+import type { OAuthProvider } from '@/api/oauth';
 import { useStoreMain } from '@/store/main';
 import { useStoreUser } from '@/store/user';
 
-const emit = defineEmits<{
-  'update:hasPassword': [value: boolean | undefined];
-  'update:avatarSync': [enabled: boolean];
-}>();
+const emit = defineEmits<{ working: [value: boolean] }>();
+const props = defineProps<{ provider: OAuthProvider }>();
 const { t } = useI18n();
 const router = useRouter();
 const message = useMessage();
 const main = useStoreMain();
 const user = useStoreUser();
-const status = ref<GitHubLink>();
+const status = defineModel<GitHubLink>('status');
 const operation = ref<'link' | 'unlink'>();
 const password = ref('');
 const code = ref('');
 const busy = ref(false);
 const savingAvatar = ref(false);
 
-watch(() => user.userInfo.id, async (id, _previous, onCleanup) => {
-  status.value = undefined;
-  clear();
-  emit('update:hasPassword', undefined);
-  emit('update:avatarSync', false);
-  if (!id) return;
-  let cancelled = false;
-  onCleanup(() => { cancelled = true; });
-  try {
-    const current = await getGitHubLink();
-    if (cancelled) return;
-    status.value = current;
-    emit('update:hasPassword', current.has_password);
-    emit('update:avatarSync', current.avatar_sync === true);
-  } catch { /* The request layer reports errors. */ }
-}, { immediate: true });
+watch(() => busy.value || savingAvatar.value, value => emit('working', value));
+
+function text(key: string, params: Record<string, string> = {}) {
+  const namespace = props.provider === 'github' ? 'githubOAuth' : 'codebergOAuth';
+  return t(`${namespace}.${key}`, params);
+}
 
 function clear() {
   operation.value = undefined;
@@ -97,14 +88,13 @@ function clear() {
 async function updateAvatarSync(enabled: boolean) {
   const previous = status.value;
   const userID = user.userInfo.id;
-  if (!previous?.linked || savingAvatar.value || operation.value || enabled === previous.avatar_sync) return;
+  if (props.provider !== 'github' || !previous?.linked || savingAvatar.value || operation.value || enabled === previous.avatar_sync) return;
   savingAvatar.value = true;
   try {
     const result = await setGitHubAvatarSync(enabled);
     if (user.userInfo.id !== userID || status.value !== previous) return;
     status.value = { ...previous, avatar_sync: result.avatar_sync };
     user.userInfo.avatar = result.avatar;
-    emit('update:avatarSync', result.avatar_sync);
   } catch { /* The request layer reports errors. */ } finally {
     savingAvatar.value = false;
   }
@@ -116,12 +106,16 @@ async function submit() {
   const proof = { password: password.value, code: code.value.trim() || undefined };
   busy.value = true;
   try {
+    const github = props.provider === 'github';
     if (action === 'link') {
-      const { url } = await startGitHubLink(proof);
-      if (!openGitHubAuthorization(url)) message.error(t('githubOAuth.unavailable'));
+      const start = github ? startGitHubLink : startCodebergLink;
+      const open = github ? openGitHubAuthorization : openCodebergAuthorization;
+      const { url } = await start(proof);
+      if (!open(url)) message.error(text('unavailable'));
     } else {
-      await unlinkGitHub(proof);
-      message.success(t('githubOAuth.unlinked'));
+      const unlink = github ? unlinkGitHub : unlinkCodeberg;
+      await unlink(proof);
+      message.success(text('unlinked'));
       user.userLogout();
       await router.replace({ name: 'home' });
       main.triggerAuthKey('signin');

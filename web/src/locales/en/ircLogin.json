@@ -1,0 +1,19 @@
+{
+  "account": "Libera.Chat account",
+  "accountName": "Registered Libera.Chat account name",
+  "signIn": "Sign in with Libera.Chat",
+  "signInHelp": "Message the bot from your linked Libera.Chat account, then enter your forum two-step verification code.",
+  "linkHelp": "Enable forum two-step verification and have your forum password ready to link an IRC account.",
+  "start": "Generate verification command",
+  "sendMessage": "Send this command in a private message to {bot} from your signed-in Libera.Chat client within {minutes} minutes.",
+  "command": "IRC private message command",
+  "copy": "Copy command",
+  "checkMessage": "I sent it",
+  "pending": "The bot has not received a matching message. Check that your IRC account is signed in.",
+  "unavailable": "The IRC bot is temporarily unavailable.",
+  "linked": "Linked to {account}",
+  "unlink": "Unlink account",
+  "unlinkHelp": "To unlink this account, confirm your forum password and use your authenticator if enabled.",
+  "unlinked": "The Libera.Chat account has been unlinked.",
+  "copyManually": "Select and copy the command."
+}

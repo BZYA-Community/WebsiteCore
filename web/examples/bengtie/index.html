@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>崩铁</title>
+    <link rel="stylesheet" href="./station.css" />
+    <script src="./station.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main" data-text="skip">跳到内容</a>
+    <header class="station-header">
+      <div class="station-header-inner">
+        <a class="brand" href="#home">
+          <span class="brand-emblem" aria-hidden="true"></span>
+          <span data-text="brand">崩铁</span>
+        </a>
+        <div class="utilities">
+          <button type="button" data-native="setting" data-text="setting">设置</button>
+          <button class="native-button" type="button" data-native="home" data-text="nativeHome">原版首页</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <nav class="nav" aria-label="站内导航">
+        <a href="#home" data-route="home" aria-current="page">
+          <span class="section-mark mark-overview" aria-hidden="true"></span><span data-text="overview">总览</span>
+        </a>
+        <a href="#courses" data-route="courses" hidden>
+          <span class="section-mark mark-courses" aria-hidden="true"></span><span data-text="courses">课程</span>
+        </a>
+        <a href="#columns" data-route="columns" hidden>
+          <span class="section-mark mark-columns" aria-hidden="true"></span><span data-text="columns">专栏</span>
+        </a>
+      </nav>
+      <main id="main" tabindex="-1">
+      <section id="home" class="page" aria-labelledby="main-heading">
+        <div class="page-heading">
+          <h1 id="main-heading">动态与项目</h1>
+          <button type="button" class="text-button project-jump" id="jump-projects" data-text="projects" hidden>开源项目</button>
+        </div>
+        <div class="home-layout" id="home-layout">
+          <section class="dispatch" id="dispatch-panel" aria-labelledby="feed-heading">
+            <div class="section-header">
+              <h2 id="feed-heading" data-text="latest">最新动态</h2>
+              <div class="section-controls">
+                <button type="button" class="text-button" id="refresh" data-text="refresh">刷新</button>
+                <button type="button" class="text-button" data-native="compose-md" data-text="write">发长文</button>
+              </div>
+            </div>
+            <div class="ticket-grid" id="feed" aria-live="polite"></div>
+            <button type="button" class="more-button" id="more" data-text="more" hidden>更多动态</button>
+          </section>
+          <aside class="registry" id="projects-panel" aria-labelledby="projects-heading" hidden>
+            <div class="section-header">
+              <h2 id="projects-heading" data-text="projects" tabindex="-1">开源项目</h2>
+              <button type="button" data-native="projects" class="text-button" data-text="projectDirectory">项目目录</button>
+            </div>
+            <div id="projects" aria-live="polite"></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="page catalogue" id="catalogue" aria-labelledby="catalogue-heading" hidden>
+        <div class="page-heading catalogue-header">
+          <h1 id="catalogue-heading"></h1>
+          <button type="button" class="text-button" id="native-directory" data-text="nativeOpen">在原版站点浏览</button>
+        </div>
+        <div class="ticket-grid catalogue-items" id="catalogue-items" aria-live="polite"></div>
+      </section>
+      <section class="page detail" id="details" aria-label="内容详情" hidden>
+        <div class="page-heading detail-controls">
+          <a class="text-button" id="detail-return" href="#home" data-text="back">返回总览</a>
+          <button type="button" class="text-button" id="detail-native" data-text="nativeOpen">在原版站点浏览</button>
+        </div>
+        <div id="detail-content" aria-live="polite"></div>
+      </section>
+      <p class="status notice" id="bridge-status" role="status" hidden></p>
+      </main>
+    </div>
+  </body>
+</html>

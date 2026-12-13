@@ -19,6 +19,9 @@ declare namespace Item {
     phone?: string;
     email?: string;
     contact_verified?: boolean;
+    phone_verified?: boolean;
+    oauth_phone_required?: boolean;
+    has_password?: boolean;
     github_linked?: boolean;
     /** 激活码 */
     activation?: string;
