@@ -7,9 +7,11 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/application/columnindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
+	"github.com/BZYA-Community/WebsiteCore/internal/moderation"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -48,10 +50,14 @@ type reviewAssigneePicker func(*gorm.DB, *ms.ReviewTask) (int64, error)
 // the same transaction. The caller locks reviewPolicyLock before content rows.
 // A failed assignment/log write then rolls back the complete submission.
 func enqueueReviewTx(tx *gorm.DB, kind string, targetID int64, deadline time.Duration) error {
-	return enqueueReviewWithPickerTx(tx, kind, targetID, deadline, pickReviewAssignee)
+	return enqueueReviewPolicyTx(tx, kind, targetID, deadline, pickReviewAssignee, conf.AIModerationEnabled())
 }
 
 func enqueueReviewWithPickerTx(tx *gorm.DB, kind string, targetID int64, deadline time.Duration, pick reviewAssigneePicker) error {
+	return enqueueReviewPolicyTx(tx, kind, targetID, deadline, pick, false)
+}
+
+func enqueueReviewPolicyTx(tx *gorm.DB, kind string, targetID int64, deadline time.Duration, pick reviewAssigneePicker, screen bool) error {
 	if !validReviewKind(kind) || targetID <= 0 || deadline <= 0 {
 		return authz.ErrInvalid
 	}
@@ -71,6 +77,15 @@ func enqueueReviewWithPickerTx(tx *gorm.DB, kind string, targetID int64, deadlin
 		}
 		return nil
 	}
+	if screen {
+		input, err := loadAIReviewInput(tx, &ms.ReviewTask{Kind: kind, TargetID: targetID, AuthorID: subject.AuthorID}, subject)
+		if err != nil {
+			return err
+		}
+		if input.HasForbiddenText() {
+			return moderation.ErrForbiddenWord
+		}
+	}
 	if task.ID > 0 && task.State == ms.ReviewPending && task.Snapshot == subject.Snapshot {
 		return nil
 	}
@@ -87,6 +102,7 @@ func enqueueReviewWithPickerTx(tx *gorm.DB, kind string, targetID int64, deadlin
 		task.Revision++
 		task.State, task.Snapshot = ms.ReviewPending, subject.Snapshot
 		task.AssigneeID, task.PreviousAssigneeID, task.AssignedOn, task.DeadlineOn, task.CompletedOn = 0, 0, 0, 0, 0
+		task.AILeaseToken, task.AIRetryOn, task.AIAttempts = "", 0, 0
 		task.ModifiedOn = now
 		if err := tx.Save(&task).Error; err != nil {
 			return err
@@ -99,6 +115,9 @@ func enqueueReviewWithPickerTx(tx *gorm.DB, kind string, targetID int64, deadlin
 }
 
 func pickReviewAssignee(tx *gorm.DB, task *ms.ReviewTask) (int64, error) {
+	if conf.AIModerationEnabled() {
+		return 0, nil
+	}
 	var ids []int64
 	if err := dbr.EligibleReviewers(tx).Where("id <> ? AND id <> ?", task.AuthorID, task.PreviousAssigneeID).
 		Order("random()").Limit(1).Pluck("id", &ids).Error; err != nil {
@@ -125,6 +144,7 @@ func assignReviewTask(tx *gorm.DB, task *ms.ReviewTask, deadline time.Duration, 
 
 func cancelReviewTask(tx *gorm.DB, task *ms.ReviewTask, now int64) error {
 	task.State, task.CompletedOn, task.ModifiedOn = ms.ReviewCancelled, now, now
+	task.AILeaseToken, task.AIRetryOn = "", 0
 	if err := tx.Save(task).Error; err != nil {
 		return err
 	}

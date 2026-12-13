@@ -9,10 +9,11 @@ import (
 )
 
 type routeRule struct {
-	All          []string
-	Any          []string
-	Login        bool
-	OperatorOnly bool
+	All                  []string
+	Any                  []string
+	Login                bool
+	OperatorOnly         bool
+	OAuthPhoneOnboarding bool
 }
 
 // Every protected route is explicit; a new route without a policy fails closed.
@@ -25,20 +26,31 @@ var routeRules = func() map[string]routeRule {
 	}
 	add(authz.PostView, false, "GET /v1/posts", "GET /v1/project", "GET /v1/projects", "GET /v1/user/posts", "GET /v1/user/profile", "GET /v1/tags", "GET /v1/post/comments", "GET /v1/post", "GET /v1/user/follows", "GET /v1/user/followings")
 	add(authz.PostView, false, "GET /v1/user/github-profile")
-	add(authz.PostView, true, "GET /v1/attachment", "GET /v1/user/collections", "GET /v1/user/stars", "GET /v1/post/star", "GET /v1/post/collection", "GET /v1/suggest/tags", "GET /v1/suggest/users", "GET /v1/trends/index")
-	add(authz.ProfileEdit, true, "GET /v1/user/info", "GET /v1/user/messages", "POST /v1/user/message/read", "POST /v1/user/message/readall", "POST /v1/user/phone", "POST /v1/user/password", "POST /v1/user/nickname", "POST /v1/user/avatar", "GET /v1/user/msgcount/unread", "GET /v1/user/chat/contacts", "GET /v1/user/chat/history")
-	// Session introspection remains available even when all feature grants are revoked.
-	rules["GET /v1/user/info"] = routeRule{Login: true}
-	add(authz.ProfileEdit, true, "POST /v1/user/github/avatar")
-	for _, route := range []string{"GET /v1/user/security",
-		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
-		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove",
-		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink"} {
+	add(authz.PostView, false, "GET /v1/user/ui-config/shared")
+	for _, route := range []string{
+		"GET /v1/user/ui-config", "PUT /v1/user/ui-config",
+		"GET /v1/user/ui-bundle", "PUT /v1/user/ui-bundle", "PUT /v1/user/ui-bundle/preference", "DELETE /v1/user/ui-bundle",
+	} {
 		rules[route] = routeRule{Login: true}
 	}
-	rules["POST /v1/user/contact/code"] = routeRule{Login: true}
-	rules["GET /v1/write-captcha/sms"] = routeRule{Login: true}
-	rules["POST /v1/user/contact/verify"] = routeRule{Login: true}
+	add(authz.PostView, true, "GET /v1/attachment", "GET /v1/user/collections", "GET /v1/user/stars", "GET /v1/post/star", "GET /v1/post/collection", "GET /v1/suggest/tags", "GET /v1/suggest/users", "GET /v1/trends/index")
+	add(authz.ProfileEdit, true, "GET /v1/user/info", "GET /v1/user/messages", "POST /v1/user/message/read", "POST /v1/user/message/readall", "POST /v1/user/phone", "POST /v1/user/password", "POST /v1/user/nickname", "POST /v1/user/avatar", "GET /v1/user/msgcount/unread", "GET /v1/user/chat/contacts", "GET /v1/user/chat/history")
+	add(authz.ProfileEdit, true, "POST /v1/user/github/avatar")
+	for _, route := range []string{
+		"POST /v1/user/security/password/code", "POST /v1/user/security/password",
+		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
+		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove",
+		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink",
+		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink",
+		"GET /v1/user/irc", "POST /v1/user/irc/start", "POST /v1/user/irc/finish", "POST /v1/user/irc/unlink"} {
+		rules[route] = routeRule{Login: true}
+	}
+	for _, route := range []string{
+		"GET /v1/user/info", "GET /v1/user/security", "GET /v1/write-captcha/sms",
+		"POST /v1/user/contact/code", "POST /v1/user/contact/verify",
+	} {
+		rules[route] = routeRule{Login: true, OAuthPhoneOnboarding: true}
+	}
 	add(authz.PostCreate, true, "POST /v1/post", "POST /v1/post/visibility", "GET /v1/write-captcha/post")
 	rules["POST /v1/project"] = routeRule{All: []string{authz.PostCreate, authz.ContentUpload}, Login: true}
 	rules["POST /v1/project/update"] = routeRule{All: []string{authz.PostCreate, authz.ContentUpload}, Login: true}
@@ -68,6 +80,9 @@ var routeRules = func() map[string]routeRule {
 	add(authz.UserManage, true, "POST /v1/admin/user/status", "GET /v1/admin/user/list", "GET /v1/admin/user/detail", "POST /v1/admin/user/delete")
 	rules["GET /v1/admin/user/phones/export"] = routeRule{All: []string{authz.UserManage}, Login: true, OperatorOnly: true}
 	add(authz.SiteManage, true, "GET /v1/admin/site/status", "GET /v1/admin/site/profile", "POST /v1/admin/site/profile", "GET /v1/admin/settings/schema", "GET /v1/admin/settings/values", "POST /v1/admin/settings/save", "GET /v1/sync/index")
+	for _, route := range []string{"GET /v1/admin/ops", "POST /v1/admin/ops/cache/refresh", "POST /v1/admin/ops/sql"} {
+		rules[route] = routeRule{All: []string{authz.SiteManage}, Login: true, OperatorOnly: true}
+	}
 	add(authz.IdentityManage, true, "POST /v1/admin/identity/groups", "DELETE /v1/admin/identity/groups", "GET /v1/admin/identity/permissions", "GET /v1/admin/identity/logs", "POST /v1/admin/user/identity")
 	rules["GET /v1/admin/identity/groups"] = routeRule{Any: []string{authz.UserManage, authz.IdentityManage}, Login: true}
 	rules["POST /v1/user/chat/send"] = routeRule{Any: []string{authz.MessageInitiate, authz.MessageReply}, Login: true}
@@ -122,6 +137,11 @@ func authorizeWith(load func(...*ms.User) error) gin.HandlerFunc {
 		value, _ := c.Get("USER")
 		user, _ := value.(*ms.User)
 		loggedIn := user != nil && user.Model != nil && user.ID > 0
+		if exists && rule.Login && !rule.OAuthPhoneOnboarding && user.OAuthPhonePending() {
+			app.NewResponse(c).ToErrorResponse(_errAccountNoPhoneBind)
+			c.Abort()
+			return
+		}
 		if exists && user == nil && !rule.Login {
 			user = &ms.User{Status: ms.UserStatusNormal}
 			if err := load(user); err != nil {

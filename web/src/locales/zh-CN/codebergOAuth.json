@@ -1,0 +1,19 @@
+{
+  "signIn": "使用 Codeberg 登录",
+  "signUp": "使用 Codeberg 注册",
+  "account": "Codeberg 账号",
+  "connectedAs": "已绑定 {login}",
+  "connected": "已绑定 Codeberg 账号",
+  "disconnected": "尚未绑定 Codeberg 账号",
+  "onlySignIn": "Codeberg 是此账号唯一的登录方式。",
+  "link": "绑定 Codeberg",
+  "unlink": "解除 Codeberg 绑定",
+  "authorize": "前往 Codeberg 授权",
+  "confirmUnlink": "确认解除绑定",
+  "linked": "已绑定 Codeberg 账号。",
+  "unlinked": "已解除 Codeberg 绑定，请重新登录。",
+  "callbackTitle": "Codeberg 授权",
+  "finishing": "正在完成 Codeberg 授权…",
+  "failed": "Codeberg 授权未完成，请重试。",
+  "unavailable": "Codeberg 授权暂不可用。"
+}

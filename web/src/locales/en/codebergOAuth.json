@@ -1,0 +1,19 @@
+{
+  "signIn": "Sign in with Codeberg",
+  "signUp": "Sign up with Codeberg",
+  "account": "Codeberg account",
+  "connectedAs": "Connected to {login}",
+  "connected": "Codeberg account connected",
+  "disconnected": "No Codeberg account connected",
+  "onlySignIn": "Codeberg is the only way to sign in to this account.",
+  "link": "Connect Codeberg",
+  "unlink": "Disconnect Codeberg",
+  "authorize": "Continue to Codeberg",
+  "confirmUnlink": "Confirm disconnection",
+  "linked": "Codeberg account connected.",
+  "unlinked": "Codeberg account disconnected. Sign in again to continue.",
+  "callbackTitle": "Codeberg authorization",
+  "finishing": "Completing Codeberg authorization…",
+  "failed": "Codeberg authorization could not be completed. Try again.",
+  "unavailable": "Codeberg authorization is temporarily unavailable."
+}

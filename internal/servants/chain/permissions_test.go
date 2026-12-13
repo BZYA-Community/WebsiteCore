@@ -19,6 +19,10 @@ import (
 
 func TestRouteAuthorization(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	unverifiedOAuth := &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, OAuthSignup: true,
+		Email: "oauth@example.test", Permissions: []string{authz.PostView, authz.ProfileEdit, authz.PostCreate}}
+	verifiedOAuth := *unverifiedOAuth
+	verifiedOAuth.Phone = "13800000000"
 	for _, tc := range []struct {
 		name, method, path string
 		user               *ms.User
@@ -27,6 +31,14 @@ func TestRouteAuthorization(t *testing.T) {
 		want               bool
 	}{
 		{name: "guest public feed", method: "GET", path: "/v1/posts", guest: []string{authz.PostView}, want: true},
+		{name: "OAuth user can read public feed while phone is unverified", method: "GET", path: "/v1/posts", user: unverifiedOAuth, want: true},
+		{name: "OAuth user can load account info while phone is unverified", method: "GET", path: "/v1/user/info", user: unverifiedOAuth, want: true},
+		{name: "OAuth user can request phone verification", method: "POST", path: "/v1/user/contact/code", user: unverifiedOAuth, want: true},
+		{name: "verified email and explicit grants do not replace phone for OAuth signup", method: "POST", path: "/v1/post", user: unverifiedOAuth},
+		{name: "OAuth user cannot read private messages before phone verification", method: "GET", path: "/v1/user/chat/history", user: unverifiedOAuth},
+		{name: "OAuth user cannot set a first password before phone verification", method: "POST", path: "/v1/user/security/password", user: unverifiedOAuth},
+		{name: "OAuth user can post with permission after phone verification", method: "POST", path: "/v1/post", user: &verifiedOAuth, want: true},
+		{name: "OAuth user can set the first password after phone verification", method: "POST", path: "/v1/user/security/password", user: &verifiedOAuth, want: true},
 		{name: "guest permission removed", method: "GET", path: "/v1/posts"},
 		{name: "guest cannot mint encrypted scenes", method: "GET", path: "/v1/write-captcha/post", guest: []string{authz.PostCreate}},
 		{name: "poster cannot mint comment scene", method: "GET", path: "/v1/write-captcha/comment", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.PostCreate}}},
@@ -35,6 +47,8 @@ func TestRouteAuthorization(t *testing.T) {
 		{name: "guest cannot view GitHub connection status", method: "GET", path: "/v1/user/github"},
 		{name: "guest cannot start GitHub binding", method: "POST", path: "/v1/user/github/start"},
 		{name: "active user can manage own GitHub binding without feature grants", method: "POST", path: "/v1/user/github/unlink", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}, want: true},
+		{name: "guest cannot upload a frontend bundle", method: "PUT", path: "/v1/user/ui-bundle"},
+		{name: "active user can upload their bundle without feature grants", method: "PUT", path: "/v1/user/ui-bundle", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}, want: true},
 		{name: "GitHub avatar needs profile edit permission", method: "POST", path: "/v1/user/github/avatar", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}},
 		{name: "profile editor can choose their GitHub avatar", method: "POST", path: "/v1/user/github/avatar", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.ProfileEdit}}, want: true},
 		{name: "database failure denies guest", method: "GET", path: "/v1/posts", loadErr: errors.New("unavailable")},
@@ -48,6 +62,10 @@ func TestRouteAuthorization(t *testing.T) {
 		{name: "guest cannot export phones", method: "GET", path: "/v1/admin/user/phones/export"},
 		{name: "delegated user manager cannot export phones", method: "GET", path: "/v1/admin/user/phones/export", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.UserManage}}},
 		{name: "operator can export phones", method: "GET", path: "/v1/admin/user/phones/export", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, IsOperator: true}, want: true},
+		{name: "delegated site manager cannot refresh Redis", method: "POST", path: "/v1/admin/ops/cache/refresh", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.SiteManage}}},
+		{name: "guest cannot use the SQL workbench", method: "POST", path: "/v1/admin/ops/sql", guest: []string{authz.SiteManage}},
+		{name: "operator can refresh Redis", method: "POST", path: "/v1/admin/ops/cache/refresh", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, IsOperator: true}, want: true},
+		{name: "operator can use the SQL workbench", method: "POST", path: "/v1/admin/ops/sql", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, IsOperator: true}, want: true},
 		{name: "banned operator cannot export phones", method: "GET", path: "/v1/admin/user/phones/export", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusClosed, IsOperator: true}},
 		{name: "deleted operator cannot export phones", method: "GET", path: "/v1/admin/user/phones/export", user: &ms.User{Model: &ms.Model{ID: 1, IsDel: 1}, Status: ms.UserStatusNormal, IsOperator: true}},
 		{name: "unknown route denies operator", method: "POST", path: "/v1/forgotten", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, IsOperator: true}},
@@ -83,12 +101,24 @@ func TestEveryProtectedRouteHasPolicy(t *testing.T) {
 	// in the web servant rather than by the resource-route generator.
 	found := map[string]bool{"GET /v1/write-captcha/post": true, "GET /v1/write-captcha/comment": true, "GET /v1/write-captcha/sms": true}
 	for _, route := range []string{"GET /v1/user/security",
+		"POST /v1/user/security/password/code", "POST /v1/user/security/password",
 		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
 		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove",
-		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink", "POST /v1/user/github/avatar"} {
+		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink", "POST /v1/user/github/avatar",
+		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink",
+		"GET /v1/user/irc", "POST /v1/user/irc/start", "POST /v1/user/irc/finish", "POST /v1/user/irc/unlink",
+		"GET /v1/user/ui-config", "PUT /v1/user/ui-config",
+		"GET /v1/user/ui-bundle", "PUT /v1/user/ui-bundle", "PUT /v1/user/ui-bundle/preference", "DELETE /v1/user/ui-bundle"} {
 		found[route] = true
 		if !routeRules[route].Login {
-			t.Errorf("account security route does not require login: %s", route)
+			t.Errorf("account route does not require login: %s", route)
+		}
+	}
+	found["GET /v1/user/ui-config/shared"] = true
+	for _, route := range []string{"GET /v1/admin/ops", "POST /v1/admin/ops/cache/refresh", "POST /v1/admin/ops/sql"} {
+		found[route] = true
+		if rule := routeRules[route]; !rule.Login || !rule.OperatorOnly {
+			t.Errorf("ops route does not require an operator: %s", route)
 		}
 	}
 	for _, path := range files {

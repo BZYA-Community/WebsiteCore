@@ -48,6 +48,9 @@ type pushAllPostToSearchEvent struct {
 }
 
 func OnCacheRespEvent(ac core.AppCache, key string, data any, expire int64) {
+	if key == "" {
+		return
+	}
 	events.OnEvent(&CacheRespEvent{
 		ac:     ac,
 		key:    key,

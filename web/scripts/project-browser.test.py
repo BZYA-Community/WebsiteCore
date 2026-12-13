@@ -29,7 +29,7 @@ WIDTHS = (1920, 1600, 1366, 1200, 1000, 821, 375)
 TITLE = "CommunityProjectShowcase2026XY"
 SECOND_TITLE = "Second fixture project"
 GITHUB_REPOSITORY = "https://github.com/BZYA-Community/WebsiteCore"
-GITHUB_PLACEHOLDER = "https://github.com/owner/repo"
+REPOSITORY_LABEL = "GitHub or Codeberg repository"
 TAGS = ["AI/ML", "Web", "Mobile", "Hardware", "Data", "In Progress", "Completed", "Recruiting"]
 IMAGE_ORIGIN = "https://images.example.test"
 PERMISSIONS = ["post.view", "post.create", "content.upload", "community.interact", "profile.edit"]
@@ -278,11 +278,16 @@ async def remove_first_image(modal):
     await expect(files).to_have_count(before - 1)
 
 
+def repository_field(modal):
+    # Naive UI renders the label as a sibling without a form-control association.
+    return modal.locator(".n-form-item").filter(has_text=REPOSITORY_LABEL).get_by_role("textbox")
+
+
 async def fill_create(page, modal):
     await modal.get_by_placeholder("Give your project a clear name", exact=True).fill(TITLE)
     editor = modal.locator(".cm-content[contenteditable='true']")
     await editor.fill(PROJECT["intro"])
-    await modal.get_by_placeholder(GITHUB_PLACEHOLDER, exact=True).fill(PROJECT["url"])
+    await repository_field(modal).fill(PROJECT["url"])
     # Exercise the actual Naive UI tag picker, not component internals.
     tag_input = modal.locator(".tags-select input")
     for tag in TAGS:
@@ -356,30 +361,42 @@ async def create_flow(bvt, page, fixtures):
     await expect(page.locator(".project-card")).to_have_count(3)
 
 
-async def github_url_flow(bvt, page, fixtures):
+async def assert_repository_link(container, provider, canonical):
+    link = container.get_by_role("link", name=f"Open repository on {provider}")
+    if provider == "GitHub":
+        await expect(link).to_have_attribute("href", canonical)
+    else:
+        await expect(link).to_have_attribute("href", re.compile(r"^#/external-link\?"))
+        destination = urlsplit(await link.get_attribute("href")).fragment
+        assert parse_qs(urlsplit(destination).query)["url"] == [canonical]
+
+
+async def repository_url_flow(bvt, page, fixtures, provider, domain, submitted):
     await page.goto(bvt.base + "/#/projects")
     modal = await open_create(page)
-    field = modal.get_by_placeholder(GITHUB_PLACEHOLDER, exact=True)
+    field = repository_field(modal)
     publish = modal.get_by_role("button", name="Publish project", exact=True)
-    await field.fill("https://github.com.example.test/acme/repo")
+    await field.fill(f"https://{domain}.example.test/acme/repo")
     await publish.click()
-    await expect(modal.get_by_text("Enter the address of a GitHub repository")).to_be_visible()
+    await expect(modal.get_by_text("Enter a GitHub or Codeberg repository URL", exact=True)).to_be_visible()
     assert not fixtures.writes
-    await field.fill("github.com/example-org/example-repo.git/")
-    preview = modal.locator(".github-repository")
+    await field.fill(submitted)
+    card_selector = f'[data-provider="{provider.lower()}"]'
+    preview = modal.locator(card_selector)
     await expect(preview.get_by_text("example-repo", exact=True)).to_be_visible()
-    await bvt.widths(page, "GitHub preview", [".project-editor", ".github-repository"], ".project-editor")
+    await expect(preview.get_by_text(provider, exact=True)).to_be_visible()
+    await bvt.widths(page, f"{provider} preview", [".project-editor", card_selector], ".project-editor")
     await publish.click()
     await expect(modal).not_to_be_visible()
-    canonical = "https://github.com/example-org/example-repo"
+    canonical = f"https://{domain}/example-org/example-repo"
     assert fixtures.writes == [{"path": "/v1/project", "payload": {
         "url": canonical, "title": "", "intro": "", "images": [], "tags": [],
     }}]
     card = page.locator(".project-card").filter(has_text="example-repo")
-    await expect(card.get_by_role("link", name="Open repository on GitHub")).to_have_attribute("href", canonical)
+    await assert_repository_link(card.locator(card_selector), provider, canonical)
     await card.get_by_role("button", name="View project", exact=True).click()
     await expect(page.get_by_role("heading", name="example-repo", exact=True)).to_be_visible()
-    await expect(page.get_by_role("link", name="Open repository on GitHub")).to_have_attribute("href", canonical)
+    await assert_repository_link(page.locator(card_selector), provider, canonical)
 
 
 async def edit_flow(bvt, page, fixtures):
@@ -515,7 +532,12 @@ async def main():
                 bvt = BVT(browser, base)
                 await bvt.run_case("projects-offline-math", lambda page, fixtures: offline_math_flow(bvt, page, fixtures))
                 await bvt.run_case("project-cover", lambda page, fixtures: cover_flow(bvt, page, fixtures))
-                await bvt.run_case("projects-github-url", lambda page, fixtures: github_url_flow(bvt, page, fixtures))
+                for provider, domain, submitted in (
+                    ("GitHub", "github.com", "github.com/example-org/example-repo.git/"),
+                    ("Codeberg", "codeberg.org", "https://codeberg.org/example-org/example-repo.git/"),
+                ):
+                    await bvt.run_case(f"projects-{provider.lower()}-url", lambda page, fixtures:
+                                       repository_url_flow(bvt, page, fixtures, provider, domain, submitted))
                 await bvt.run_case("projects-create", lambda page, fixtures: create_flow(bvt, page, fixtures))
                 await bvt.run_case("project-detail-edit", lambda page, fixtures: edit_flow(bvt, page, fixtures))
                 subjects = [

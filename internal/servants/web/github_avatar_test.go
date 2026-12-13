@@ -8,7 +8,7 @@ import (
 )
 
 func TestGitHubAvatarSyncPreservesTheApprovedAvatar(t *testing.T) {
-	s := newGitHubIdentityTest(t)
+	s := newOAuthIdentityTest(t)
 	ctx := t.Context()
 	user := githubTestPasswordUser(t, s, "localavatar")
 	identity := githubIdentity{ID: 9217, Login: "linked"}
@@ -40,7 +40,7 @@ func TestGitHubAvatarSyncPreservesTheApprovedAvatar(t *testing.T) {
 	if _, err := s.setGitHubAvatarSync(ctx, user, true); !errors.Is(err, errGitHubNotLinked) {
 		t.Fatalf("unlinked user enabled GitHub avatar: %v", err)
 	}
-	if err := s.bindGitHub(ctx, user.ID, user.Salt, identity); err != nil {
+	if err := s.bindOAuth(ctx, githubProvider, user.ID, user.Salt, identity); err != nil {
 		t.Fatal(err)
 	}
 	if status, err := s.githubLinkStatus(ctx, user); err != nil || !status.Linked || status.AvatarSync {
@@ -61,7 +61,7 @@ func TestGitHubAvatarSyncPreservesTheApprovedAvatar(t *testing.T) {
 	if _, err = s.setGitHubAvatarSync(ctx, user, true); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.unlinkGitHub(ctx, user, securityProof{Password: "fixture-password"}); err != nil {
+	if err = s.unlinkOAuth(ctx, githubProvider, user, securityProof{Password: "fixture-password"}); err != nil {
 		t.Fatal(err)
 	}
 	checkAvatars(nextApprovedAvatar, dbr.ObjectURL(nextApprovedAvatar))

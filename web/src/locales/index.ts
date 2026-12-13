@@ -59,7 +59,6 @@ const i18n = createI18n({
 function applyLocaleSideEffects(loc: string) {
   document.documentElement.lang = loc;
   setMomentLocale(loc);
-  // document.title 由 router 按路由 titleKey 统一维护 (含语言切换时的刷新)
 }
 
 export function setLocale(loc: SupportedLocale) {

@@ -23,3 +23,26 @@ func TestParseGitHubRepository(t *testing.T) {
 		})
 	}
 }
+
+func TestParseCodebergProjectRepository(t *testing.T) {
+	for _, test := range []struct{ raw, canonical string }{
+		{" https://Codeberg.org/name_with.dots/project.git/ ", "https://codeberg.org/name_with.dots/project"},
+		{"https://codeberg.org/forgejo/forgejo", "https://codeberg.org/forgejo/forgejo"},
+		{"http://codeberg.org/forgejo/forgejo", ""},
+		{"codeberg.org/forgejo/forgejo", ""},
+		{"https://codeberg.org.example.test/forgejo/forgejo", ""},
+		{"https://example.test@codeberg.org/forgejo/forgejo", ""},
+		{"https://codeberg.org:443/forgejo/forgejo", ""},
+		{"https://codeberg.org/forgejo/forgejo/issues", ""},
+		{"https://codeberg.org/forgejo/forgejo#readme", ""},
+		{"https://codeberg.org/forgejo/%2e%2e", ""},
+		{"https://codeberg.org/forgejo/..", ""},
+	} {
+		t.Run(test.raw, func(t *testing.T) {
+			repo, ok := ParseProjectRepository(test.raw)
+			if ok != (test.canonical != "") || ok && (repo.URL() != test.canonical || repo.Provider != RepositoryCodeberg) {
+				t.Fatalf("repository = %+v, valid = %t, want %q", repo, ok, test.canonical)
+			}
+		})
+	}
+}

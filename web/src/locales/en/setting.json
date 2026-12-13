@@ -33,7 +33,12 @@
     "repeatLabel": "Confirm Password",
     "repeatPlaceholder": "Re-enter password",
     "update": "Update",
-    "resetSuccess": "Password reset successfully"
+    "resetSuccess": "Password reset successfully",
+    "initialAction": "Set password",
+    "initialHelp": "Use the code sent to your verified mobile number to set a forum password.",
+    "initialCodeSent": "A code was sent to your verified mobile number.",
+    "initialSuccess": "Your forum password is set.",
+    "verifyPhoneFirst": "Verify your mobile number before setting a forum password."
   },
   "avatar": {
     "formatError": "Avatar only allows png/jpg format",
@@ -67,6 +72,10 @@
     "emailHelp": "This site verifies accounts by email. Your base identity and permissions update after verification.",
     "phoneHelp": "This site verifies accounts by phone. Your base identity and permissions update after verification.",
     "unavailable": "Contact verification is unavailable. Please try again later or contact the site administrator.",
+    "smsUnavailable": "Text verification is unavailable. Try again later or contact the site administrator.",
+    "oauthPhoneRequired": "Verify your mobile number to unlock posting, commenting and other community features.",
+    "phoneChangeLocked": "Set a forum password before changing your verified mobile number.",
+    "reloadSecurity": "Reload security settings",
     "code": "Verification code",
     "send": "Send code",
     "resend": "Resend in {seconds}s",

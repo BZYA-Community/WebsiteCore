@@ -272,11 +272,11 @@ func (s *projectSrv) CreateProject(actor *ms.User, input *core.ProjectCreateInpu
 				return err
 			}
 		}
-		if err := enqueueReviewTx(tx, ms.ReviewPost, input.Post.ID, conf.ReviewDeadline()); err != nil {
+		input.Project.PostID = input.Post.ID
+		if err := tx.Model(input.Project).Update("post_id", input.Post.ID).Error; err != nil {
 			return err
 		}
-		input.Project.PostID = input.Post.ID
-		return tx.Model(input.Project).Update("post_id", input.Post.ID).Error
+		return enqueueReviewTx(tx, ms.ReviewPost, input.Post.ID, conf.ReviewDeadline())
 	})
 	return input.Project, input.Post, err
 }
@@ -312,8 +312,8 @@ func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInpu
 		if project.CreatorID != user.ID {
 			return authz.ErrDenied
 		}
-		if _, isGitHub := core.ParseGitHubRepository(project.URL); isGitHub {
-			if _, valid := core.ParseGitHubRepository(input.Project.URL); !valid {
+		if _, isRepository := core.ParseProjectRepository(project.URL); isRepository {
+			if _, valid := core.ParseProjectRepository(input.Project.URL); !valid {
 				return authz.ErrInvalid
 			}
 		}

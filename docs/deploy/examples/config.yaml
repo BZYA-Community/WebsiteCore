@@ -24,7 +24,7 @@ Postgres: # PostgreSQL数据库 (与 docker-compose.dev.yml 对齐)
 Meili: # Meili搜索配置
   Host: 127.0.0.1:7700
   Index: paopao-data
-  ApiKey: paopao-meilisearch
+  ApiKey: "" # Set the Meilisearch API key for this deployment.
   Secure: False
 # ObjectStorage:
 #   legacy_url_bases: [] # Exact owned historical HTTP(S) storage URL bases, ending in /
@@ -39,6 +39,16 @@ LocalOSS: # 本地文件OSS存储配置
 Redis:
   InitAddress:
   - 127.0.0.1:6379
+
+ai_moderation:
+  enabled: false
+  api_url: https://api.openai.com/v1/chat/completions
+  api_key: ""
+  api_key_env: WEBSITECORE_AI_MODERATION_KEY
+  models: [gpt-5.4-mini]
+
+ops_sql:
+  dsn: "" # Dedicated PostgreSQL login, enabled only when provisioned.
 
 # Alibaba Cloud CAPTCHA 2.0 for posts, comments and replies (opt-in).
 write_captcha:
@@ -69,6 +79,19 @@ github_oauth:
   client_id: ""
   callback_url: "" # http://127.0.0.1:8008/v1/auth/github/callback
   client_secret_file: "" # filesystem path, e.g. custom/github-oauth.secret
+
+codeberg_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: "" # http://127.0.0.1:8008/v1/auth/codeberg/callback
+  client_secret_file: "" # filesystem path, e.g. custom/codeberg-oauth.secret
+
+irc_login:
+  enabled: false
+  nickname: ""
+  account: ""
+  password_file: ""
+  realname: ""
 
 github_network:
   dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']

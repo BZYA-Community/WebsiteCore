@@ -25,6 +25,7 @@ type User struct {
 	Username       string          `json:"username"`
 	Phone          string          `json:"phone"`
 	Email          string          `json:"email"`
+	OAuthSignup    bool            `gorm:"column:oauth_signup" json:"-"`
 	Password       string          `json:"password"`
 	Salt           string          `json:"salt"`
 	Status         int             `json:"status"`
@@ -41,6 +42,10 @@ type User struct {
 	// PendingAvatar 头像变更暂存: 提交后先存此处 审核通过才写入Avatar
 	// json:"-" 避免对外泄露未审核内容
 	PendingAvatar string `json:"-"`
+}
+
+func (u *User) OAuthPhonePending() bool {
+	return u != nil && u.OAuthSignup && u.Phone == ""
 }
 
 type UserFormated struct {

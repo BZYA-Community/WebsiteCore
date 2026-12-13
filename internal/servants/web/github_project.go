@@ -11,13 +11,13 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/githubnet"
 )
 
-func repositoryProjectTitle(repo core.GitHubRepository) string {
+func repositoryProjectTitle(repo core.ProjectRepository) string {
 	return repo.Name[:min(len(repo.Name), projectTitleMaxLength)]
 }
 
 var githubRepositoryClient = githubnet.PublicClient
 
-func githubProjectDescription(ctx context.Context, repo core.GitHubRepository) string {
+func githubProjectDescription(ctx context.Context, repo core.ProjectRepository) string {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -41,10 +41,14 @@ func githubProjectDescription(ctx context.Context, repo core.GitHubRepository) s
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&repository); err != nil {
 		return ""
 	}
-	// Description is plain text on GitHub and is stored in the Markdown intro.
+	return projectDescriptionMarkdown(repository.Description)
+}
+
+// Repository descriptions are plain text stored in Starisle's Markdown intro.
+func projectDescriptionMarkdown(description string) string {
 	var intro strings.Builder
 	remaining := projectIntroMaxLength
-	for _, char := range strings.Join(strings.Fields(repository.Description), " ") {
+	for _, char := range strings.Join(strings.Fields(description), " ") {
 		if remaining < 2 {
 			break
 		}

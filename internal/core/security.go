@@ -13,6 +13,20 @@ import (
 type SecurityService interface {
 	SendContactCode(ctx context.Context, userID int64, mode, address, ip string) error
 	VerifyContactCode(ctx context.Context, userID int64, mode, address, code string) error
+	VerifyPhoneWithCredentials(ctx context.Context, userID int64, address, code string, confirmation PhoneEnrollmentConfirmation) error
+	SendInitialPasswordCode(ctx context.Context, userID int64, sessionSalt, ip string) error
+	SetInitialPassword(ctx context.Context, userID int64, proof InitialPasswordProof) error
+	SendPasswordRecoveryCode(ctx context.Context, username, phone, ip string) error
+	VerifyPasswordRecoveryCode(ctx context.Context, username, phone, code string) (string, error)
+	ResetRecoveredPassword(ctx context.Context, ticket, passwordHash, newSalt string) (int64, error)
+}
+
+type PhoneEnrollmentConfirmation struct {
+	PreviousPhone, SessionSalt string
+}
+
+type InitialPasswordProof struct {
+	SessionSalt, Code, PasswordHash, NewSalt string
 }
 
 // AttachmentCheckService 附件检测服务

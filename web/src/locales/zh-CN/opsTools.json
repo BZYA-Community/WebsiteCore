@@ -1,0 +1,32 @@
+{
+  "title": "运维工具",
+  "cache": {
+    "title": "Redis 缓存",
+    "description": "清除论坛中可重建的缓存。后续请求会重新生成缓存。",
+    "action": "强制刷新",
+    "success": "缓存刷新完成，已删除 {count} 个缓存键。",
+    "partial": "缓存未全部刷新，已删除 {count} 个缓存键。"
+  },
+  "sql": {
+    "title": "SQL 工作台",
+    "description": "在 PostgreSQL 中执行单条查询或表变更语句。",
+    "disabled": "通过 config.yaml 的 ops_sql.dsn 启用。",
+    "open": "打开工作台",
+    "read": "只读",
+    "write": "写入",
+    "statement": "PostgreSQL 语句",
+    "execute": "执行 SQL",
+    "confirm": "执行后将提交数据库变更。确定执行这条 SQL？",
+    "result": "已显示 {returned} 行。命令报告处理行数 {affected}。",
+    "truncated": "结果已达到显示上限。",
+    "errors": {
+      "statement": "请输入当前模式支持的单条 SQL，最多 16 KiB。",
+      "role": "SQL 工作台需要独立且权限受限的数据库角色。",
+      "columns": "结果超过 64 列。请选择要显示的列。",
+      "parameters": "此工作台不支持 SQL 占位参数。",
+      "timeout": "SQL 操作超时。写入前请查询数据库确认上一次操作的结果。",
+      "postgres": "PostgreSQL 返回 SQLSTATE {code}，语句位置 {position}（0 表示未提供）。",
+      "unavailable": "SQL 工作台暂不可用。"
+    }
+  }
+}

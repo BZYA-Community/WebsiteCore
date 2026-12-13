@@ -2,6 +2,8 @@
     <div>
         <main-nav :title="t('adminSettings.title')" />
 
+        <admin-ops-tools v-if="storeUser.userInfo.is_operator" />
+
         <n-card :title="t('adminSettings.title')" size="small" class="setting-card">
             <n-spin :show="loading">
                 <n-space vertical size="large" class="settings-layout">
@@ -323,6 +325,8 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { getSiteProfile } from "@/api/site";
 import { useStoreProfile } from "@/store/profile";
+import { useStoreUser } from "@/store/user";
+import AdminOpsTools from "@/components/admin-ops-tools.vue";
 import { Api } from "@/utils/request";
 import { useI18n } from 'vue-i18n';
 const { t } = useI18n();
@@ -375,6 +379,7 @@ const sectionLabelMap = computed<Record<string, string>>(() => ({
 }));
 
 const storeProfile = useStoreProfile();
+const storeUser = useStoreUser();
 
 const loading = ref(false);
 const saving = ref(false);

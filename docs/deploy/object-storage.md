@@ -32,7 +32,7 @@ Object URLs are built as `http(s)://{Domain}/oss/{Bucket}/{objectKey}` and serve
 - path traversal outside `SavePath` is rejected;
 - objects under `attachment/` require a valid, unexpired HMAC-signed URL (issued by the backend via `SignURL`, 60 s validity for downloads) — they are not publicly accessible.
 
-Make sure `SavePath` exists and is writable by the service user; include it in your backups (see [database.md](database.md), "Also back up").
+Make sure `SavePath` exists and is writable by the service user; include it in your backups (see [database.md](database.md), 「Also back up」).
 
 ## AliOSS
 
@@ -40,7 +40,7 @@ Make sure `SavePath` exists and is writable by the service user; include it in y
 
 | Item | Requirement |
 | --- | --- |
-| Bucket | Read/write ACL "public read, private write" (avatars and images must be publicly readable; `attachment/` objects stay protected by signed URLs) |
+| Bucket | Read/write ACL 「public read, private write」 (avatars and images must be publicly readable; `attachment/` objects stay protected by signed URLs) |
 | AccessKey | Create a **RAM sub-account** with OSS permissions scoped to this bucket only — never use the root account's AK |
 | Endpoint | Region endpoint, e.g. `oss-cn-beijing.aliyuncs.com`. If the app runs on an ECS in the same region, use the **internal** endpoint (`oss-cn-beijing-internal.aliyuncs.com`) — free traffic, lower latency |
 | Domain | Public object domain: either the bucket's external domain `{bucket}.oss-cn-{region}.aliyuncs.com`, or a custom/CDN domain bound to the bucket in the OSS console (CNAME resolved) |

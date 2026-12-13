@@ -1,0 +1,15 @@
+{
+  "avatar": "Avatar",
+  "loginSecurity": "Security and sign-in",
+  "password": "Password",
+  "passkeys": "Passkeys",
+  "totp": "Two-step verification",
+  "personalization": "Personalization",
+  "customUI": "Appearance configuration",
+  "accountAccess": "Account access",
+  "loading": "Loading account security settings",
+  "passkeyUnavailable": "Passkeys are currently unavailable on this site.",
+  "noPasskeys": "You haven't added a passkey yet.",
+  "passkeyNotCompleted": "The passkey operation wasn't completed. Confirm that your device has a passkey for this site and try again.",
+  "refreshCaptcha": "Refresh image verification code"
+}

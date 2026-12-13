@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "surfaceStyle": "paper",
+  "accentLight": "#765428",
+  "accentDark": "#E6BD78",
+  "contentWidth": "standard",
+  "density": "comfortable",
+  "radius": "soft"
+}

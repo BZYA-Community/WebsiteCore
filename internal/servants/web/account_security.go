@@ -16,6 +16,7 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/accountsecurity"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	model "github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -57,11 +58,12 @@ type securityUser struct {
 }
 
 type securityTicket struct {
-	UID     int64                 `json:"uid,omitempty"`
-	Salt    string                `json:"salt,omitempty"`
-	Session *webauthn.SessionData `json:"session,omitempty"`
-	Label   string                `json:"label,omitempty"`
-	Seed    []byte                `json:"seed,omitempty"`
+	UID        int64                 `json:"uid,omitempty"`
+	Salt       string                `json:"salt,omitempty"`
+	IRCAccount string                `json:"irc_account,omitempty"`
+	Session    *webauthn.SessionData `json:"session,omitempty"`
+	Label      string                `json:"label,omitempty"`
+	Seed       []byte                `json:"seed,omitempty"`
 }
 
 type securityProof struct {
@@ -248,18 +250,22 @@ func securityHandler(handler func(*gin.Context) (any, error)) gin.HandlerFunc {
 	}
 }
 
-func registerAccountSecurity(e *gin.Engine, s *accountSecurity) {
+func registerAccountSecurity(e *gin.Engine, s *accountSecurity, ds core.SecurityService) {
 	if s == nil {
 		return
 	}
 	login := e.Group("/v1/auth")
 	login.POST("/totp", securityHandler(s.finishTOTPLogin))
+	registerPasswordRecovery(login, s, ds)
 	if s.config.WebAuthn != nil {
 		login.POST("/passkey/start", securityHandler(s.beginPasskeyLogin))
 		login.POST("/passkey/finish", securityHandler(s.finishPasskeyLogin))
 	}
 	user := e.Group("/v1/user/security", chain.JWT(), chain.Authorize())
 	user.GET("", securityHandler(s.status))
+	password := initialPasswordSetup{security: s, data: ds}
+	user.POST("/password/code", securityHandler(password.sendCode))
+	user.POST("/password", securityHandler(password.finish))
 	user.POST("/totp/start", securityHandler(s.beginTOTP))
 	user.POST("/totp/finish", securityHandler(s.finishTOTP))
 	user.POST("/totp/disable", securityHandler(s.disableTOTP))
@@ -294,6 +300,11 @@ func (s *accountSecurity) finishTOTPLogin(c *gin.Context) (any, error) {
 		user, err := lockSecurityUser(tx, data.UID, &data.Salt)
 		if err != nil {
 			return err
+		}
+		if data.IRCAccount != "" {
+			if err := verifyIRCLink(tx, user.ID, data.IRCAccount); err != nil {
+				return err
+			}
 		}
 		factor, err := findTOTP(tx, user.ID)
 		if err != nil {

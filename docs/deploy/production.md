@@ -225,8 +225,8 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_read_timeout 120s;
 
-    location = /v1/auth/github/callback {
-        # The callback query can contain a GitHub authorization code.
+    location ~ ^/v1/auth/(github|codeberg)/callback$ {
+        # OAuth callback URLs can contain authorization codes.
         access_log off;
         proxy_pass http://127.0.0.1:8008;
     }
@@ -243,7 +243,7 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d your-domain.example.com   # installs and auto-renews TLS
 ```
 
-Before enabling GitHub OAuth, verify that the HTTPS virtual host uses the callback location above and that any upstream CDN or proxy omits the callback query from its request logs. For a logging smoke test, use a synthetic query value and check that it is absent from the deployment's request logs.
+Before enabling GitHub or Codeberg OAuth, verify that the HTTPS virtual host uses the callback location above and that upstream proxies omit callback queries from request logs. For a logging smoke test, use a synthetic query value and check that it is absent from the deployment's request logs.
 
 ## 7. Smoke test
 

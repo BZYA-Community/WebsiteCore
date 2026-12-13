@@ -65,16 +65,16 @@
 
     <n-modal v-model:show="showEditor" preset="card" :title="t('project.editorTitle')" class="project-editor" style="width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto;" :mask-closable="!submitting" :closable="!submitting" :close-on-esc="!submitting">
       <n-form label-placement="top" @submit.prevent="submitProject">
-        <n-form-item :label="t('project.githubRepository')" required :validation-status="linkError ? 'error' : undefined" :feedback="linkError">
+        <n-form-item :label="t('project.repository')" required :validation-status="linkError ? 'error' : undefined" :feedback="linkError">
           <n-input
             v-model:value="draft.url"
-            :placeholder="t('project.githubPlaceholder')"
+            :placeholder="t('project.repositoryPlaceholder')"
             :input-props="{ inputmode: 'url' }"
             :disabled="submitting"
             @update:value="linkError = ''"
             @blur="validateLink"
           >
-            <template #prefix><n-icon><logo-github /></n-icon></template>
+            <template #prefix><n-icon><git-network-outline /></n-icon></template>
           </n-input>
         </n-form-item>
         <github-repository-card v-if="repository" :repository="repository" preview class="repository-preview" />
@@ -166,11 +166,11 @@ import ProjectCard from '@/components/project-card.vue';
 import { useMediaUpload } from '@/composables/useMediaUpload';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
-import { parseGitHubRepository } from '@/utils/github-repository';
+import { parseProjectRepository } from '@/utils/github-repository';
 import { mdTheme } from '@/utils/markdown';
 import {
   AddOutline,
-  LogoGithub,
+  GitNetworkOutline,
   RefreshOutline,
 } from '@vicons/ionicons5';
 import type { UploadFileInfo, UploadInst, UploadOnFinish } from 'naive-ui';
@@ -209,7 +209,7 @@ const uploadRef = ref<UploadInst>();
 const fileQueue = ref<UploadFileInfo[]>([]);
 const uploadedImages = ref<{ id: string; content: string }[]>([]);
 const draft = reactive({ title: '', intro: '', url: '', tags: [] as string[] });
-const repository = computed(() => parseGitHubRepository(draft.url));
+const repository = computed(() => parseProjectRepository(draft.url));
 const imageUrlInput = ref('');
 let nextImageID = 0;
 let editorRevision = 0;
@@ -327,7 +327,7 @@ function updateTags(tags: string[]) {
 }
 
 function validateLink() {
-  linkError.value = repository.value ? '' : t('project.githubInvalid');
+  linkError.value = repository.value ? '' : t('project.repositoryInvalid');
 }
 
 function updateUpload(list: UploadFileInfo[]) {

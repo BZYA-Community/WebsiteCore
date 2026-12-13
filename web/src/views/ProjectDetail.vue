@@ -74,20 +74,20 @@
     <n-modal v-model:show="showEditor" preset="card" :title="t('project.editTitle')" class="project-editor-modal" style="width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto;" :mask-closable="!submitting" :closable="!submitting" :close-on-esc="!submitting">
       <n-form label-placement="top" @submit.prevent="submitEdit">
         <n-form-item
-          :label="repository ? t('project.githubRepository') : t('project.linkLabel')"
+          :label="repository ? t('project.repository') : t('project.linkLabel')"
           required
           :validation-status="linkError ? 'error' : undefined"
           :feedback="linkError"
         >
           <n-input
             v-model:value="editDraft.url"
-            :placeholder="repository ? t('project.githubPlaceholder') : 'https://'"
+            :placeholder="repository ? t('project.repositoryPlaceholder') : 'https://'"
             :input-props="{ inputmode: 'url' }"
             :disabled="submitting"
             @update:value="linkError = ''"
             @blur="validateLink"
           >
-            <template #prefix><n-icon><logo-github v-if="repository" /><open-outline v-else /></n-icon></template>
+            <template #prefix><n-icon><git-network-outline v-if="repository" /><open-outline v-else /></n-icon></template>
           </n-input>
         </n-form-item>
         <github-repository-card v-if="editRepository" :repository="editRepository" preview class="repository-detail" />
@@ -171,9 +171,9 @@ import GithubRepositoryCard from '@/components/github-repository-card.vue';
 import { useMediaUpload } from '@/composables/useMediaUpload';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
-import { parseGitHubRepository } from '@/utils/github-repository';
+import { parseProjectRepository } from '@/utils/github-repository';
 import { mdTheme, prepareMdRender } from '@/utils/markdown';
-import { ChatboxOutline, CreateOutline, Heart, HeartOutline, LogoGithub, OpenOutline, PeopleOutline } from '@vicons/ionicons5';
+import { ChatboxOutline, CreateOutline, GitNetworkOutline, Heart, HeartOutline, OpenOutline, PeopleOutline } from '@vicons/ionicons5';
 import { MdEditor, MdPreview } from 'md-editor-v3';
 import type { ToolbarNames } from 'md-editor-v3';
 import 'md-editor-v3/lib/style.css';
@@ -189,7 +189,7 @@ const storeMain = useStoreMain();
 const storeUser = useStoreUser();
 const editorTheme = computed(() => mdTheme(storeMain.theme));
 const project = ref<ProjectItem>();
-const repository = computed(() => project.value && parseGitHubRepository(project.value.url));
+const repository = computed(() => project.value && parseProjectRepository(project.value.url));
 const loading = ref(false);
 const following = ref(false);
 const loadFailed = ref(false);
@@ -271,7 +271,7 @@ const showEditor = ref(false);
 const submitting = ref(false);
 const linkError = ref('');
 const editDraft = reactive({ title: '', intro: '', url: '', tags: [] as string[] });
-const editRepository = computed(() => parseGitHubRepository(editDraft.url));
+const editRepository = computed(() => parseProjectRepository(editDraft.url));
 
 // Upload state for edit dialog
 const uploadRef = ref<UploadInst>();
@@ -388,8 +388,10 @@ function safeExternalURL(value: string) {
 }
 
 function validateLink() {
-  const url = editRepository.value?.url || (!repository.value && safeExternalURL(editDraft.url));
-  linkError.value = url ? '' : repository.value ? t('project.githubInvalid') : t('project.linkInvalid');
+  const externalURL = safeExternalURL(editDraft.url);
+  const isCodeberg = externalURL && new URL(externalURL).hostname.replace(/\.$/, '') === 'codeberg.org';
+  const url = editRepository.value?.url || (!repository.value && !isCodeberg && externalURL);
+  linkError.value = url ? '' : repository.value || isCodeberg ? t('project.repositoryInvalid') : t('project.linkInvalid');
   return url;
 }
 

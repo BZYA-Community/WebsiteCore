@@ -56,9 +56,14 @@ func TestAliyunSMSConfigurationAvailability(t *testing.T) {
 	}
 	complete := smsAliyunConf{AccessKeyID: "synthetic-id", AccessKeySecret: "synthetic-secret", SignName: "测试签名", TemplateCode: "SMS_synthetic"}
 	SmsAliyunSetting = &complete
-	if !SmsConfigured() || !VerificationAvailable() {
+	if !SmsConfigured() || !VerificationAvailable() || !PhoneVerificationAvailable() {
 		t.Fatal("complete Aliyun SMS configuration did not enable phone verification")
 	}
+	AccountVerifySetting.Mode = "email"
+	if VerificationAvailable() || !PhoneVerificationAvailable() {
+		t.Fatal("SMS availability must be independent from configured email verification")
+	}
+	AccountVerifySetting.Mode = "phone"
 	for _, missing := range []string{"AccessKeyID", "AccessKeySecret", "SignName", "TemplateCode"} {
 		partial := complete
 		switch missing {

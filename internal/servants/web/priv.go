@@ -20,6 +20,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/moderation"
 	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -194,6 +195,11 @@ func (s *privSrv) uploadAttachment(req *web.UploadAttachmentReq, purpose string)
 			if err := validateHostedImage(req.Context, req.File, config); err != nil {
 				return nil, err
 			}
+			if conf.AIModerationEnabled() {
+				if err := reviewHostedImage(req.Context, req.File); err != nil {
+					return nil, err
+				}
+			}
 		}
 		attachment.ImgWidth, attachment.ImgHeight = config.Width, config.Height
 		if _, err := req.File.Seek(0, io.SeekStart); err != nil {
@@ -357,6 +363,9 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 	}
 	post, err := s.Ds.CreatePostWithContents(post, postContents)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreatePostWithContents err: %s", err)
 		return nil, web.ErrCreatePostFailed
 	}
@@ -406,9 +415,9 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		return nil, web.ErrNoPermission
 	}
 	title, intro := strings.TrimSpace(req.Title), strings.TrimSpace(req.Intro)
-	repository, valid := core.ParseGitHubRepository(req.URL)
+	repository, valid := core.ParseProjectRepository(req.URL)
 	if !valid {
-		return nil, web.ErrProjectInputInvalid.WithDetails("请输入 GitHub 仓库地址（例如 https://github.com/owner/repo）")
+		return nil, web.ErrProjectInputInvalid.WithDetails("请输入 GitHub 或 Codeberg 仓库地址")
 	}
 	if title == "" {
 		title = repositoryProjectTitle(repository)
@@ -439,7 +448,15 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	if err != nil {
 		return nil, err
 	}
-	if intro == "" {
+	if repository.Provider == core.RepositoryCodeberg {
+		description, err := codebergProjectDescription(req.Context, repository)
+		if err != nil {
+			return nil, err
+		}
+		if intro == "" {
+			intro = description
+		}
+	} else if intro == "" {
 		intro = githubProjectDescription(req.Context, repository)
 	}
 	if err := persistMediaContents(s.oss, mediaContents); err != nil {
@@ -462,6 +479,9 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		Images:  images, Tags: tags, Post: post, Contents: contents,
 	})
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreateProject err: %s", err)
 		return nil, web.ErrCreateProjectFailed
 	}
@@ -489,7 +509,8 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 	}
 	title, intro := strings.TrimSpace(req.Title), strings.TrimSpace(req.Intro)
 	projectURL := strings.TrimSpace(req.URL)
-	if repository, valid := core.ParseGitHubRepository(projectURL); valid {
+	repository, valid := core.ParseProjectRepository(projectURL)
+	if valid {
 		projectURL = repository.URL()
 		if title == "" {
 			title = repositoryProjectTitle(repository)
@@ -498,6 +519,9 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		parsed, err := url.ParseRequestURI(projectURL)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
 			return nil, web.ErrProjectInputInvalid.WithDetails("项目链接必须是有效的 http(s) 地址")
+		}
+		if strings.EqualFold(strings.TrimSuffix(parsed.Hostname(), "."), "codeberg.org") {
+			return nil, web.ErrProjectInputInvalid.WithDetails("请输入 Codeberg 仓库的 HTTPS 根地址")
 		}
 		projectURL = parsed.String()
 	}
@@ -530,6 +554,11 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 	if err != nil {
 		return nil, err
 	}
+	if repository.Provider == core.RepositoryCodeberg {
+		if _, err := codebergProjectDescription(req.Context, repository); err != nil {
+			return nil, err
+		}
+	}
 	tags := make([]*ms.ProjectTag, 0, len(projectTags))
 	for _, tag := range projectTags {
 		tags = append(tags, &ms.ProjectTag{Name: tag})
@@ -541,6 +570,9 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 	}
 	project, err := s.Ds.UpdateProject(req.User, input)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		if errors.Is(err, authz.ErrDenied) {
 			return nil, web.ErrNoPermission
 		}
@@ -720,6 +752,9 @@ func (s *privSrv) CreateCommentReply(req *web.CreateCommentReplyReq) (_ *web.Cre
 
 	reply, err = s.Ds.CreateCommentReply(reply)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		return nil, web.ErrCreateReplyFailed
 	}
 
@@ -879,6 +914,9 @@ func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentRe
 	}
 	comment, err = s.Ds.CreateCommentWithContents(comment, commentContents)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreateCommentWithContents err:%s", err)
 		return nil, web.ErrCreateCommentFailed
 	}
@@ -978,6 +1016,9 @@ func (s *privSrv) VisibleTweet(req *web.VisibleTweetReq) (*web.VisibleTweetResp,
 	}
 	post, err = s.Ds.SetPostVisibilityForReview(req.User, post.ID, ms.PostVisibleT(req.Visibility.ToVisibleValue()))
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Warnf("s.Ds.SetPostVisibilityForReview: %s", err)
 		return nil, web.ErrVisblePostFailed
 	}

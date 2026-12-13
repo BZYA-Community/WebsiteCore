@@ -95,6 +95,8 @@ func HttpStatusCode(e error) (statusCode int, code int) {
 		statusCode = http.StatusBadRequest
 	case 10201, 10202, 10203: // Invalid upload type, size, or image data.
 		statusCode = http.StatusBadRequest
+	case 10204, 10205: // Content rejected by automatic moderation.
+		statusCode = http.StatusUnprocessableEntity
 	case UnauthorizedAuthNotExist.StatusCode(),
 		UnauthorizedAuthFailed.StatusCode(),
 		UnauthorizedTokenError.StatusCode(),
@@ -106,20 +108,20 @@ func HttpStatusCode(e error) (statusCode int, code int) {
 	case 20007, 20022, 20023, 23101, 30018:
 		// 无权限执行请求/无管理权限/无审核权限/功能未启用
 		statusCode = http.StatusForbidden
-	case 23102, 23202, 23302, 23306:
+	case 10206, 23102, 23202, 23302, 23306, 23312, 30028:
 		statusCode = http.StatusServiceUnavailable
 	case 11003:
 		// 运维角色保护(web.ErrRoleChangeNoPermission) 非运维账号无权变更 HTTP映射403
 		statusCode = http.StatusForbidden
-	case 20001, 20002, 20003, 23201, 23203, 23301:
+	case 20001, 20002, 20003, 23201, 23203, 23301, 23311:
 		// 注册用户名校验(已存在/长度/字符) 属客户端输入问题 HTTP映射400
 		statusCode = http.StatusBadRequest
-	case 30016, 30017, 30019, 30024:
+	case 30016, 30017, 30019, 30024, 30027:
 		// 推文/项目内容校验错误 HTTP映射400
 		statusCode = http.StatusBadRequest
-	case 20021, 30021, 23304:
+	case 20021, 30021, 23304, 23314:
 		statusCode = http.StatusNotFound
-	case 23303, 23305:
+	case 23303, 23305, 23313, 23315:
 		statusCode = http.StatusConflict
 	case 70003, 70004, 70005, 70006, 70010:
 		// 课程模块客户端输入问题(不存在/讲师无效/分组非空/视频无效) HTTP映射400

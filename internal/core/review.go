@@ -1,10 +1,12 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"time"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/moderation"
 )
 
 var ErrReviewStale = errors.New("review task changed; refresh before deciding")
@@ -31,6 +33,14 @@ type ReviewTarget struct {
 	ID   int64
 }
 
+type AIReviewJob struct {
+	TaskID   int64
+	Revision int64
+	Lease    string
+	Attempts int
+	Input    moderation.Input
+}
+
 type ReviewService interface {
 	CreatePostWithContents(post *ms.Post, contents []*ms.PostContent) (*ms.Post, error)
 	CreateCommentWithContents(comment *ms.Comment, contents []*ms.CommentContent) (*ms.Comment, error)
@@ -38,6 +48,9 @@ type ReviewService interface {
 	SubmitProfileReview(user *ms.User, kind, value string) (*ProfileSubmission, error)
 	SetPostVisibilityForReview(actor *ms.User, postID int64, visibility ms.PostVisibleT) (*ms.Post, error)
 	ReconcileReviewTasks(deadline time.Duration) error
+	AdoptAIReviewPolicy() error
+	ClaimAIReview(ctx context.Context, lease time.Duration) (*AIReviewJob, error)
+	FinishAIReview(ctx context.Context, job *AIReviewJob, verdict moderation.Verdict) (*ReviewDecision, error)
 	ListReviewTasks(actor *ms.User, kind, state string, offset, limit int) ([]*ms.ReviewTask, int64, error)
 	ReviewTaskForTarget(actor *ms.User, kind string, targetID int64) (*ms.ReviewTask, error)
 	// ReviewTasksForTargets returns a task for each target or an error if any are outside the actor's scope or missing.

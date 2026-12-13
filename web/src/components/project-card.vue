@@ -48,7 +48,7 @@ import GithubRepositoryCard from '@/components/github-repository-card.vue';
 import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
 import { openExternalLink } from '@/utils/external-link';
-import { parseGitHubRepository } from '@/utils/github-repository';
+import { parseProjectRepository } from '@/utils/github-repository';
 import { mdTheme, prepareMdRender } from '@/utils/markdown';
 import { OpenOutline } from '@vicons/ionicons5';
 import { MdPreview } from 'md-editor-v3';
@@ -71,7 +71,7 @@ const router = useRouter();
 const storeMain = useStoreMain();
 const storeProfile = useStoreProfile();
 const editorTheme = computed(() => mdTheme(storeMain.theme));
-const repository = computed(() => parseGitHubRepository(props.project.url));
+const repository = computed(() => parseProjectRepository(props.project.url));
 const hasCustomTitle = computed(() => props.project.title !== repository.value?.name.slice(0, 30));
 
 function handleTagClick(tag: string) {

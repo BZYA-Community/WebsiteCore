@@ -10,6 +10,7 @@ import (
 	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
@@ -55,7 +56,8 @@ func (s *trendsSrv) GetIndexTrends(req *web.GetIndexTrendsReq) (res *web.GetInde
 
 func (s *trendsSrv) trendsFromCache(req *web.GetIndexTrendsReq, limit int, offset int) (res *web.GetIndexTrendsResp, key string, ok bool) {
 	key = fmt.Sprintf("%s%d:%d:%d", s.prefixTrends, req.Uid, limit, offset)
-	if data, err := s.ac.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.ac, key)
+	if len(data) != 0 {
 		ok, res = true, &web.GetIndexTrendsResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,

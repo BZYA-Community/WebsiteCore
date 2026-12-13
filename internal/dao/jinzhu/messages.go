@@ -100,6 +100,14 @@ func (s *messageSrv) GetUnreadCount(userID int64) (int64, error) {
 	return (&dbr.Message{}).CountUnread(s.db, userID)
 }
 
+func (s *messageSrv) GetUnreadMessageCounts(userID int64) (core.UnreadMessageCounts, error) {
+	var counts core.UnreadMessageCounts
+	err := s.db.Model(&dbr.Message{}).
+		Select("COUNT(*) AS count, COUNT(*) FILTER (WHERE type = ? AND is_del = 0) AS whisper_count", ms.MsgTypeWhisper).
+		Where("receiver_user_id = ? AND is_read = 0", userID).Scan(&counts).Error
+	return counts, err
+}
+
 func (s *messageSrv) GetMessageByID(id int64) (*ms.Message, error) {
 	return (&dbr.Message{
 		Model: &dbr.Model{

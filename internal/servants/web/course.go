@@ -5,6 +5,7 @@
 package web
 
 import (
+	"errors"
 	"path"
 	"strings"
 	"unicode/utf8"
@@ -18,6 +19,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/moderation"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/pkg/utils"
@@ -283,6 +285,9 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 	}
 	comment, err = s.Ds.CreateCourseQuestionWithContents(comment, questionContents)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreateCourseQuestionWithContents err: %s", err)
 		return nil, web.ErrCreateCourseCommentFailed
 	}
@@ -327,6 +332,9 @@ func (s *coursePrivSrv) CreateCourseCommentReply(req *web.CreateCourseCommentRep
 	}
 	reply, err = s.Ds.CreateCourseCommentReply(reply)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreateCourseCommentReply err: %s", err)
 		return nil, web.ErrCreateCourseCommentFailed
 	}

@@ -4,7 +4,7 @@ import i18n from '@/locales';
 import './write-captcha.css';
 import { request } from '@/utils/request';
 
-type Action = 'post' | 'comment' | 'sms' | 'login' | 'register';
+type Action = 'post' | 'comment' | 'sms' | 'login' | 'register' | 'recovery';
 type Scene = { scene_id: string; encrypted_scene_id?: string };
 type TrafficScene = Scene & { region: string; prefix: string };
 type VerifyResult = { captchaResult: boolean; bizResult?: boolean };
@@ -270,7 +270,7 @@ export async function withWriteCaptcha<T>(action: Action, submit: (proof?: strin
     const init = await initialize(config.region, config.prefix);
     let scene = {
       post: config.post_scene_id, comment: config.comment_scene_id, sms: config.sms_scene_id,
-      login: config.login_scene_id, register: config.register_scene_id,
+      login: config.login_scene_id, register: config.register_scene_id, recovery: config.sms_scene_id,
     }[action];
     let encrypted: string | undefined;
     if (config.encrypted) {

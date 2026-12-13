@@ -1,7 +1,7 @@
 {
   "title": "System Settings",
   "alert": {
-    "pendingRestart": "Some settings have been saved but require a service restart to take effect. Settings marked with \"Pending Restart\" are still using their previous values."
+    "pendingRestart": "Some settings have been saved but require a service restart to take effect. Settings marked with 「Pending Restart」 are still using their previous values."
   },
   "empty": "No settings to display",
   "itemCount": "{count} settings",

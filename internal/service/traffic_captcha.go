@@ -180,6 +180,9 @@ func trafficCounted(req *http.Request) bool {
 		strings.HasPrefix(req.URL.Path, conf.PublicMediaPath) {
 		return false
 	}
+	if (req.Method == http.MethodGet || req.Method == http.MethodHead) && strings.HasPrefix(req.URL.Path, conf.UIBundleAssetPath) {
+		return false
+	}
 	// This transfer uses a separately authorized, signed upload ticket.
 	if req.Method == http.MethodPut && strings.HasPrefix(req.URL.Path, "/v1/course/upload/") {
 		return false
@@ -187,13 +190,13 @@ func trafficCounted(req *http.Request) bool {
 	switch req.URL.Path {
 	case trafficPath, "/v1/user/messages/stream":
 		return false
-	case conf.GitHubOAuthCallbackPath:
+	case conf.GitHubOAuthCallbackPath, conf.CodebergOAuthCallbackPath:
 		return req.Method != http.MethodGet
-	case "/v1/auth/github/finish":
+	case "/v1/auth/github/finish", "/v1/auth/codeberg/finish":
 		// OAuth navigation resets in-memory clearance. A successful start and
 		// the same one-use browser handoff are required to complete the exchange.
 		return req.Method != http.MethodPost
-	case "/v1/site/profile", "/v1/write-captcha/login", "/v1/write-captcha/register",
+	case "/v1/site/profile", "/v1/write-captcha/login", "/v1/write-captcha/register", "/v1/write-captcha/recovery",
 		"/v1/write-captcha/post", "/v1/write-captcha/comment", "/v1/write-captcha/sms":
 		return req.Method != http.MethodGet && req.Method != http.MethodHead
 	default:

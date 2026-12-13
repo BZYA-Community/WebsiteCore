@@ -309,3 +309,52 @@ func TestCreateProjectFromGitHubURL(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateProjectFromPublicCodebergURL(t *testing.T) {
+	oldProjects, oldEvent, oldClient := conf.ProjectSetting, onProjectCreated, codebergRepositoryClient
+	t.Cleanup(func() {
+		conf.ProjectSetting, onProjectCreated, codebergRepositoryClient = oldProjects, oldEvent, oldClient
+	})
+	conf.ProjectSetting = &conf.ProjectsConf{Enabled: true}
+	onProjectCreated = func(*ms.User) {}
+	for _, test := range []struct {
+		name   string
+		status int
+		body   string
+		want   error
+	}{
+		{"public", 200, `{"full_name":"forgejo/forgejo","description":"Markdown * as text","private":false,"internal":false}`, nil},
+		{"private", 200, `{"full_name":"forgejo/forgejo","private":true,"internal":false}`, model.ErrCodebergRepositoryNotPublic},
+		{"internal", 200, `{"full_name":"forgejo/forgejo","private":false,"internal":true}`, model.ErrCodebergRepositoryNotPublic},
+		{"not found", 404, `{}`, model.ErrCodebergRepositoryNotPublic},
+		{"temporary error", 429, `{}`, model.ErrCodebergLookupUnavailable},
+		{"unexpected response", 200, `{"full_name":"forgejo/forgejo"}`, model.ErrCodebergLookupUnavailable},
+		{"redirect", 302, `{}`, model.ErrCodebergLookupUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			codebergRepositoryClient = &http.Client{Transport: githubFixtureTransport(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() != "https://codeberg.org/api/v1/repos/forgejo/forgejo" || req.Method != http.MethodGet || req.Header.Get("Authorization") != "" {
+					t.Fatalf("unexpected repository request: %s %s", req.Method, req.URL)
+				}
+				return &http.Response{StatusCode: test.status, Body: io.NopCloser(strings.NewReader(test.body))}, nil
+			})}
+			data := &projectCreateData{}
+			servant := &privSrv{DaoServant: &base.DaoServant{Ds: data}}
+			response, err := servant.CreateProject(&model.CreateProjectReq{
+				BaseInfo: model.BaseInfo{User: permissionUser(7, "post.create", "content.upload")},
+				URL:      "https://Codeberg.org/forgejo/forgejo.git/",
+				Context:  t.Context(),
+			})
+			if err != test.want {
+				t.Fatalf("CreateProject() error = %v, want %v", err, test.want)
+			}
+			if test.want != nil {
+				if data.input != nil {
+					t.Fatal("unverified project was persisted")
+				}
+			} else if response == nil || response.URL != "https://codeberg.org/forgejo/forgejo" || response.Title != "forgejo" || response.Intro != `Markdown \* as text` {
+				t.Fatalf("unexpected canonical project: %+v", response)
+			}
+		})
+	}
+}

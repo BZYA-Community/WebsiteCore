@@ -14,7 +14,7 @@
   "retry": "Try again",
   "breadcrumb": "Current location",
   "searchResults": "Search results",
-  "searchFor": "Results for “{keyword}”",
+  "searchFor": "Results for 「{keyword}」",
   "categoryMissing": "This category does not exist or has been deleted.",
   "courseCount": "{count} courses",
   "viewLessons": "View lessons",

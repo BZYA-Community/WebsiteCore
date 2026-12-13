@@ -33,7 +33,12 @@
     "repeatLabel": "重复密码",
     "repeatPlaceholder": "请再次输入密码",
     "update": "更新",
-    "resetSuccess": "密码重置成功"
+    "resetSuccess": "密码重置成功",
+    "initialAction": "设置密码",
+    "initialHelp": "使用绑定手机号收到的短信验证码，设置用于登录论坛的密码。",
+    "initialCodeSent": "验证码已发送到你绑定的手机号。",
+    "initialSuccess": "论坛密码已设置。",
+    "verifyPhoneFirst": "验证并绑定手机号后，即可设置论坛密码。"
   },
   "avatar": {
     "formatError": "头像仅允许 png/jpg 格式",
@@ -67,6 +72,10 @@
     "emailHelp": "本站使用邮箱验证。验证后，基础身份与权限会自动更新。",
     "phoneHelp": "本站使用手机号验证。验证后，基础身份与权限会自动更新。",
     "unavailable": "联系验证服务暂不可用，请稍后再试或联系站点管理员。",
+    "smsUnavailable": "短信验证暂不可用，请稍后再试或联系站点管理员。",
+    "oauthPhoneRequired": "验证并绑定手机号后，即可使用发帖、评论等社区功能。",
+    "phoneChangeLocked": "设置论坛密码后，即可更换已验证的手机号。",
+    "reloadSecurity": "重新读取安全设置",
     "code": "验证码",
     "send": "发送验证码",
     "resend": "{seconds} 秒后重发",
