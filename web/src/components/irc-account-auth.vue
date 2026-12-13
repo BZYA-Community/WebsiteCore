@@ -4,8 +4,10 @@
     <n-spin v-if="isLink && !status" :size="18" :aria-label="t('settingsPage.loading')" />
     <n-alert v-if="isLink && status?.linked" type="success">{{ t('ircLogin.linked', { account: status.account }) }}</n-alert>
     <n-alert v-if="isLink && status && !status.available" type="warning">{{ t('ircLogin.unavailable') }}</n-alert>
-    <n-alert v-if="isLink && status?.linked && !status.can_unlink" type="info">{{ t('ircLogin.unlinkHelp') }}</n-alert>
-    <n-alert v-else-if="isLink && status?.available && !canManageLink" type="info">{{ t('ircLogin.linkHelp') }}</n-alert>
+    <n-alert v-if="isLink && status?.linked && !status.can_unlink" type="info">
+      {{ status.has_password ? t('ircLogin.unlinkVerificationUnavailable') : t('ircLogin.unlinkNeedsPassword') }}
+    </n-alert>
+    <n-alert v-else-if="isLink && status?.available && !canManageLink" type="info">{{ t('ircLogin.linkRequirements') }}</n-alert>
     <template v-if="attempt">
       <p>{{ t('ircLogin.sendMessage', { bot: attempt.bot_nick, minutes: Math.ceil(attempt.expires_in / 60) }) }}</p>
       <n-input :value="attempt.command" readonly :input-props="{ 'aria-label': t('ircLogin.command') }" />
@@ -15,15 +17,16 @@
       </div>
     </template>
     <form v-else-if="!isLink || canManageLink" @submit.prevent="submit">
-      <p>{{ t(isLink ? 'ircLogin.linkHelp' : 'ircLogin.signInHelp') }}</p>
+      <p v-if="isLink">{{ status?.linked ? t('ircLogin.unlinkHelp') : t('ircLogin.linkHelp') }}</p>
+      <p v-else>{{ t('ircLogin.signInHelp') }}</p>
       <n-form-item v-if="!status?.linked" :label="t('ircLogin.accountName')">
         <n-input v-model:value="account" :maxlength="50" :disabled="busy"
           :input-props="{ autocapitalize: 'none', spellcheck: false, 'aria-label': t('ircLogin.accountName') }" />
       </n-form-item>
       <template v-if="isLink">
-        <n-form-item :label="t('setting.password.oldLabel')">
+        <n-form-item :label="t('security.password')">
           <n-input v-model:value="password" type="password" :disabled="busy"
-            :input-props="{ autocomplete: 'current-password', 'aria-label': t('setting.password.oldLabel') }" />
+            :input-props="{ autocomplete: 'current-password', 'aria-label': t('security.password') }" />
         </n-form-item>
         <n-form-item v-if="status?.totp_enabled" :label="t('security.code')">
           <n-input v-model:value="proofCode" :maxlength="40" :disabled="busy"

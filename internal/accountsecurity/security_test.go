@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 func TestTOTPWindowAndReplay(t *testing.T) {
@@ -75,5 +77,24 @@ func TestRecoveryCodesAreDistinct(t *testing.T) {
 			t.Fatal("invalid recovery code")
 		}
 		seen[code] = true
+	}
+}
+
+func TestPasskeyBrowserTimeoutFitsTicket(t *testing.T) {
+	cfg, err := NewConfig(&conf.AccountSecurityConf{PasskeyOrigin: "https://example.test", PasskeyRPID: "example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	options, _, err := cfg.WebAuthn.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, timeout := range map[string]time.Duration{
+		"login":        time.Duration(options.Response.Timeout) * time.Millisecond,
+		"registration": cfg.WebAuthn.Config.Timeouts.Registration.Timeout,
+	} {
+		if timeout <= 0 || timeout >= PasskeyTicketLifetime {
+			t.Errorf("%s browser timeout %v must fit inside ticket lifetime %v", name, timeout, PasskeyTicketLifetime)
+		}
 	}
 }

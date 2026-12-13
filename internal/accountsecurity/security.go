@@ -26,6 +26,8 @@ import (
 
 const Issuer = "WebsiteCore"
 
+const PasskeyTicketLifetime = 3 * time.Minute
+
 type Config struct {
 	WebAuthn *webauthn.WebAuthn
 	TOTP     cipher.AEAD
@@ -50,6 +52,11 @@ func NewConfig(c *conf.AccountSecurityConf) (Config, error) {
 			AuthenticatorSelection: protocol.AuthenticatorSelection{
 				ResidentKey:      protocol.ResidentKeyRequirementRequired,
 				UserVerification: protocol.VerificationRequired,
+			},
+			// Leave time to submit the result before the one-time ticket expires.
+			Timeouts: webauthn.TimeoutsConfig{
+				Login:        webauthn.TimeoutConfig{Timeout: PasskeyTicketLifetime - 30*time.Second},
+				Registration: webauthn.TimeoutConfig{Timeout: PasskeyTicketLifetime - 30*time.Second},
 			},
 		})
 		if err != nil {

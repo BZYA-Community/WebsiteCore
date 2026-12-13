@@ -7,7 +7,7 @@
         size="small"
         :mask-closable="false"
         :close-on-esc="!loading"
-        :trap-focus="recovering || ircSigningIn ? !profile.writeCaptcha : !loading"
+        :trap-focus="trapFocus"
         :internal-appear="false"
         :closable="!loading"
         :bordered="false"
@@ -177,6 +177,7 @@
             && (!profile.allowUserRegister || authModelTab === 'signin')"
             block secondary class="auth-provider-action" :loading="pendingAction === 'passkey'"
             :disabled="loading && pendingAction !== 'passkey'" @click="handlePasskeyLogin">
+            <template #icon><n-icon :component="KeyOutline" aria-hidden="true" /></template>
             {{ t('security.passkeyLogin') }}
         </n-button>
         <n-alert v-if="showLoginActions && oauthSignupUnavailable && (profile.githubOAuthAvailable || profile.codebergOAuthAvailable)"
@@ -184,23 +185,25 @@
         <n-button v-if="showLoginActions && profile.githubOAuthAvailable" block secondary
             class="auth-provider-action" :loading="pendingAction === 'github'"
             :disabled="oauthSignupUnavailable || (loading && pendingAction !== 'github')" @click="handleOAuth('github')">
-            <template #icon><n-icon :component="LogoGithub" /></template>
+            <template #icon><n-icon :component="LogoGithub" aria-hidden="true" /></template>
             {{ oauthIntent === 'signup' ? t('githubOAuth.signUp') : t('githubOAuth.signIn') }}
         </n-button>
         <n-button v-if="showLoginActions && profile.codebergOAuthAvailable" block secondary
             class="auth-provider-action" :loading="pendingAction === 'codeberg'"
             :disabled="oauthSignupUnavailable || (loading && pendingAction !== 'codeberg')" @click="handleOAuth('codeberg')">
+            <template #icon><n-icon :component="GitNetworkOutline" aria-hidden="true" /></template>
             {{ oauthIntent === 'signup' ? t('codebergOAuth.signUp') : t('codebergOAuth.signIn') }}
         </n-button>
         <n-button v-if="showLoginActions && profile.ircLoginAvailable && oauthIntent === 'signin'" block secondary
             class="auth-provider-action" :disabled="loading" @click="ircSigningIn = true">
+            <template #icon><n-icon :component="ChatbubblesOutline" aria-hidden="true" /></template>
             {{ t('ircLogin.signIn') }}
         </n-button>
     </n-modal>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, reactive, computed, watch, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useStoreMain } from '@/store/main';
@@ -208,7 +211,7 @@ import { useStoreUser } from '@/store/user';
 import { openGitHubAuthorization, startGitHubAuth } from '@/api/github-oauth';
 import { openCodebergAuthorization, startCodebergAuth } from '@/api/codeberg-oauth';
 import type { OAuthIntent, OAuthProvider } from '@/api/oauth';
-import { LogoGithub } from '@vicons/ionicons5';
+import { ChatbubblesOutline, GitNetworkOutline, KeyOutline, LogoGithub } from '@vicons/ionicons5';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
@@ -216,7 +219,7 @@ import PasswordRecovery from '@/components/password-recovery.vue';
 import IrcAccountAuth from '@/components/irc-account-auth.vue';
 import { useStoreProfile } from '@/store/profile';
 import { withWriteCaptcha } from '@/utils/write-captcha';
-import { finishTwoFactor, startPasskeyLogin, loginWithPasskey, supportsPasskeys, type LoginResult } from '@/utils/account-security';
+import { finishTwoFactor, startPasskeyLogin, loginWithPasskey, PasskeyBrowserError, supportsPasskeys, type LoginResult } from '@/utils/account-security';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -241,6 +244,13 @@ const recoveryBusy = ref(false);
 const ircSigningIn = ref(false);
 const ircBusy = ref(false);
 const loading = computed(() => pendingAction.value !== undefined || recoveryBusy.value || ircBusy.value);
+const trapFocus = ref(true);
+watchEffect(() => {
+  // Keep the focus wrapper stable during leave so Naive UI can remove the mask and unlock scrolling.
+  if (authModalShow.value) {
+    trapFocus.value = recovering.value || ircSigningIn.value ? !profile.value.writeCaptcha : !loading.value;
+  }
+});
 const twoFactorTicket = ref('');
 const twoFactorCode = ref('');
 const showLoginActions = computed(() => !recovering.value && !ircSigningIn.value && !twoFactorTicket.value);
@@ -351,7 +361,9 @@ async function handlePasskeyLogin() {
     const challenge = await withWriteCaptcha('login', startPasskeyLogin);
     await handleFirstFactor(await loginWithPasskey(challenge));
   } catch (error) {
-    if (error instanceof DOMException) {
+    if (error instanceof PasskeyBrowserError && error.stage === 'response') {
+      window.$message.error(t('security.passkeyResponseError'));
+    } else if (error instanceof DOMException) {
       if (error.name === 'NotAllowedError') window.$message.info(t('settingsPage.passkeyNotCompleted'));
       else if (error.name !== 'AbortError') window.$message.error(t('security.passkeyError'));
     }

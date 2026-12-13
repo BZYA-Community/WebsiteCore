@@ -9,10 +9,12 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/accountsecurity"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	model "github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
@@ -20,10 +22,55 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
 
 const maxAccountPasskeys = 10
+
+var nextPasskeyFailureLog atomic.Int64
+
+// Log only a fixed verification stage. Protocol errors can include sensitive data.
+func logPasskeyFailure(stage string) {
+	now, next := time.Now().Unix(), nextPasskeyFailureLog.Load()
+	if now >= next && nextPasskeyFailureLog.CompareAndSwap(next, now+10) {
+		logrus.WithField("stage", stage).Warn("Passkey sign-in rejected")
+	}
+}
+
+func passkeyVerificationStage(err error) string {
+	var failure *protocol.Error
+	if !errors.As(err, &failure) {
+		return "assertion_verification"
+	}
+	switch failure.Type {
+	case protocol.ErrChallengeMismatch.Type:
+		return "challenge_verification"
+	case protocol.ErrAssertionSignature.Type:
+		return "signature_verification"
+	case protocol.ErrPolicyRestriction.Type:
+		return "assertion_policy"
+	}
+	switch failure.Details {
+	case "Error validating origin", "Error validating cross origin flag", "Error validating top origin", "Error validating topOrigin":
+		return "origin_verification"
+	case "Error validating challenge":
+		return "challenge_verification"
+	case "Backup Eligible flag inconsistency detected during login validation", "Backup State Flag is true but Backup Eligible flag is false which is invalid":
+		return "backup_flags"
+	}
+	switch {
+	case strings.HasPrefix(failure.DevInfo, "RP Hash mismatch."):
+		return "rp_id_verification"
+	case failure.DevInfo == "User verification required but flag not set by authenticator":
+		return "user_verification"
+	case failure.DevInfo == "User presence required but flag not set by authenticator":
+		return "user_presence"
+	case strings.HasPrefix(failure.Details, "Error validating the client extension outputs:"):
+		return "client_extension_outputs"
+	}
+	return "assertion_verification"
+}
 
 type passkeyPrincipal struct {
 	user        securityUser
@@ -146,7 +193,7 @@ func (s *accountSecurity) beginPasskey(c *gin.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ticket, err := s.issue(ctx, "enroll-passkey", securityTicket{UID: session.ID, Salt: session.Salt, Session: sessionData, Label: label}, 3*time.Minute)
+	ticket, err := s.issue(ctx, "enroll-passkey", securityTicket{UID: session.ID, Salt: session.Salt, Session: sessionData, Label: label}, accountsecurity.PasskeyTicketLifetime)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +279,7 @@ func (s *accountSecurity) beginPasskeyLogin(c *gin.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ticket, err := s.issue(ctx, "login-passkey", securityTicket{Session: session}, 3*time.Minute)
+	ticket, err := s.issue(ctx, "login-passkey", securityTicket{Session: session}, accountsecurity.PasskeyTicketLifetime)
 	if err != nil {
 		return nil, err
 	}
@@ -247,13 +294,18 @@ func (s *accountSecurity) finishPasskeyLogin(c *gin.Context) (any, error) {
 	ctx := c.Request.Context()
 	data, err := s.take(ctx, "login-passkey", req.Ticket)
 	if err != nil {
+		if errors.Is(err, errSecurityInvalid) {
+			logPasskeyFailure("ticket")
+		}
 		return nil, err
 	}
 	if data.Session == nil {
+		logPasskeyFailure("ticket")
 		return nil, errSecurityInvalid
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(req.Credential)
 	if err != nil {
+		logPasskeyFailure("assertion_parse")
 		return nil, errSecurityInvalid
 	}
 	var user securityUser
@@ -261,6 +313,7 @@ func (s *accountSecurity) finishPasskeyLogin(c *gin.Context) (any, error) {
 		var owner struct{ UserID int64 }
 		err := tx.Table("p_account_passkey").Select("user_id").Where("credential_id = decode(?, 'hex')", hex.EncodeToString(parsed.RawID)).Take(&owner).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			logPasskeyFailure("credential_lookup")
 			return errSecurityInvalid
 		}
 		if err != nil {
@@ -280,7 +333,20 @@ func (s *accountSecurity) finishPasskeyLogin(c *gin.Context) (any, error) {
 			}
 			return principal, nil
 		}, *data.Session, parsed)
-		if err != nil || !credential.Flags.UserVerified || credential.Authenticator.CloneWarning {
+		if err != nil {
+			if !bytes.Equal(parsed.Response.UserHandle, principal.handle) {
+				logPasskeyFailure("user_handle")
+			} else {
+				logPasskeyFailure(passkeyVerificationStage(err))
+			}
+			return errSecurityInvalid
+		}
+		if !credential.Flags.UserVerified {
+			logPasskeyFailure("user_verification")
+			return errSecurityInvalid
+		}
+		if credential.Authenticator.CloneWarning {
+			logPasskeyFailure("signature_counter")
 			return errSecurityInvalid
 		}
 		encoded, err := json.Marshal(credential)

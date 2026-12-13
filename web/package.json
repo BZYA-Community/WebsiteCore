@@ -23,7 +23,7 @@
     "test:projects": "node scripts/projects.test.mjs && node scripts/project-editor.test.mjs && node scripts/project-card.test.mjs",
     "test:external-link": "node --experimental-strip-types scripts/external-link.test.mjs",
     "test:courses": "node scripts/course-editor.test.mjs && node scripts/course-watch.test.mjs && node scripts/course-catalog.test.mjs",
-    "test:auth": "node scripts/auth-confirmation.test.mjs"
+    "test:auth": "node scripts/auth-confirmation.test.mjs && node scripts/passkey-client.test.mjs"
   },
   "dependencies": {
     "@codemirror/lang-sql": "^6.0.0",
