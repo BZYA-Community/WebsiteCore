@@ -1,6 +1,6 @@
 <template>
     <n-card v-if="showCard" :title="t('security.title')" size="small" class="security-card">
-        <n-space vertical>
+        <div class="security-fields">
             <template v-if="recoveryCodes.length">
                 <n-alert type="warning">{{ t('security.recoveryHelp') }}</n-alert>
                 <ul class="codes">
@@ -59,7 +59,7 @@
                     </n-space>
                 </template>
             </template>
-        </n-space>
+        </div>
     </n-card>
 </template>
 
@@ -171,6 +171,7 @@ async function submitSetup() {
 
 <style scoped>
 .security-card { margin-bottom: 12px; }
+.security-fields { display: grid; gap: 12px; }
 .passkeys, .codes { margin: 0; padding-inline-start: 22px; }
 .passkeys li { margin-block: 4px; overflow-wrap: anywhere; }
 .passkeys button { margin-inline-start: 8px; }
