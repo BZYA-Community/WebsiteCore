@@ -22,6 +22,7 @@ type meiliTweetSearchServant struct {
 	client       *meilisearch.Client
 	index        *meilisearch.Index
 	publicFilter string
+	topicSearch  *sqlTweetSearchServant
 }
 
 type postInfo struct {
@@ -38,6 +39,7 @@ type postInfo struct {
 	CreatedOn       int64             `json:"created_on"`
 	ModifiedOn      int64             `json:"modified_on"`
 	IPLoc           string            `json:"ip_loc"`
+	Tags            []string          `json:"tags"`
 }
 
 func (s *meiliTweetSearchServant) Name() string {
@@ -75,10 +77,13 @@ func (s *meiliTweetSearchServant) DeleteDocuments(identifiers []string) error {
 }
 
 func (s *meiliTweetSearchServant) Search(user *ms.User, q *core.QueryReq, offset, limit int) (resp *core.QueryResp, err error) {
+	if q.Type == core.SearchTypeTag && q.Query != "" {
+		// Topic membership is case-sensitive in PostgreSQL. Use the same source
+		// as the topic counts instead of relying on text ranking or a stale index.
+		return s.topicSearch.Search(user, q, offset, limit)
+	}
 	if q.Type == core.SearchTypeDefault && q.Query != "" {
 		resp, err = s.queryByContent(user, q, offset, limit)
-	} else if q.Type == core.SearchTypeTag && q.Query != "" {
-		resp, err = s.queryByTag(user, q, offset, limit)
 	} else {
 		resp, err = s.queryAny(user, offset, limit)
 	}
@@ -106,30 +111,6 @@ func (s *meiliTweetSearchServant) queryByContent(user *ms.User, q *core.QueryReq
 
 	// logrus.Debugf("meiliTweetSearchServant.queryByContent query:%s request%+v", q.Query, request)
 	resp, err := s.index.Search(q.Query, request)
-	if err != nil {
-		return nil, err
-	}
-
-	return s.postsFrom(resp)
-}
-
-func (s *meiliTweetSearchServant) queryByTag(user *ms.User, q *core.QueryReq, offset, limit int) (*core.QueryResp, error) {
-	request := &meilisearch.SearchRequest{
-		Offset: int64(offset),
-		Limit:  int64(limit),
-		Sort:   []string{"is_top:desc", "latest_replied_on:desc"},
-	}
-
-	filter := s.filterList(user)
-	tagFilter := []string{"tags=" + q.Query}
-	if len(filter) > 0 {
-		request.Filter = [][]string{tagFilter, {filter}}
-	} else {
-		request.Filter = tagFilter
-	}
-
-	// logrus.Debugf("meiliTweetSearchServant.queryByTag query:%s request%+v", q.Query, request)
-	resp, err := s.index.Search("#"+q.Query, request)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +165,12 @@ func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*
 		if err = json.Unmarshal(raw, p); err != nil {
 			return nil, err
 		}
+		tags := make(map[string]int8, len(p.Tags))
+		for _, tag := range p.Tags {
+			if tag != "" {
+				tags[tag] = 1
+			}
+		}
 		posts = append(posts, &ms.PostFormated{
 			ID:              p.ID,
 			UserID:          p.UserID,
@@ -198,6 +185,7 @@ func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*
 			CreatedOn:       p.CreatedOn,
 			ModifiedOn:      p.ModifiedOn,
 			IPLoc:           p.IPLoc,
+			Tags:            tags,
 			// 索引仅收录已过审帖子(待审不入索引/过审推入/拒绝移除)，命中结果必然已过审；
 			// 不落库字段，显式置为已过审避免零值0被前端误标为待审核
 			AuditStatus: ms.PostAuditApproved,
