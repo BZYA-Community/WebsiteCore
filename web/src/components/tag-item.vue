@@ -22,9 +22,6 @@
                         </router-link>
                         <span v-if="!showAction" class="tag-quote">({{ tag.quote_num }})</span>
                         <span v-if="showAction && storeUser.hasPermission('community.interact')" class="tag-quote tag-follow">({{ tag.quote_num }})</span>
-                        <template #avatar>
-                            <n-avatar :src="tagUserAvatar" />
-                        </template>
                     </n-tag>
             </template>
             <template #header-extra>
