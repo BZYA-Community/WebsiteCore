@@ -378,7 +378,7 @@ watch(postId, () => {
 }
 
 .project-discussion-hint {
-    margin: 8px 0 0;
+    margin: 8px 16px;
     font-size: 14px;
     opacity: .75;
     line-height: 1.7;
