@@ -3,8 +3,16 @@
         <div class="logo-wrap">
             <n-image class="logo-img" width="36" :src="LOGO" :preview-disabled="true" @click="goHome" />
         </div>
-        <n-menu :accordion="true" :icon-size="24" :options="menuOptions" :render-label="renderMenuLabel"
-            :render-icon="renderMenuIcon" :value="selectedPath" @update:value="goRouter" />
+        <div class="sidebar-scroll">
+            <n-menu :accordion="true" :icon-size="24" :options="menuOptions" :render-label="renderMenuLabel"
+                :render-icon="renderMenuIcon" :value="selectedPath" @update:value="goRouter" />
+            <nav class="sidebar-community-links" :aria-label="t('sidebar.communityLinks')">
+                <a v-for="link in communityLinks" :key="link.id" :href="link.href" target="_blank" rel="noopener noreferrer">
+                    <n-icon :component="link.icon" :size="24" aria-hidden="true" />
+                    <span>{{ link.label }}</span>
+                </a>
+            </nav>
+        </div>
 
         <div class="user-wrap" v-if="userInfo.id > 0">
             <n-avatar class="user-avatar" round :size="34" :src="userInfo.avatar" />
@@ -64,11 +72,15 @@ import {
   RocketOutline,
   ImageOutline,
   NewspaperOutline,
+  BugOutline,
+  PulseOutline,
+  TerminalOutline,
 } from '@vicons/ionicons5';
 import { Hash } from '@vicons/tabler';
 import LOGO from '@/assets/img/icon.svg';
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
+import { normalizeHttpUrl } from '@/utils/external-link';
 import { storeToRefs } from 'pinia';
 
 const { t } = useI18n();
@@ -87,6 +99,22 @@ const selectedPath = computed(() => {
   if (route.name === 'project') return 'projects';
   return route.name || '';
 });
+
+function communityLinkURL(configured: string | undefined, fallback: string) {
+  const url = normalizeHttpUrl(configured ?? '');
+  if (!url) return fallback;
+  const { username, password } = new URL(url);
+  return username || password ? fallback : url;
+}
+
+const communityLinks = computed(() => [
+  { id: 'issues', label: t('sidebar.reportBug'), icon: BugOutline,
+    href: communityLinkURL(import.meta.env.VITE_ISSUES_URL, 'https://github.com/BZYA-Community/WebsiteCore/issues') },
+  { id: 'status', label: t('sidebar.serviceStatus'), icon: PulseOutline,
+    href: communityLinkURL(import.meta.env.VITE_STATUS_URL, 'https://status.aiyf.org.cn/') },
+  { id: 'irc', label: t('sidebar.ircChannel'), icon: TerminalOutline,
+    href: communityLinkURL(import.meta.env.VITE_IRC_URL, 'https://web.libera.chat/#starisle') },
+]);
 
 const menuOptions = computed(() => [
   { label: t('nav.home'), key: 'home', icon: () => h(HomeOutline), href: '/' },
@@ -159,7 +187,7 @@ window.$message = useMessage();
 
 <style lang="less">
 .sidebar-wrap::-webkit-scrollbar,
-.sidebar-wrap .n-menu::-webkit-scrollbar {
+.sidebar-wrap .sidebar-scroll::-webkit-scrollbar {
     width: 0;
     /* 隐藏滚动条的宽度 */
     height: 0;
@@ -179,7 +207,7 @@ window.$message = useMessage();
     flex-direction: column;
     overflow: hidden;
 
-    .n-menu {
+    .sidebar-scroll {
         flex: 1 1 0;
         min-height: 0;
         overflow-y: auto;
@@ -187,6 +215,37 @@ window.$message = useMessage();
 
     .n-menu .n-menu-item-content::before {
         border-radius: 21px;
+    }
+
+    .sidebar-community-links {
+        border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+        margin: 4px 8px 0;
+        padding-top: 4px;
+
+        a {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 42px;
+            padding: 4px 16px;
+            border-radius: 21px;
+            box-sizing: border-box;
+            color: inherit;
+            font-size: 14px;
+            text-decoration: none;
+
+            &:hover,
+            &:focus-visible {
+                background-color: color-mix(in srgb, currentColor 7%, transparent);
+            }
+
+            &:focus-visible {
+                outline: 2px solid currentColor;
+                outline-offset: -2px;
+            }
+
+            .n-icon { flex-shrink: 0; }
+        }
     }
 
 

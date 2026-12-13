@@ -507,6 +507,98 @@ async def check_password_recovery(browser, base):
         await context.close()
 
 
+async def check_settings_surfaces(browser, base, color_scheme, paper):
+    context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN",
+                                        color_scheme=color_scheme)
+    await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "settings-style-fixture")')
+
+    async def fixture(route, path):
+        if path == "/v1/user/info":
+            await api_reply(route, {"id": 1, "username": "fixture", "nickname": "设置用户",
+                                    "has_password": True, "permissions": ["post.view"]})
+        elif path == "/v1/user/ui-config":
+            config = {"version": 1, "surfaceStyle": "paper", "radius": "rounded"} if paper else None
+            await api_reply(route, {"config": config, "shared": False})
+        else:
+            await api_reply(route, empty_feed())
+
+    async def assert_square(elements):
+        radii = await elements.evaluate_all("nodes => nodes.map(node => getComputedStyle(node).borderRadius)")
+        assert radii and all(radius == "0px" for radius in radii), (color_scheme, paper, radii)
+
+    page = await auth_fixture_page(context, base, fixture)
+    try:
+        await page.goto(base + "/#/setting", wait_until="domcontentloaded")
+        if paper:
+            paper_shell = page.locator(".app-container.appearance-paper")
+            await expect(paper_shell).to_be_visible()
+            paper_color = await paper_shell.evaluate("node => getComputedStyle(node).backgroundColor")
+            # Wait for the saved appearance to finish applying on first load.
+            await expect(page.locator("body")).to_have_css("background-color", paper_color)
+        cards = page.locator(".settings-card")
+        await expect(cards.first).to_be_visible()
+        await assert_square(cards)
+        await assert_square(page.locator(".settings-card .settings-row"))
+
+        page_surfaces = page.locator("body, .app-container, .nav-title-card, .settings-card")
+        read_backgrounds = "nodes => nodes.map(node => getComputedStyle(node).backgroundColor)"
+        page_colors = await page_surfaces.evaluate_all(read_backgrounds)
+        await page_surfaces.evaluate_all("""surfaces => {
+            const snapshot = () => surfaces.map(surface => getComputedStyle(surface).backgroundColor).join('|');
+            const startingColors = snapshot();
+            let changedColors = null;
+            let frame = requestAnimationFrame(function sample() {
+                const colors = snapshot();
+                if (colors !== startingColors) changedColors = colors;
+                else frame = requestAnimationFrame(sample);
+            });
+            window.finishSettingsColorProbe = () => {
+                cancelAnimationFrame(frame);
+                return changedColors;
+            };
+        }""")
+        dialog = page.locator(".settings-dialog")
+        mask = page.locator(".n-modal-mask")
+        open_colors = []
+        for row, control in (("密码", ".n-input"), ("语言 简体中文", ".language-options .n-button")):
+            await page.get_by_role("button", name=row, exact=True).click()
+            await expect(dialog).to_be_visible()
+            await expect(dialog).to_have_css("opacity", "1")
+            await expect(mask).to_be_visible()
+            await expect(mask).to_have_css("opacity", "1")
+            await expect(mask).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+            await assert_square(dialog)
+            await assert_square(dialog.locator(control))
+            visible_colors = await page_surfaces.evaluate_all(read_backgrounds)
+            assert visible_colors == page_colors, (color_scheme, paper, row, page_colors, visible_colors)
+            open_colors.append(await dialog.evaluate("node => getComputedStyle(node).backgroundColor"))
+            open_colors.append(await mask.evaluate("node => getComputedStyle(node).backgroundColor"))
+
+            if row == "密码":
+                await dialog.get_by_role("button", name="close").click()
+            else:
+                await page.mouse.click(8, 8)
+            await expect(dialog).to_have_count(0)
+            await expect(mask).to_have_count(0)
+            await expect(page).to_have_url(base + "/#/setting")
+            visible_colors = await page_surfaces.evaluate_all(read_backgrounds)
+            assert visible_colors == page_colors, (color_scheme, paper, row, page_colors, visible_colors)
+
+        assert open_colors[:2] == open_colors[2:], (color_scheme, paper, open_colors)
+        if color_scheme == "dark" and paper:
+            await page.get_by_role("button", name="语言 简体中文", exact=True).click()
+            await dialog.get_by_role("button", name="English", exact=True).click()
+            await expect(dialog).to_have_count(0)
+            await expect(mask).to_have_count(0)
+            await expect(page.get_by_role("button", name="Language English", exact=True)).to_be_visible()
+            assert await page_surfaces.evaluate_all(read_backgrounds) == page_colors
+        transient_colors = await page.evaluate("window.finishSettingsColorProbe()")
+        assert transient_colors is None, (color_scheme, paper, page_colors, transient_colors)
+        print(f"Settings {color_scheme} ({'paper' if paper else 'default'}): square controls and stable background colors.")
+    finally:
+        await context.close()
+
+
 async def check_custom_frontend(browser, base):
     context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN")
     await context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
@@ -617,6 +709,9 @@ async def main():
                     await check_irc_pending(browser, base)
                     await check_irc_link_settings(browser, base)
                     await check_password_recovery(browser, base)
+                    for color_scheme in ("light", "dark"):
+                        for paper in (False, True):
+                            await check_settings_surfaces(browser, base, color_scheme, paper)
                     await check_custom_frontend(browser, base)
                 finally:
                     await browser.close()

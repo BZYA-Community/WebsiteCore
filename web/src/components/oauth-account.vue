@@ -10,7 +10,7 @@
         <div>{{ t('githubOAuth.avatarSync') }}</div>
         <n-text depth="3">{{ t('githubOAuth.avatarSyncHelp') }}</n-text>
       </div>
-      <n-switch :value="status.avatar_sync" :aria-label="t('githubOAuth.avatarSync')"
+      <n-switch :value="status.avatar_sync" :round="false" :aria-label="t('githubOAuth.avatarSync')"
         :disabled="busy || !!operation" :loading="savingAvatar" @update:value="updateAvatarSync" />
     </div>
     <form v-if="operation" class="github-account-proof" @submit.prevent="submit">
