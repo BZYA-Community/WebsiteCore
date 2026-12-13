@@ -282,12 +282,6 @@ window.$message = useMessage();
     }
 }
 
-.auth-card {
-    .n-card-header {
-        z-index: 999;
-    }
-}
-
 @media screen and (max-width: 821px) {
     .sidebar-wrap {
         width: 200px;
