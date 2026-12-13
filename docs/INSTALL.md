@@ -256,5 +256,5 @@ For production-oriented deployment references, see:
 ## Operational Notes
 
 - For long-running deployments, it is reasonable to run the backend under a process manager and place Nginx in front of the application.
-- SMS uses Alibaba Cloud SMS. Select `account_verify.mode: phone` and configure `SmsAliyun` credentials, an approved signature, and a template using `${code}`; enable `Sms` for admin UI management. See [deploy/sms.md](deploy/sms.md). Juhe settings are no longer used. Missing SMS configuration makes phone verification unavailable.
+- SMS uses Alibaba Cloud SMS. Select `account_verify.mode: phone` and configure `SmsAliyun` credentials, an approved signature, and a template using `${code}`; no `Sms` feature flag is required. See [deploy/sms.md](deploy/sms.md). Juhe settings are no longer used. Missing SMS configuration makes phone verification unavailable.
 - The repository includes multiple runtime combinations; keep your selected `Features` set aligned with the infrastructure you actually provision.
