@@ -2,7 +2,7 @@
 
 If you want to design your own pages and navigation, follow the guide to [uploading a compiled frontend](custom-frontend.md).
 
-Open **「Settings → Appearance configuration」** to copy an AI prompt, view the configuration guide, upload a file, or paste JSON. Saving applies the appearance to the signed-in account and loads it on that account's other devices. Mobile layout keeps the available screen width. Dark and light modes follow the operating system.
+Open **「Settings → Personalization → Standard forum appearance (JSON)」** to copy an AI prompt, view the configuration guide, upload a file, or paste JSON. Saving applies the appearance to the signed-in account and loads it on that account's other devices. Mobile layout keeps the available screen width. Dark and light modes follow the operating system.
 
 ## Appearance example
 
@@ -26,7 +26,7 @@ Apply database migration `0046_user_ui_preferences` before deploying this featur
 
 ## Compiled personal frontends
 
-Open **「Settings → Personal frontend」** to upload a ZIP with your built site. Place `index.html` at the archive root and use relative paths for scripts, styles, fonts, and images. When using Vite, configure `base: './'` before building and ZIP the contents of the output folder. The limits are 12 MiB compressed, 32 MiB expanded, 8 MiB per file, and 256 files. [「崩铁」ZIP example](../../web/src/assets/ui-examples/bengtie.zip)
+Open **「Settings → Personalization → Custom frontend」** to upload a ZIP with your built site. Place `index.html` at the archive root and use relative paths for scripts, styles, fonts, and images. When using Vite, configure `base: './'` before building and ZIP the contents of the output folder. The limits are 12 MiB compressed, 32 MiB expanded, 8 MiB per file, and 256 files. [「崩铁」ZIP example](../../web/src/assets/ui-examples/bengtie.zip)
 
 Choose **「Open frontend」** to preview the bundle. Turn on **「Open as my home page」** to open it when you visit the forum home page. The native toolbar always offers **「Back to the forum」** and **「Manage frontend」**. You can also open `/#/?native=1` to reach the forum home page directly. Replacing a bundle keeps your homepage preference. Removing it restores the forum home page.
 
