@@ -11,6 +11,12 @@ export type SecurityStatus = {
 type Proof = { password: string; code: string };
 type Ticket<T> = { ticket: string; options: T };
 
+export class PasskeyBrowserError extends DOMException {
+  constructor(name: string, readonly stage: 'device' | 'response') {
+    super('The browser could not complete the passkey request.', name);
+  }
+}
+
 export function supportsPasskeys() {
   return window.isSecureContext && typeof PublicKeyCredential !== 'undefined'
     && typeof navigator.credentials?.get === 'function' && typeof navigator.credentials?.create === 'function';
@@ -55,7 +61,7 @@ function creationOptions(options: PublicKeyCredentialCreationOptionsJSON): Publi
 function commonCredentialFields(credential: PublicKeyCredential) {
   return { id: credential.id, rawId: toBase64URL(credential.rawId), type: credential.type,
     authenticatorAttachment: credential.authenticatorAttachment ?? undefined,
-    clientExtensionResults: credential.getClientExtensionResults() };
+    clientExtensionResults: credential.getClientExtensionResults?.() ?? {} };
 }
 
 function assertionJSON(credential: PublicKeyCredential) {
@@ -76,6 +82,36 @@ function attestationJSON(credential: PublicKeyCredential) {
   } };
 }
 
+async function collectPasskey(getCredential: () => Promise<Credential | null>,
+  serialize: (credential: PublicKeyCredential) => unknown, responseFields: readonly string[]) {
+  let credential: Credential | null;
+  try {
+    credential = await getCredential();
+  } catch (error) {
+    const name = typeof error === 'object' && error && 'name' in error && typeof error.name === 'string' ? error.name : 'UnknownError';
+    throw new PasskeyBrowserError(name, 'device');
+  }
+  if (!credential) throw new PasskeyBrowserError('NotAllowedError', 'device');
+
+  try {
+    // Some credential providers expose a wrapper instead of a native JS instance.
+    if (credential.type !== 'public-key' || !('response' in credential)) throw new TypeError();
+    const data = serialize(credential as PublicKeyCredential) as {
+      type?: unknown; id?: unknown; rawId?: unknown; response?: Record<string, unknown>;
+    };
+    if (data?.type !== 'public-key' || typeof data.id !== 'string' || typeof data.rawId !== 'string' ||
+      !data.id || !data.rawId || !data.response || responseFields.some(field => !data.response?.[field] ||
+        typeof data.response[field] !== 'string')) throw new TypeError();
+
+    // Some providers include base64url padding. The two IDs must encode the same bytes.
+    const id = toBase64URL(fromBase64URL(data.rawId));
+    if (!id || toBase64URL(fromBase64URL(data.id)) !== id) throw new TypeError();
+    return { ...data, id, rawId: id };
+  } catch {
+    throw new PasskeyBrowserError('DataError', 'response');
+  }
+}
+
 export function startPasskeyLogin(proof?: string) {
   return request<{ captcha_verify_param?: string }, Ticket<PublicKeyCredentialRequestOptionsJSON>>({
     url: '/v1/auth/passkey/start', method: 'POST', data: { captcha_verify_param: proof },
@@ -83,9 +119,11 @@ export function startPasskeyLogin(proof?: string) {
 }
 
 export async function loginWithPasskey({ ticket, options }: Ticket<PublicKeyCredentialRequestOptionsJSON>): Promise<LoginResult> {
-  const credential = await navigator.credentials.get({ publicKey: requestOptions(options) });
-  if (!(credential instanceof PublicKeyCredential)) throw new DOMException('No credential', 'NotAllowedError');
-  return request({ url: '/v1/auth/passkey/finish', method: 'POST', data: { ticket, credential: assertionJSON(credential) } });
+  const responseFields = ['clientDataJSON', 'authenticatorData', 'signature'];
+  if (!options.allowCredentials?.length) responseFields.push('userHandle');
+  const credential = await collectPasskey(() => navigator.credentials.get({ publicKey: requestOptions(options) }),
+    assertionJSON, responseFields);
+  return request({ url: '/v1/auth/passkey/finish', method: 'POST', data: { ticket, credential } });
 }
 
 export function finishTwoFactor(ticket: string, code: string): Promise<LoginResult> {
@@ -99,9 +137,9 @@ export async function addPasskey(label: string, proof: Proof) {
   const { ticket, options } = await request<Proof & { label: string }, Ticket<PublicKeyCredentialCreationOptionsJSON>>({
     url: `${base}/passkey/start`, method: 'POST', data: { ...proof, label },
   });
-  const credential = await navigator.credentials.create({ publicKey: creationOptions(options) });
-  if (!(credential instanceof PublicKeyCredential)) throw new DOMException('No credential', 'NotAllowedError');
-  await request({ url: `${base}/passkey/finish`, method: 'POST', data: { ticket, credential: attestationJSON(credential) } });
+  const credential = await collectPasskey(() => navigator.credentials.create({ publicKey: creationOptions(options) }),
+    attestationJSON, ['clientDataJSON', 'attestationObject']);
+  await request({ url: `${base}/passkey/finish`, method: 'POST', data: { ticket, credential } });
 }
 
 export function removePasskey(id: string, proof: Proof) {

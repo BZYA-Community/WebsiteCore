@@ -1,6 +1,8 @@
 # Personal frontend bundles
 
-Open **Settings → Personal frontend** to upload the compiled files for a personal version of Starisle. Preview the result before turning on **Use as my default home**. The default applies when you are signed in to that account. The host toolbar provides links to settings and the standard forum home.
+Open **「Settings → Personalization → Custom frontend」** to upload the compiled files for a personal version of Starisle. The dialog also has a copyable AI prompt and the official example. Preview the result before turning on **「Open as my home page」**. The default applies when you are signed in to that account. The host toolbar provides links to settings and the standard forum home.
+
+The [AI authoring brief](custom-frontend-ai.md) documents the decisions and deliverables that the settings prompt asks your coding assistant to handle.
 
 The official **「崩铁」** example puts recent posts and open-source projects from GitHub and Codeberg together on a single page. The navigation includes courses and columns when the site enables access to them. Open a post or project for a reading view or continue to the standard forum for interactions. [Download the example ZIP](../../web/src/assets/ui-examples/bengtie.zip)
 

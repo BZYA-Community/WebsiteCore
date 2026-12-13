@@ -3,20 +3,47 @@
 import asyncio
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 from playwright.async_api import async_playwright, expect
 
 
 WEB = Path(__file__).resolve().parents[1]
+FRONTEND_EXAMPLE = WEB / "src" / "assets" / "ui-examples" / "bengtie.zip"
+FRONTEND_ENDPOINT = "/v1/user/ui-bundle"
+
+
+def sample_bundle(source):
+    entries = source.infolist()
+    return {"id": "fixture-frontend-bundle", "bytes": sum(entry.file_size for entry in entries),
+            "files": len(entries), "default_home": False}
 
 
 class StaticHandler(SimpleHTTPRequestHandler):
     def log_message(self, *_args):
         pass
+
+    def do_PUT(self):
+        if self.path != FRONTEND_ENDPOINT:
+            self.send_error(404)
+            return
+        archive = FRONTEND_EXAMPLE.read_bytes()
+        if (self.headers.get("Content-Type") != "application/zip" or
+                self.headers.get("Content-Length") != str(len(archive)) or self.rfile.read(len(archive)) != archive):
+            self.send_error(400, "Expected the exact ZIP payload")
+            return
+        with ZipFile(FRONTEND_EXAMPLE) as source:
+            body = json.dumps({"code": 0, "data": {"bundle": sample_bundle(source)}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 def empty_feed():
@@ -252,6 +279,43 @@ async def check_phone_and_first_password(browser, base):
         await context.close()
 
 
+async def check_auth_subdialog_dismissal(browser, base):
+    context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN")
+
+    async def fixture(route, path):
+        if path == "/v1/site/profile":
+            await api_reply(route, {"allow_user_register": True, "irc_login_configured": True,
+                                    "irc_login_available": True, "password_recovery_available": True,
+                                    "write_captcha": {"region": "cn", "prefix": "fixture", "login_enabled": True}})
+        elif path == "/v1/identity":
+            await api_reply(route, {"permissions": ["post.view"]})
+        else:
+            await api_reply(route, empty_feed())
+
+    page = await auth_fixture_page(context, base, fixture)
+    try:
+        await page.goto(base + "/#/", wait_until="domcontentloaded")
+        trigger = page.get_by_role("button", name="登录", exact=True).first
+        dialog = page.locator(".auth-card")
+        await trigger.click()
+
+        for action, label in (("使用 Libera.Chat 登录", "Libera.Chat 注册账号名"),
+                              ("忘记密码？", "账号绑定的手机号")):
+            await dialog.get_by_role("button", name=action, exact=True).click()
+            await expect(dialog.get_by_label(label, exact=True)).to_be_visible()
+            await dialog.get_by_role("button", name="close").click()
+            await expect(dialog).to_have_count(0)
+            await expect(page.locator(".n-modal-mask")).to_have_count(0)
+            await page.wait_for_function("getComputedStyle(document.documentElement).overflowY !== 'hidden'", timeout=3_000)
+            await trigger.focus()
+            await expect(trigger).to_be_focused()
+            await trigger.click()
+            await expect(dialog.get_by_placeholder("请输入用户名")).to_be_visible()
+        print("Closing IRC and password recovery releases the overlay, scroll lock, and focus.")
+    finally:
+        await context.close()
+
+
 async def check_irc_pending(browser, base):
     context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN")
     submitted = asyncio.Event()
@@ -290,7 +354,9 @@ async def check_irc_pending(browser, base):
         await page.goto(base + "/#/", wait_until="domcontentloaded")
         await page.get_by_role("button", name="登录", exact=True).first.click()
         dialog = page.locator(".auth-card")
-        await dialog.get_by_role("button", name="使用 Libera.Chat 登录", exact=True).click()
+        irc_button = dialog.get_by_role("button", name="使用 Libera.Chat 登录", exact=True)
+        await expect(irc_button.locator('[aria-hidden="true"] svg')).to_be_visible()
+        await irc_button.click()
         await dialog.get_by_label("Libera.Chat 注册账号名", exact=True).fill("irc-fixture")
         await dialog.get_by_role("button", name="生成验证指令", exact=True).click()
         shown_command = dialog.get_by_label("IRC 私聊指令", exact=True)
@@ -315,6 +381,61 @@ async def check_irc_pending(browser, base):
         print("IRC private command, duplicate in-flight check and TOTP-before-session passed.")
     finally:
         pending_reply.set()
+        await context.close()
+
+
+async def check_irc_link_settings(browser, base):
+    context = await browser.new_context(locale="zh-CN")
+    await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "irc-settings-fixture")')
+    linked = {"account": "irc-fixture", "linked": True, "available": True, "can_unlink": True,
+              "has_password": True, "totp_enabled": True}
+    status = linked
+
+    async def fixture(route, path):
+        if path == "/v1/site/profile":
+            await api_reply(route, {"irc_login_configured": True})
+        elif path == "/v1/user/info":
+            await api_reply(route, {"id": 1, "username": "fixture", "nickname": "IRC 用户",
+                                    "permissions": ["post.view"]})
+        elif path == "/v1/user/irc":
+            await api_reply(route, status)
+        else:
+            await api_reply(route, empty_feed())
+
+    page = await auth_fixture_page(context, base, fixture)
+    try:
+        await page.goto(base + "/#/setting", wait_until="domcontentloaded")
+        row = page.get_by_role("button", name="Libera.Chat 账号", exact=True)
+        dialog = page.locator(".settings-dialog")
+
+        async def close_dialog():
+            await dialog.get_by_role("button", name="close").click()
+            await expect(dialog).not_to_be_visible()
+
+        for totp_enabled in (True, False):
+            status = {**linked, "totp_enabled": totp_enabled}
+            await row.click()
+            await expect(dialog.get_by_text("已绑定 irc-fixture", exact=True)).to_be_visible()
+            await expect(dialog.get_by_text("请验证论坛身份以解除绑定。解除绑定后需要重新登录论坛。", exact=True)).to_be_visible()
+            await expect(dialog.get_by_label("旧密码", exact=True)).to_have_count(0)
+            await expect(dialog.get_by_label("当前密码", exact=True)).to_be_visible()
+            await expect(dialog.get_by_label("验证器验证码或恢复码", exact=True)).to_have_count(int(totp_enabled))
+            await expect(dialog.get_by_label("Libera.Chat 注册账号名", exact=True)).to_have_count(0)
+            await close_dialog()
+
+        status = {**linked, "can_unlink": False, "has_password": False}
+        await row.click()
+        await expect(dialog.get_by_text("请先在设置中设置论坛密码，再解除绑定。", exact=True)).to_be_visible()
+        await expect(dialog.get_by_role("button", name="解除绑定", exact=True)).to_have_count(0)
+        await close_dialog()
+
+        status = {**linked, "linked": False, "can_unlink": False}
+        await row.click()
+        await expect(dialog.get_by_text("请输入 Libera.Chat 注册账号名并验证论坛身份。绑定后即可使用 IRC 登录。", exact=True)).to_be_visible()
+        await expect(dialog.get_by_label("Libera.Chat 注册账号名", exact=True)).to_be_visible()
+        await expect(dialog.get_by_role("button", name="生成验证指令", exact=True)).to_be_visible()
+        print("IRC settings show operation-specific guidance and verification fields.")
+    finally:
         await context.close()
 
 
@@ -386,6 +507,99 @@ async def check_password_recovery(browser, base):
         await context.close()
 
 
+async def check_custom_frontend(browser, base):
+    context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN")
+    await context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
+    await context.add_init_script('if (window === top) localStorage.setItem("PAOPAO_TOKEN", "frontend-fixture")')
+    with ZipFile(FRONTEND_EXAMPLE) as source:
+        assets = {name: source.read(name) for name in ("index.html", "station.css", "station.js")}
+        uploaded = sample_bundle(source)
+    mime_types = {"index.html": "text/html", "station.css": "text/css", "station.js": "text/javascript"}
+    entry_path = f"/v1/ui-bundle/{uploaded['id']}/"
+    upload_count = 0
+    bundle = None
+
+    async def fixture(route, path):
+        nonlocal bundle, upload_count
+        if path == "/v1/site/profile":
+            await api_reply(route)
+        elif path == "/v1/user/info":
+            assert route.request.headers.get("authorization") == "Bearer frontend-fixture"
+            await api_reply(route, {"id": 1, "username": "fixture", "nickname": "前端用户", "permissions": ["post.view"]})
+        elif path == "/v1/user/ui-config":
+            await api_reply(route, {"config": None, "shared": False})
+        elif path == FRONTEND_ENDPOINT:
+            assert route.request.headers.get("authorization") == "Bearer frontend-fixture"
+            if route.request.method == "PUT":
+                upload_count += 1
+                bundle = uploaded.copy()
+                # Chromium's interception API can omit file-backed bodies. Check the actual HTTP bytes.
+                await route.continue_()
+            else:
+                await api_reply(route, {"bundle": bundle})
+        elif path == FRONTEND_ENDPOINT + "/preference":
+            assert bundle and route.request.method == "PUT"
+            assert route.request.post_data_json == {"default_home": True}
+            bundle["default_home"] = True
+            await api_reply(route, {"bundle": bundle})
+        elif path.startswith(entry_path):
+            asset = path.removeprefix(entry_path)
+            assert bundle and asset in assets
+            await route.fulfill(body=assets[asset], content_type=mime_types[asset],
+                                headers={"access-control-allow-origin": "*"})
+        else:
+            await api_reply(route, empty_feed())
+
+    page = await auth_fixture_page(context, base, fixture)
+    try:
+        await page.goto(base + "/#/setting", wait_until="domcontentloaded")
+        zip_row = page.get_by_role("button", name="自定义前端 上传已构建的 ZIP", exact=True)
+        json_row = page.get_by_role("button", name="原版外观（JSON） 配色与样式", exact=True)
+        await expect(zip_row).to_be_visible()
+        await expect(json_row).to_be_visible()
+        assert (await zip_row.bounding_box())["y"] < (await json_row.bounding_box())["y"]
+        await zip_row.click()
+        dialog = page.locator(".settings-dialog")
+        await expect(dialog.get_by_text("下载「崩铁」ZIP 示例", exact=True)).to_be_visible()
+        await dialog.get_by_role("button", name="复制 AI 提示词", exact=True).click()
+        prompt = await page.evaluate("navigator.clipboard.readText()")
+        assert "ZIP" in prompt and "我的设计需求" in prompt
+        assert "https://github.com/BZYA-Community/WebsiteCore/blob/main/docs/deploy/custom-frontend-ai.md" in prompt
+        await expect(dialog.get_by_role("link", name="开发规范", exact=True)).to_have_attribute(
+            "href", "https://github.com/BZYA-Community/WebsiteCore/blob/main/docs/deploy/custom-frontend.md",
+        )
+        await expect(dialog.locator('input[accept*=".json"]')).to_have_count(0)
+        async with page.expect_file_chooser() as file_chooser:
+            await dialog.get_by_role("button", name="选择 ZIP 文件", exact=True).click()
+        await (await file_chooser.value).set_files(FRONTEND_EXAMPLE)
+        await dialog.get_by_role("button", name="上传前端", exact=True).click()
+        await expect(dialog.get_by_text("已上传的前端", exact=True)).to_be_visible()
+        await dialog.get_by_role("button", name="打开个人前端", exact=True).click()
+
+        await page.wait_for_url(base + "/#/personal-frontend")
+        iframe = page.locator(".personal-frontend iframe")
+        await expect(iframe).to_have_attribute("sandbox", "allow-scripts")
+        await expect(iframe.content_frame.locator("#feed").get_by_text("这里暂时没有公开内容。", exact=True)).to_be_visible()
+        await page.get_by_role("link", name="管理个人前端", exact=True).click()
+        default_home = dialog.get_by_role("switch", name="作为我的默认首页", exact=True)
+        await default_home.click()
+        await expect(default_home).to_have_attribute("aria-checked", "true")
+        await page.goto(base + "/#/")
+        await page.wait_for_url(base + "/#/personal-frontend")
+        await page.get_by_role("link", name="返回论坛原版", exact=True).click()
+        await page.wait_for_url(base + "/#/?native=1")
+        await expect(iframe).to_have_count(0)
+        assert upload_count == 1
+
+        await page.goto(base + "/#/setting")
+        await json_row.click()
+        await expect(dialog.get_by_label("上传外观 JSON 文件", exact=True)).to_be_visible()
+        await expect(dialog.get_by_role("button", name="选择 ZIP 文件", exact=True)).to_have_count(0)
+        print("Custom frontend ZIP is primary and supports upload, sandboxed preview and default home; JSON remains separate.")
+    finally:
+        await context.close()
+
+
 async def main():
     dist = Path(os.environ.get("PLAYWRIGHT_WEB_DIST") or WEB / "dist")
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticHandler, directory=dist)) as server:
@@ -399,8 +613,11 @@ async def main():
                     await check_dialog(browser, base, 320, "dark")
                     await check_dialog(browser, base, 1280, "light")
                     await check_phone_and_first_password(browser, base)
+                    await check_auth_subdialog_dismissal(browser, base)
                     await check_irc_pending(browser, base)
+                    await check_irc_link_settings(browser, base)
                     await check_password_recovery(browser, base)
+                    await check_custom_frontend(browser, base)
                 finally:
                     await browser.close()
         finally:

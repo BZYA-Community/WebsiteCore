@@ -2,6 +2,10 @@
   <div class="bundle-settings">
     <p class="bundle-description">{{ t('uiBundle.description') }}</p>
     <div class="bundle-actions">
+      <n-button quaternary size="small" @click="copyPrompt">{{ t('uiBundle.copyPrompt') }}</n-button>
+      <n-button quaternary size="small" tag="a" :href="frontendGuide" target="_blank" rel="noopener noreferrer">
+        {{ t('uiBundle.guide') }}
+      </n-button>
       <n-button quaternary size="small" tag="a" :href="exampleURL" download="bengtie.zip">
         {{ t('uiBundle.downloadExample') }}
       </n-button>
@@ -73,10 +77,13 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useMessage } from 'naive-ui';
+import copy from 'copy-to-clipboard';
 import { uiBundleMaxBytes, uiBundleMaxMiB } from '@/api/ui-bundle';
 import exampleURL from '@/assets/ui-examples/bengtie.zip?url';
 import { useStoreUIBundle } from '@/store/uiBundle';
 
+const frontendGuide = 'https://github.com/BZYA-Community/WebsiteCore/blob/main/docs/deploy/custom-frontend.md';
+const frontendAIGuide = 'https://github.com/BZYA-Community/WebsiteCore/blob/main/docs/deploy/custom-frontend-ai.md';
 const emit = defineEmits<{ working: [value: boolean] }>();
 const { t, locale } = useI18n();
 const router = useRouter();
@@ -97,6 +104,10 @@ const bundleSize = computed(() => {
 
 watch(working, value => emit('working', value));
 onMounted(() => { void store.ensureLoaded(); });
+
+function copyPrompt() {
+  if (copy(t('uiBundle.prompt', { guide: frontendAIGuide }))) message.success(t('uiBundle.promptCopied'));
+}
 
 function chooseFile(event: Event) {
   const input = event.target as HTMLInputElement;

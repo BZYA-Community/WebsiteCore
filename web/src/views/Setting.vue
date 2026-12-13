@@ -142,8 +142,8 @@
           {{ option.label }}
         </n-button>
       </div>
-      <custom-ui-settings v-else-if="active === 'appearance'" />
       <ui-bundle-settings v-else-if="active === 'frontend'" @working="sectionBusy = $event" />
+      <custom-ui-settings v-else-if="active === 'appearance'" />
       <template v-else-if="active === 'activation'">
         <p v-if="userInfo.activation" class="activation-note">{{ userInfo.activation }}</p>
         <n-alert v-else :title="t('setting.activation.alertTitle')" type="warning" class="activation-note">
@@ -319,8 +319,8 @@ const groups = computed<SettingsGroup[]>(() => {
       rows: [
         { id: 'language', title: t('sidebar.language'), detail: localeOptions.find(item => item.value === locale.value)?.label },
         ...(!storeUser.needsPhoneVerification ? [
-          { id: 'appearance', title: t('settingsPage.customUI'), expression: '(´▽`)' },
-          { id: 'frontend', title: t('uiBundle.pageTitle') },
+          { id: 'frontend', title: t('uiBundle.settingsTitle'), detail: t('uiBundle.settingsDetail'), expression: '(´▽`)' },
+          { id: 'appearance', title: t('settingsPage.nativeAppearance'), detail: t('settingsPage.nativeAppearanceDetail') },
         ] as const : []),
       ],
     },
