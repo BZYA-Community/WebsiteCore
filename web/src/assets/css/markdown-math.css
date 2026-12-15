@@ -1,0 +1,10 @@
+/* Display math stays on one line; scroll the formula, not the document. */
+.md-editor-preview .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.md-editor-preview .katex-display > .katex {
+  min-width: max-content;
+}

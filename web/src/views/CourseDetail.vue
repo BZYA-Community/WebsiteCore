@@ -319,8 +319,8 @@ onBeforeUnmount(() => { courseRevision++; videoRevision.value++; commentsRevisio
 <style lang="less" scoped>
 .course-watch { box-sizing: border-box; container: course-watch / inline-size; border: 1px solid var(--course-line); border-top: 0; color: var(--course-text, rgb(31, 34, 37)); padding: 16px 16px 24px; font-size: 14px; }
 .watch-breadcrumb { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--course-muted, rgb(118, 124, 130)); overflow-wrap: anywhere; a { color: inherit; text-decoration: none; } a:hover { color: var(--course-accent, #18a058); } }
-.watch-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 16px 0; h1 { margin: 4px 0 0; font-size: 18px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; } }
-.course-name { margin: 0; font-size: 12px; color: var(--course-muted, rgb(118, 124, 130)); }
+.watch-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 16px 0; > div { min-width: 0; } h1 { margin: 4px 0 0; font-size: 18px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; } }
+.course-name { overflow-wrap: anywhere; margin: 0; font-size: 12px; color: var(--course-muted, rgb(118, 124, 130)); }
 .manage-link { flex-shrink: 0; font-size: 13px; color: var(--course-accent, #18a058); text-decoration: none; }
 .learning-layout { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; align-items: start; }
 .watch-screen { min-width: 0; }

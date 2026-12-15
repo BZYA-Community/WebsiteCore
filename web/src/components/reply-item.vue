@@ -59,7 +59,7 @@
 
         <div class="base-wrap">
             <div class="content">
-                <n-ellipsis expand-trigger="click" line-clamp="5" :tooltip="false">
+                <n-ellipsis expand-trigger="click" :line-clamp="5" :tooltip="false">
                     {{ props.reply.content }}
                 </n-ellipsis>
             </div>
@@ -242,7 +242,8 @@ const execDelAction = () => {
         display: block;
 
         .content {
-            width: calc(100%);
+            min-width: 0;
+            overflow-wrap: anywhere;
             margin-top: 4px;
             font-size: 12px;
             text-align: justify;
