@@ -20,8 +20,8 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel=args.browser_channel, headless=True)
     for locale in ['en', 'zh-CN']:
         for width, register in [(887, True), (1366, True), (390, True), (887, False), (390, False)]:
-            context = browser.new_context(viewport={'width': width, 'height': 844})
-            context.add_init_script('localStorage.removeItem("PAOPAO_TOKEN"); localStorage.setItem("PAOPAO_THEME", "light"); localStorage.setItem("PAOPAO_LOCALE", ' + json.dumps(locale) + ');')
+            context = browser.new_context(viewport={'width': width, 'height': 844}, color_scheme='light')
+            context.add_init_script('localStorage.removeItem("PAOPAO_TOKEN"); localStorage.setItem("PAOPAO_LOCALE", ' + json.dumps(locale) + ');')
             def site_profile(route):
                 response = route.fetch()
                 body = response.json()

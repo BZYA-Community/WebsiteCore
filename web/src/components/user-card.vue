@@ -207,9 +207,9 @@ const handleAction = (item: 'follow' | 'unfollow' | 'whisper') => {
 .dark {
     .user-card {
         &:hover {
-            background: #18181c;
+            background: var(--dark-hover);
         }
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

@@ -126,3 +126,58 @@ await pendingConcurrent;
 assert.equal(concurrent.userLogined, false);
 assert.equal(concurrent.hasPermission('post.view'), true, 'late 401 must preserve guest recovery');
 console.log('Permission and session-race checks passed, including concurrent 401 guest recovery and current-session error preservation.');
+
+const bundleSource = readFileSync(new URL('../src/store/uiBundle.ts', import.meta.url), 'utf8');
+const bundleCompiled = ts.transpileModule(bundleSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+const bundleModule = { exports: {} };
+const bundleReads = [];
+const bundleUploads = [];
+const bundleModules = {
+  '@/store/user': { useStoreUser, TOKEN_KEY },
+  '@/api/ui-bundle': {
+    getUIBundle: () => new Promise(resolve => bundleReads.push(resolve)),
+    uploadUIBundle: (file) => new Promise((resolve, reject) => bundleUploads.push({ file, resolve, reject })),
+    updateUIBundlePreference: () => assert.fail('preference must not race with an upload'),
+    deleteUIBundle: () => assert.fail('delete must not race with an upload'),
+  },
+};
+new Function('require', 'module', 'exports', 'localStorage', bundleCompiled)(
+  name => bundleModules[name] ?? require(name), bundleModule, bundleModule.exports, localStorage,
+);
+setActivePinia(createPinia());
+const bundleOwner = useStoreUser();
+const ui = bundleModule.exports.useStoreUIBundle();
+storage.set(TOKEN_KEY, 'bundle-owner');
+bundleOwner.updateUserinfo({ id: 10, oauth_phone_required: true, phone_verified: false });
+assert.equal(await ui.ensureLoaded(), null);
+assert.equal(await ui.upload('pending-user.zip'), false);
+assert.equal(bundleReads.length + bundleUploads.length, 0, 'unverified OAuth accounts must not access compiled UI');
+bundleOwner.updateUserinfo({ id: 10, oauth_phone_required: true, phone_verified: true });
+assert.equal(bundleReads.length, 1, 'phone approval opens the same account without signing in again');
+const originalBundle = { id: 'original', default_home: true };
+bundleReads[0]({ bundle: originalBundle });
+await ui.ensureLoaded();
+assert.deepEqual(ui.bundle, originalBundle);
+
+const invalidArchive = new Error('Invalid archive');
+const rejectedUpload = assert.rejects(ui.upload('invalid.zip'), error => error === invalidArchive);
+assert.equal(ui.saving, true);
+assert.equal(await ui.upload('parallel.zip'), false);
+assert.equal(await ui.remove(), false);
+assert.equal(await ui.setDefaultHome(false), false);
+assert.equal(bundleUploads.length, 1);
+bundleUploads[0].reject(invalidArchive);
+await rejectedUpload;
+assert.deepEqual(ui.bundle, originalBundle, 'an invalid replacement must preserve the installed frontend and homepage');
+assert.equal(ui.saving, false);
+
+const priorAccountUpload = ui.upload('old-account.zip');
+storage.set(TOKEN_KEY, 'other-owner');
+bundleOwner.updateUserinfo({ id: 11 });
+const nextBundle = { id: 'next-account', default_home: false };
+bundleReads[1]({ bundle: nextBundle });
+await ui.ensureLoaded();
+bundleUploads[1].resolve({ bundle: { id: 'stale', default_home: true } });
+assert.equal(await priorAccountUpload, false);
+assert.deepEqual(ui.bundle, nextBundle, 'a late upload response must not replace the next account frontend');
+console.log('Compiled frontend permission gate, invalid replacement, write contention and account-switch conflicts passed.');

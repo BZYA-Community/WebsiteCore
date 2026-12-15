@@ -181,14 +181,18 @@ func (s *tweetManageSrv) CreateAttachment(obj *ms.Attachment) (int64, error) {
 	if obj == nil {
 		return 0, authz.ErrInvalid
 	}
+	permission, action := authz.ContentUpload, "upload.community"
+	if obj.Purpose == dbr.AttachmentPurposeImageHost {
+		permission, action = authz.ImageHostUpload, "upload.image_host"
+	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if _, err := lockIdentityPolicy(tx, authorStub(obj.UserID), authz.ContentUpload); err != nil {
+		if _, err := lockIdentityPolicy(tx, authorStub(obj.UserID), permission); err != nil {
 			return err
 		}
 		if _, err := obj.Create(tx); err != nil {
 			return err
 		}
-		return dbr.AppendOperationLog(tx, obj.UserID, "upload.community", "attachment", obj.ID, nil, map[string]any{
+		return dbr.AppendOperationLog(tx, obj.UserID, action, "attachment", obj.ID, nil, map[string]any{
 			"name": obj.Name, "size": obj.FileSize, "mime_type": obj.MimeType, "purpose": obj.Purpose, "verified": obj.Verified,
 		})
 	})

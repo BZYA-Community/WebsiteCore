@@ -1,10 +1,15 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, onScopeDispose, ref } from 'vue';
 
 export const useStoreMain = defineStore('main', () => {
   const refresh = ref(Date.now());
   const refreshTopicFollow = ref(Date.now());
-  const theme = ref(localStorage.getItem('PAOPAO_THEME'));
+  const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+  const systemDark = ref(colorScheme.matches);
+  const theme = computed(() => systemDark.value ? 'dark' : 'light');
+  const updateTheme = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
+  colorScheme.addEventListener('change', updateTheme);
+  onScopeDispose(() => colorScheme.removeEventListener('change', updateTheme));
   const collapsedLeft = ref(window.innerWidth <= 821);
   // 右侧栏较宽(240px), 窄于1140px时布局放不下会右侧被裁切, 提前隐藏
   const collapsedRight = ref(window.innerWidth <= 1140);
@@ -13,6 +18,7 @@ export const useStoreMain = defineStore('main', () => {
   const authModalShow = ref(false);
   const authModelTab = ref('signin');
   const unreadMsgCount = ref(0);
+  const unreadWhisperCount = ref(0);
 
   function doRefresh(val?: number) {
     refresh.value = val || Date.now();
@@ -22,12 +28,9 @@ export const useStoreMain = defineStore('main', () => {
     refreshTopicFollow.value = Date.now();
   }
 
-  function updateUnreadMsgCount(count: number) {
+  function updateUnreadMsgCount(count: number, whisperCount = 0) {
     unreadMsgCount.value = count;
-  }
-
-  function triggerTheme(t: string) {
-    theme.value = t;
+    unreadWhisperCount.value = whisperCount;
   }
 
   function triggerAuth(status: boolean) {
@@ -57,10 +60,10 @@ export const useStoreMain = defineStore('main', () => {
     authModalShow,
     authModelTab,
     unreadMsgCount,
+    unreadWhisperCount,
     doRefresh,
     doRefreshTopicFollow,
     updateUnreadMsgCount,
-    triggerTheme,
     triggerAuth,
     triggerAuthKey,
     triggerCollapsedLeft,

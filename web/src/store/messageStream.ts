@@ -55,7 +55,11 @@ export const useStoreMessageStream = defineStore('messageStream', () => {
             const payload = JSON.parse(data);
             if (!Number.isSafeInteger(payload?.count) || payload.count < 0) return;
             delay = 1000;
-            main.updateUnreadMsgCount(payload.count);
+            const whispers = payload.whisper_count;
+            const whisperCount = Number.isSafeInteger(whispers) && whispers >= 0 && whispers <= payload.count
+              ? whispers
+              : 0;
+            main.updateUnreadMsgCount(payload.count, whisperCount);
             revision.value++;
           } catch {
             // Ignore malformed events, never parse them as other application data.

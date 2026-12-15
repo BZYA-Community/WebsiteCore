@@ -59,7 +59,8 @@ func RegisterPubServant(e *gin.Engine, s Pub) {
 		default:
 		}
 		req := new(web.RegisterReq)
-		if err := s.Bind(c, req); err != nil {
+		var bv _binding_ = req
+		if err := bv.Bind(c); err != nil {
 			s.Render(c, nil, err)
 			return
 		}
@@ -73,7 +74,8 @@ func RegisterPubServant(e *gin.Engine, s Pub) {
 		default:
 		}
 		req := new(web.LoginReq)
-		if err := s.Bind(c, req); err != nil {
+		var bv _binding_ = req
+		if err := bv.Bind(c); err != nil {
 			s.Render(c, nil, err)
 			return
 		}

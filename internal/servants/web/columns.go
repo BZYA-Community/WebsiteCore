@@ -34,6 +34,12 @@ func (s *columnsPrivSrv) Chain() gin.HandlersChain {
 }
 
 func (s *columnsLooseSrv) Columns(r *web.ColumnsReq) (*web.ColumnsResp, error) {
+	if r.AuthorID > 0 && !r.Mine && !r.Manage && !r.Returned {
+		author, err := s.Ds.GetUserByID(r.AuthorID)
+		if err != nil || !publicAccountOpen(author) {
+			return nil, web.ErrNoExistUsername
+		}
+	}
 	kind := r.Kind
 	if kind == "" {
 		kind = ms.ColumnArticle
@@ -80,6 +86,9 @@ func (s *columnsPrivSrv) columnMedia(actor *ms.User, id int64, items []*web.Post
 		if item == nil {
 			return nil, xerror.InvalidParams
 		}
+		if err := validateTextFormatting(item.Content); err != nil {
+			return nil, err
+		}
 		if err := item.Check(s.Ds); err != nil {
 			return nil, xerror.InvalidParams
 		}
@@ -108,6 +117,17 @@ func contentsOf(items []*web.PostContentItem) []*ms.ColumnContent {
 func (s *columnsPrivSrv) SubmitColumn(r *web.ColumnSubmitReq) (*web.ColumnResp, error) {
 	if r.User == nil || !r.User.HasPermission(authz.ColumnPublish) {
 		return nil, web.ErrNoPermission
+	}
+	if err := requireVisibleName(r.Title); err != nil {
+		return nil, err
+	}
+	if err := validateTextFormatting(r.Summary, r.Body); err != nil {
+		return nil, err
+	}
+	if r.Kind == ms.ColumnArticle {
+		if err := requireVisibleRenderedText(r.Body); err != nil {
+			return nil, err
+		}
 	}
 	if r.RecreatedFromID != 0 && (r.RecreatedFromID < 0 || r.ID != 0 || r.Kind != ms.ColumnArticle) {
 		return nil, xerror.InvalidParams
@@ -173,6 +193,9 @@ func (s *columnsPrivSrv) CreateColumnComment(r *web.ColumnCommentReq) (*web.Colu
 			}
 		}
 		content = strings.Join(texts, "\n")
+	}
+	if err := requireVisibleText(content); err != nil {
+		return nil, err
 	}
 	c := &ms.ColumnComment{ColumnID: r.ColumnID, ParentID: r.ParentID, AtUserID: r.AtUserID, Content: content, Mentions: r.Users, IPLoc: utils.GetIPLoc(r.ClientIP)}
 	// Validate all references before committing a comment containing them.

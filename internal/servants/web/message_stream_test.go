@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/pkg/app"
 	"github.com/gin-gonic/gin"
@@ -25,7 +26,7 @@ import (
 
 type streamTestUsers struct {
 	mu      sync.Mutex
-	counts  map[int64]int64
+	counts  map[int64]core.UnreadMessageCounts
 	revoked map[int64]bool
 }
 
@@ -40,16 +41,16 @@ func (db *streamTestUsers) GetUserByID(id int64) (*ms.User, error) {
 
 func (*streamTestUsers) LoadUserIdentities(...*ms.User) error { return nil }
 
-func (db *streamTestUsers) GetUnreadCount(id int64) (int64, error) {
+func (db *streamTestUsers) GetUnreadMessageCounts(id int64) (core.UnreadMessageCounts, error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	return db.counts[id], nil
 }
 
-func (db *streamTestUsers) setCount(id, count int64) {
+func (db *streamTestUsers) setCount(id, count, whispers int64) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	db.counts[id] = count
+	db.counts[id] = core.UnreadMessageCounts{Count: count, WhisperCount: whispers}
 }
 
 func TestMessageStreamSocket(t *testing.T) {
@@ -63,7 +64,9 @@ func TestMessageStreamSocket(t *testing.T) {
 
 	s := newMessageStream()
 	s.setReady(true)
-	store := &streamTestUsers{counts: map[int64]int64{1: 2, 2: 8}, revoked: make(map[int64]bool)}
+	store := &streamTestUsers{counts: make(map[int64]core.UnreadMessageCounts), revoked: make(map[int64]bool)}
+	store.setCount(1, 2, 1)
+	store.setCount(2, 8, 0)
 	router := gin.New()
 	router.GET("/v1/user/messages/stream", s.handler(store, nil))
 	server := httptest.NewServer(router)
@@ -89,12 +92,12 @@ func TestMessageStreamSocket(t *testing.T) {
 		}
 		return conn
 	}
-	read := func(conn *websocket.Conn, want int64) {
+	read := func(conn *websocket.Conn, wantCount, wantWhispers int64) {
 		t.Helper()
 		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-		var got struct{ Count int64 }
-		if err := conn.ReadJSON(&got); err != nil || got.Count != want {
-			t.Fatalf("message stream snapshot got %+v, want %d: %v", got, want, err)
+		var got core.UnreadMessageCounts
+		if err := conn.ReadJSON(&got); err != nil || got.Count != wantCount || got.WhisperCount != wantWhispers {
+			t.Fatalf("message stream snapshot got %+v, want %d total and %d whispers: %v", got, wantCount, wantWhispers, err)
 		}
 	}
 	closed := func(conn *websocket.Conn, code int) {
@@ -115,24 +118,24 @@ func TestMessageStreamSocket(t *testing.T) {
 	}
 	closed(dial("invalid"), websocket.ClosePolicyViolation)
 	first, second := dial(token(1)), dial(token(2))
-	read(first, 2)
-	read(second, 8)
-	store.setCount(1, 0)
+	read(first, 2, 1)
+	read(second, 8, 0)
+	store.setCount(1, 1, 0)
 	s.notify(1)
-	read(first, 0)
+	read(first, 1, 0)
 	// The second account must not see the first account's update.
-	store.setCount(2, 9)
+	store.setCount(2, 9, 1)
 	s.notify(2)
-	read(second, 9)
+	read(second, 9, 1)
 
 	s.setReady(false)
 	closed(first, websocket.CloseTryAgainLater)
 	closed(second, websocket.CloseTryAgainLater)
 	closed(dial(token(1)), websocket.CloseTryAgainLater)
 	s.setReady(true)
-	store.setCount(1, 3)
+	store.setCount(1, 3, 2)
 	reconnected := dial(token(1))
-	read(reconnected, 3)
+	read(reconnected, 3, 2)
 
 	store.mu.Lock()
 	store.revoked[1] = true

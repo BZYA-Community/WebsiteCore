@@ -1,7 +1,10 @@
 package web
 
 import (
+	"context"
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -17,11 +20,13 @@ import (
 type projectCreateData struct {
 	core.DataService
 	getProjectCalled bool
+	input            *core.ProjectCreateInput
 }
 
 func (*projectCreateData) CheckAttachment(string) error { return nil }
 
-func (*projectCreateData) CreateProject(_ *ms.User, input *core.ProjectCreateInput) (*ms.Project, *ms.Post, error) {
+func (d *projectCreateData) CreateProject(_ *ms.User, input *core.ProjectCreateInput) (*ms.Project, *ms.Post, error) {
+	d.input = input
 	input.Project.Model = &ms.Model{ID: 11, CreatedOn: 123}
 	input.Project.PostID = 12
 	input.Post.Model = &ms.Model{ID: 12}
@@ -99,7 +104,7 @@ func TestCreateProjectDoesNotRequireViewPermissionAfterCommit(t *testing.T) {
 		BaseInfo: model.BaseInfo{User: creator},
 		Title:    "Project",
 		Intro:    "Intro",
-		URL:      "https://example.com",
+		URL:      "https://github.com/acme/project",
 		Images:   []string{sharedAttachmentURL},
 		Tags:     []string{"Go"},
 	})
@@ -152,7 +157,7 @@ func TestCreateProjectRejectsURLBeyondInputLimit(t *testing.T) {
 		BaseInfo: model.BaseInfo{User: permissionUser(7, "post.create", "content.upload")},
 		Title:    "Project",
 		Intro:    "Intro",
-		URL:      "https://example.com/" + strings.Repeat("a", projectURLMaxLength),
+		URL:      "https://github.com/acme/" + strings.Repeat("a", projectURLMaxLength),
 		Images:   []string{sharedAttachmentURL},
 	})
 	status, ok := err.(interface{ StatusCode() int })
@@ -249,9 +254,107 @@ func TestCreateProjectSupportsExternalImageWithoutStorage(t *testing.T) {
 	storage := &sharedAttachmentStorage{}
 	response, err := (&privSrv{DaoServant: &base.DaoServant{Ds: &projectCreateData{}}, oss: storage}).CreateProject(&model.CreateProjectReq{
 		BaseInfo: model.BaseInfo{User: permissionUser(7, "post.create", "content.upload")},
-		Title:    "Project", Intro: "Intro", URL: "https://example.com", Images: []string{"https://images.example.test/project.png"},
+		Title:    "Project", Intro: "Intro", URL: "https://github.com/acme/project", Images: []string{"https://images.example.test/project.png"},
 	})
 	if err != nil || len(storage.persisted) != 0 || len(response.Images) != 1 || response.Images[0] != "https://images.example.test/project.png" {
 		t.Fatalf("CreateProject() response=%+v error=%v storage=%v", response, err, storage.persisted)
+	}
+}
+
+type githubFixtureTransport func(*http.Request) (*http.Response, error)
+
+func (transport githubFixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return transport(req)
+}
+
+func TestCreateProjectFromGitHubURL(t *testing.T) {
+	oldProjects, oldEvent, oldClient := conf.ProjectSetting, onProjectCreated, githubRepositoryClient
+	t.Cleanup(func() {
+		conf.ProjectSetting, onProjectCreated, githubRepositoryClient = oldProjects, oldEvent, oldClient
+	})
+	conf.ProjectSetting = &conf.ProjectsConf{Enabled: true}
+	onProjectCreated = func(*ms.User) {}
+	for _, test := range []struct {
+		name  string
+		code  int
+		intro string
+	}{
+		{"public metadata", http.StatusOK, `Markdown \* as text`},
+		{"rate limited", http.StatusTooManyRequests, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := &http.Client{Transport: githubFixtureTransport(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() != "https://api.github.com/repos/ExampleOrg/ExampleRepo" || req.Method != http.MethodGet {
+					t.Fatalf("unexpected repository request: %s %s", req.Method, req.URL)
+				}
+				return &http.Response{
+					StatusCode: test.code,
+					Body:       io.NopCloser(strings.NewReader(`{"description":"Markdown * as text"}`)),
+				}, nil
+			})}
+			githubRepositoryClient = func() *http.Client { return client }
+			data := &projectCreateData{}
+			servant := &privSrv{DaoServant: &base.DaoServant{Ds: data}}
+			response, err := servant.CreateProject(&model.CreateProjectReq{
+				BaseInfo: model.BaseInfo{User: permissionUser(7, "post.create", "content.upload")},
+				URL:      "  https://GitHub.com/ExampleOrg/ExampleRepo.git/  ",
+				Context:  context.Background(),
+			})
+			if err != nil || response.Title != "ExampleRepo" || response.Intro != test.intro || response.URL != "https://github.com/ExampleOrg/ExampleRepo" || response.Images == nil || len(response.Images) != 0 {
+				t.Fatalf("CreateProject() response=%+v, error=%v", response, err)
+			}
+			if contents := data.input.Contents; len(contents) != 2 || contents[0].Type != ms.ContentTypeTitle || contents[1].Content != "project:pending" {
+				t.Fatalf("project preview contents = %+v", contents)
+			}
+		})
+	}
+}
+
+func TestCreateProjectFromPublicCodebergURL(t *testing.T) {
+	oldProjects, oldEvent, oldClient := conf.ProjectSetting, onProjectCreated, codebergRepositoryClient
+	t.Cleanup(func() {
+		conf.ProjectSetting, onProjectCreated, codebergRepositoryClient = oldProjects, oldEvent, oldClient
+	})
+	conf.ProjectSetting = &conf.ProjectsConf{Enabled: true}
+	onProjectCreated = func(*ms.User) {}
+	for _, test := range []struct {
+		name   string
+		status int
+		body   string
+		want   error
+	}{
+		{"public", 200, `{"full_name":"forgejo/forgejo","description":"Markdown * as text","private":false,"internal":false}`, nil},
+		{"private", 200, `{"full_name":"forgejo/forgejo","private":true,"internal":false}`, model.ErrCodebergRepositoryNotPublic},
+		{"internal", 200, `{"full_name":"forgejo/forgejo","private":false,"internal":true}`, model.ErrCodebergRepositoryNotPublic},
+		{"not found", 404, `{}`, model.ErrCodebergRepositoryNotPublic},
+		{"temporary error", 429, `{}`, model.ErrCodebergLookupUnavailable},
+		{"unexpected response", 200, `{"full_name":"forgejo/forgejo"}`, model.ErrCodebergLookupUnavailable},
+		{"redirect", 302, `{}`, model.ErrCodebergLookupUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			codebergRepositoryClient = &http.Client{Transport: githubFixtureTransport(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() != "https://codeberg.org/api/v1/repos/forgejo/forgejo" || req.Method != http.MethodGet || req.Header.Get("Authorization") != "" {
+					t.Fatalf("unexpected repository request: %s %s", req.Method, req.URL)
+				}
+				return &http.Response{StatusCode: test.status, Body: io.NopCloser(strings.NewReader(test.body))}, nil
+			})}
+			data := &projectCreateData{}
+			servant := &privSrv{DaoServant: &base.DaoServant{Ds: data}}
+			response, err := servant.CreateProject(&model.CreateProjectReq{
+				BaseInfo: model.BaseInfo{User: permissionUser(7, "post.create", "content.upload")},
+				URL:      "https://Codeberg.org/forgejo/forgejo.git/",
+				Context:  t.Context(),
+			})
+			if err != test.want {
+				t.Fatalf("CreateProject() error = %v, want %v", err, test.want)
+			}
+			if test.want != nil {
+				if data.input != nil {
+					t.Fatal("unverified project was persisted")
+				}
+			} else if response == nil || response.URL != "https://codeberg.org/forgejo/forgejo" || response.Title != "forgejo" || response.Intro != `Markdown \* as text` {
+				t.Fatalf("unexpected canonical project: %+v", response)
+			}
+		})
 	}
 }

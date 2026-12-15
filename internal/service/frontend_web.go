@@ -11,6 +11,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/servants"
 	"github.com/Masterminds/semver/v3"
 	"github.com/fatih/color"
+	"github.com/gin-gonic/gin"
 )
 
 type frontendWebService struct {
@@ -34,8 +35,8 @@ func (s *frontendWebService) String() string {
 	return fmt.Sprintf("listen on %s\n", color.GreenString("http://%s:%s", conf.FrontendWebSetting.HttpIp, conf.FrontendWebSetting.HttpPort))
 }
 
-func newFrontendWebServiceService() Service {
-	server := sharedHTTPServer(conf.FrontendWebSetting, newWebEngine)
+func newFrontendWebServiceService(makeEngine func() *gin.Engine) Service {
+	server := sharedHTTPServer(conf.FrontendWebSetting, makeEngine)
 	return &frontendWebService{
 		baseHttpService: &baseHttpService{
 			server: server,

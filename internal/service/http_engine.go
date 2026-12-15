@@ -2,8 +2,10 @@ package service
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -18,12 +20,16 @@ type httpEngineOptions struct {
 
 func newHTTPEngine(options httpEngineOptions) *gin.Engine {
 	e := gin.New()
-	e.Use(gin.Logger(), gin.Recovery())
+	// OAuth callbacks and sandboxed frontend asset URLs contain capabilities.
+	e.Use(gin.LoggerWithConfig(gin.LoggerConfig{
+		SkipPaths: []string{conf.GitHubOAuthCallbackPath, conf.CodebergOAuthCallbackPath},
+		Skip:      func(c *gin.Context) bool { return strings.HasPrefix(c.Request.URL.Path, conf.UIBundleAssetPath) },
+	}), gin.Recovery())
 	if options.API {
 		e.HandleMethodNotAllowed = true
 		config := cors.DefaultConfig()
 		config.AllowAllOrigins = true
-		config.AddAllowHeaders("Authorization")
+		config.AddAllowHeaders("Authorization", trafficHeader)
 		e.Use(cors.New(config))
 	}
 	if options.Sentry {

@@ -13,14 +13,17 @@ const sceneLifetimeSeconds = 300
 
 type WidgetScene struct {
 	SceneID          string `json:"scene_id"`
-	EncryptedSceneID string `json:"encrypted_scene_id"`
+	EncryptedSceneID string `json:"encrypted_scene_id,omitempty"`
 }
 
 func (g *Gate) WidgetScene(action Action) (WidgetScene, error) {
-	if g == nil || len(g.ekey) != 32 || g.scene(action) == "" {
+	if !g.Enabled(action) {
 		return WidgetScene{}, ErrUnavailable
 	}
 	scene := g.scene(action)
+	if len(g.ekey) == 0 {
+		return WidgetScene{SceneID: scene}, nil
+	}
 	encrypted, err := encryptScene(scene, g.ekey, time.Now().Unix())
 	if err != nil {
 		return WidgetScene{}, ErrUnavailable

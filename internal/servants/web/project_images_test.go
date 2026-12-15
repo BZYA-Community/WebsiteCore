@@ -64,10 +64,11 @@ func TestProjectImagesRejectInvalidURLsAndCounts(t *testing.T) {
 			}
 		})
 	}
-	for _, urls := range [][]string{nil, {}, make([]string, 7)} {
-		if _, _, err := projectImages(&projectImageCheck{}, &sharedAttachmentStorage{}, urls); err == nil {
-			t.Fatalf("accepted %d images", len(urls))
-		}
+	if _, _, err := projectImages(&projectImageCheck{}, &sharedAttachmentStorage{}, make([]string, 7)); err == nil {
+		t.Fatal("accepted more than six images")
+	}
+	if images, local, err := projectImages(nil, nil, nil); len(images) != 0 || len(local) != 0 || err != nil {
+		t.Fatalf("coverless project required storage: images=%v local=%v error=%v", images, local, err)
 	}
 }
 

@@ -51,6 +51,7 @@ import { useI18n } from 'vue-i18n';
 import { MdEditor, MdPreview, type ExposeParam, type ToolbarNames } from 'md-editor-v3';
 import 'md-editor-v3/lib/style.css';
 import { MD_MAX_LENGTH, mdTheme } from '@/utils/markdown';
+import { hasUnsafeTextFormat, nameInputError, textInputError } from '@/utils/text-input';
 import { useStoreUser } from '@/store/user';
 import { useStoreMain } from '@/store/main';
 import {
@@ -238,6 +239,10 @@ async function submit() {
     !valid.value
   )
     return;
+  const textError = nameInputError(draft.value.title)
+    || (hasUnsafeTextFormat(draft.value.body) || hasUnsafeTextFormat(draft.value.summary) ? 'errors.codes.E30029' : undefined)
+    || (props.kind === 'article' ? textInputError(draft.value.body) : undefined);
+  if (textError) return window.$message.warning(t(textError));
   saving.value = true;
   const submittedKey = key.value;
   try {

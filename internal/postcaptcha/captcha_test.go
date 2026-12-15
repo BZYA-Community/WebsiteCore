@@ -143,3 +143,60 @@ func TestAliyunSDKVerificationResponses(t *testing.T) {
 		})
 	}
 }
+
+func TestOptionalAuthAndTrafficConfiguration(t *testing.T) {
+	settings := &conf.WriteCaptchaConf{
+		Provider: "aliyun", Prefix: "prefix", PostSceneID: "post", CommentSceneID: "comment",
+		LoginSceneID: "login", RegisterSceneID: "register", TrafficSceneID: "traffic", TrafficLimit: 100,
+		AccessKeyID: "fixture", AccessKeySecret: "fixture-secret",
+		EKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+	}
+
+	gate, err := load(settings, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	widget := gate.Public()
+	if !widget.LoginEnabled || !widget.RegisterEnabled || !widget.Encrypted ||
+		widget.LoginSceneID != "" || widget.RegisterSceneID != "" {
+		t.Fatalf("wrong public action flags: %+v", widget)
+	}
+	for action, want := range map[Action]string{Login: "login", Register: "register", Traffic: "traffic"} {
+		scene, err := gate.WidgetScene(action)
+		if err != nil || scene.SceneID != want || scene.EncryptedSceneID == "" {
+			t.Fatalf("action %d: got %v, err %v", action, scene, err)
+		}
+		gate.verify = func(_ context.Context, actual, proof string) error {
+			if actual != want || proof != "opaque" {
+				t.Fatalf("wanted action %s, got %s", want, actual)
+			}
+			return nil
+		}
+		if err := gate.Verify(context.Background(), action, "opaque"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	shared := *settings
+	shared.RegisterSceneID = shared.LoginSceneID
+	if _, err := load(&shared, false); err == nil {
+		t.Fatal("new scene IDs must not be shared")
+	}
+	missing := *settings
+	missing.TrafficSceneID = ""
+	if _, err := load(&missing, false); err == nil {
+		t.Fatal("positive threshold without traffic scene must be rejected")
+	}
+	disabled := *settings
+	disabled.TrafficLimit = 0
+	disabled.RegisterSceneID = ""
+	disabled.EKey = ""
+	gate, err = load(&disabled, false)
+	if err != nil || gate.Enabled(Traffic) || gate.Enabled(Register) {
+		t.Fatalf("disabled scene unexpectedly enabled: %v", err)
+	}
+	v2, err := gate.WidgetScene(Login)
+	if err != nil || v2.SceneID != "login" || v2.EncryptedSceneID != "" {
+		t.Fatalf("wrong unencrypted scene: %+v, %v", v2, err)
+	}
+}

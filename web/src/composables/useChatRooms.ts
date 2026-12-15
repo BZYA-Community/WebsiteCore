@@ -3,6 +3,7 @@ import { Api } from '@/utils/request';
 import { useStoreUser } from '@/store/user';
 import { useStoreMessageStream } from '@/store/messageStream';
 import { formatRelativeTime } from '@/utils/formatTime';
+import { textInputError } from '@/utils/text-input';
 import i18n from '@/locales';
 import moment from 'moment';
 import {
@@ -268,7 +269,12 @@ export function useChatRooms() {
   const onSendMessage = async (detail: { roomId: string; content: string }) => {
     const roomId = detail.roomId;
     const content = (detail.content || '').trim();
-    if (!content || sending.value || roomId === SYSTEM_ROOM_ID) return;
+    if (sending.value || roomId === SYSTEM_ROOM_ID) return;
+    const error = textInputError(content);
+    if (error) {
+      window.$message.warning(t(error));
+      return;
+    }
     sending.value = true;
     const revision = ++sendRevision;
     const userID = myId.value;

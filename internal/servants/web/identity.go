@@ -59,6 +59,12 @@ func (s *adminSrv) ListIdentityGroups() (*web.IdentityGroupsResp, error) {
 	return &web.IdentityGroupsResp{Groups: groups}, nil
 }
 func (s *adminSrv) SaveIdentityGroup(req *web.SaveIdentityGroupReq) (*web.IdentityGroupsResp, error) {
+	if err := requireVisibleName(req.Name); err != nil {
+		return nil, err
+	}
+	if err := validateTextFormatting(req.Description); err != nil {
+		return nil, err
+	}
 	group, err := s.Ds.SaveIdentityGroup(req.User, &ms.IdentityGroup{ID: req.ID, Key: req.Key, Name: req.Name, Description: req.Description, Permissions: req.Permissions})
 	if err != nil {
 		return nil, identityError(err)

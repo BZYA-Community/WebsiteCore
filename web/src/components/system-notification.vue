@@ -83,8 +83,8 @@ const isoTime = computed(() => new Date(props.notice.timestamp * 1000).toISOStri
     }
 
     &.dark {
-        background: #242428;
-        border-color: #48484e;
+        background: var(--dark-hover);
+        border-color: var(--dark-line);
         color: #eee;
 
         time { color: #aaa; }

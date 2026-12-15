@@ -18,6 +18,7 @@ const (
 	ColumnPublish      = "column.publish"
 	CommentCreate      = "comment.create"
 	ContentUpload      = "content.upload"
+	ImageHostUpload    = "image_host.upload"
 	ContentReview      = "content.review"
 	ContentManage      = "content.manage"
 	ContentViewPrivate = "content.view_private"
@@ -42,7 +43,7 @@ var permissions = []string{
 	ContentManage, ContentViewPrivate, PublishUnreviewed, UserManage,
 	IdentityManage, CourseCatalog, CourseView, CourseManage, CourseManageOwn,
 	CourseUpload, SiteManage, MessageInitiate, MessageReply, ProfileEdit,
-	CommunityInteract, AuditViewAll, ColumnPublish,
+	CommunityInteract, AuditViewAll, ColumnPublish, ImageHostUpload,
 }
 
 func All() []string { return slices.Clone(permissions) }

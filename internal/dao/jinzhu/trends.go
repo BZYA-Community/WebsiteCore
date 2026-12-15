@@ -9,6 +9,7 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"gorm.io/gorm"
 )
 
@@ -27,8 +28,11 @@ func (s *trendsSrvA) GetIndexTrends(userId int64, limit int, offset int) (res []
 	if offset >= 0 && limit > 0 {
 		db = db.Limit(limit).Offset(offset)
 	}
-	if err = db.Order("r.style ASC, m.latest_trends_on DESC").Select("username", "nickname", "avatar").Find(&res).Error; err == nil {
+	if err = db.Order("r.style ASC, m.latest_trends_on DESC").Select("username", "nickname", "avatar", "github_avatar_id").Find(&res).Error; err == nil {
 		res = cs.DistinctTrends(res)
+		for _, user := range res {
+			user.Avatar = dbr.AvatarReference(user.Avatar, user.GitHubAvatarID)
+		}
 	}
 	return
 }

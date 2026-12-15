@@ -2,6 +2,8 @@
     <div>
         <main-nav :title="t('adminSettings.title')" />
 
+        <admin-ops-tools v-if="storeUser.userInfo.is_operator" />
+
         <n-card :title="t('adminSettings.title')" size="small" class="setting-card">
             <n-spin :show="loading">
                 <n-space vertical size="large" class="settings-layout">
@@ -43,6 +45,14 @@
                             <template #header>
                                 <div class="section-header">
                                     <div class="section-title">{{ section.label }}</div>
+                                    <n-tag
+                                        v-if="section.key === 'sms_aliyun'"
+                                        round
+                                        size="small"
+                                        :type="section.items[0]?.schema.active ? 'success' : 'default'"
+                                    >
+                                        {{ section.items[0]?.schema.active ? t('adminSettings.tag.smsConfigured') : t('adminSettings.tag.inactive') }}
+                                    </n-tag>
                                     <div class="section-subtitle">
                                         {{ t('adminSettings.sectionCount', { count: section.items.length }) }}
                                     </div>
@@ -323,6 +333,8 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { getSiteProfile } from "@/api/site";
 import { useStoreProfile } from "@/store/profile";
+import { useStoreUser } from "@/store/user";
+import AdminOpsTools from "@/components/admin-ops-tools.vue";
 import { Api } from "@/utils/request";
 import { useI18n } from 'vue-i18n';
 const { t } = useI18n();
@@ -357,6 +369,7 @@ const groupLabelMap = computed<Record<string, string>>(() => ({
 
 const sectionLabelMap = computed<Record<string, string>>(() => ({
     profile: t('adminSettings.section.profile'),
+    github_oauth: t('adminSettings.section.githubOAuth'),
     general: t('adminSettings.section.general'),
     limits: t('adminSettings.section.limits'),
     bridge: t('adminSettings.section.bridge'),
@@ -374,6 +387,7 @@ const sectionLabelMap = computed<Record<string, string>>(() => ({
 }));
 
 const storeProfile = useStoreProfile();
+const storeUser = useStoreUser();
 
 const loading = ref(false);
 const saving = ref(false);
@@ -398,12 +412,14 @@ const inactiveItemCount = computed(() => {
     return inactiveDomains.value.reduce((count, domain) => count + domain.itemCount, 0);
 });
 
+const showInMainForm = (schema: SchemaItem) => schema.active || schema.section === "sms_aliyun";
+
 const buildDomains = (active: boolean): GroupedDomain[] => {
     const domains: GroupedDomain[] = [];
     const domainMap: Record<string, GroupedDomain> = {};
 
     for (const schema of schemaItems.value) {
-        if (schema.active !== active) {
+        if (showInMainForm(schema) !== active) {
             continue;
         }
 
@@ -455,15 +471,15 @@ const prettifyKey = (value: string) => {
 };
 
 const groupLabel = (group: string) => {
-    return groupLabelMap[group] ?? prettifyKey(group);
+    return groupLabelMap.value[group] ?? prettifyKey(group);
 };
 
 const sectionLabel = (section: string) => {
-    return sectionLabelMap[section] ?? prettifyKey(section);
+    return sectionLabelMap.value[section] ?? prettifyKey(section);
 };
 
 const isEditable = (schema: SchemaItem) => {
-    return schema.active && !schema.readonly && schema.apply_mode !== "bootstrap_only";
+    return showInMainForm(schema) && !schema.readonly && schema.apply_mode !== "bootstrap_only";
 };
 
 const hasOptions = (schema: SchemaItem) => {
@@ -655,6 +671,11 @@ const useTextarea = (schema: SchemaItem) => {
 
 const editorHintText = (entry: ViewItem) => {
     if (!entry.schema.active) {
+        if (entry.schema.section === "sms_aliyun") {
+            return entry.value?.pending_restart
+                ? t('adminSettings.hint.pendingRestart')
+                : t('adminSettings.hint.smsInactive');
+        }
         return t('adminSettings.hint.inactiveItem');
     }
     if (entry.schema.secret) {
@@ -1013,11 +1034,11 @@ onMounted(async () => {
 
 .dark {
     .setting-card {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 
     .section-card {
-        background-color: #18181c;
+        background-color: var(--dark-surface);
     }
 }
 </style>

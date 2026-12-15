@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
@@ -55,7 +56,7 @@ func loadReviewSubject(tx *gorm.DB, kind string, id int64) (*reviewSubject, erro
 			return nil, err
 		}
 		result.Comment, result.AuthorID, result.ParentID, result.Status = comment, comment.UserID, comment.PostID, int(comment.AuditStatus)
-		result.Pending = comment.AuditStatus == ms.PostAuditPending
+		result.Pending = comment.AuditStatus == ms.PostAuditPending && (!conf.AIModerationEnabled() || parent.Visibility != ms.PostVisitPrivate)
 	case ms.ReviewReply:
 		reply := &ms.CommentReply{}
 		if err := row.First(reply).Error; err != nil {
@@ -70,7 +71,7 @@ func loadReviewSubject(tx *gorm.DB, kind string, id int64) (*reviewSubject, erro
 			return nil, err
 		}
 		result.Reply, result.AuthorID, result.ParentID, result.Status = reply, reply.UserID, comment.PostID, int(reply.AuditStatus)
-		result.Pending = reply.AuditStatus == ms.PostAuditPending
+		result.Pending = reply.AuditStatus == ms.PostAuditPending && (!conf.AIModerationEnabled() || parent.Visibility != ms.PostVisitPrivate)
 	case ms.ReviewCourseQuestion:
 		question := &ms.CourseComment{}
 		if err := row.First(question).Error; err != nil {
@@ -148,41 +149,8 @@ func (s *reviewSrv) DecideReview(actor *ms.User, taskID, revision int64, action,
 		if !subject.Pending || subject.Snapshot != task.Snapshot {
 			return core.ErrReviewStale
 		}
-		newStatus := int(ms.PostAuditApproved)
-		if action == "reject" {
-			newStatus = int(ms.PostAuditRejected)
-		}
-		result = &core.ReviewDecision{Task: &task, OldStatus: subject.Status, NewStatus: newStatus,
-			ParentID: subject.ParentID, OldValue: subject.OldValue, NewValue: subject.Snapshot}
-		if task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment {
-			if err := applyColumnReview(tx, subject, newStatus, reason); err != nil {
-				return err
-			}
-		} else if err := applyReviewDecision(tx, &task, subject, newStatus, now); err != nil {
-			return err
-		}
-		task.State, task.CompletedOn, task.ModifiedOn = ms.ReviewCompleted, now, now
-		if err := tx.Save(&task).Error; err != nil {
-			return err
-		}
-		if fresh.IsOperator && task.AssigneeID != fresh.ID {
-			if err := reviewEvent(tx, &task, "operator_override", fresh.ID, task.AssigneeID, fresh.ID, reason, now); err != nil {
-				return err
-			}
-		}
-		if err := reviewEvent(tx, &task, action, fresh.ID, task.AssigneeID, fresh.ID, reason, now); err != nil {
-			return err
-		}
-		logAction := action
-		if task.Kind != ms.ReviewPost {
-			logAction = task.Kind + "_" + action
-		}
-		log := &ms.AuditLog{PostID: subject.ParentID, OperatorID: fresh.ID, Action: logAction,
-			OldStatus: uint8(subject.Status), NewStatus: uint8(newStatus), Reason: reason}
-		if task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment {
-			log.PostID, log.ColumnID = 0, subject.ParentID
-		}
-		return tx.Create(log).Error
+		result, err = finishReviewDecisionTx(tx, &task, subject, action, reason, now, fresh.ID, fresh.IsOperator)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -191,6 +159,45 @@ func (s *reviewSrv) DecideReview(actor *ms.User, taskID, revision int64, action,
 		syncColumnIndex(s.index, result.ParentID)
 	}
 	return result, nil
+}
+
+func finishReviewDecisionTx(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSubject, action, reason string, now, operatorID int64, operatorOverride bool) (*core.ReviewDecision, error) {
+	newStatus := int(ms.PostAuditApproved)
+	if action == "reject" {
+		newStatus = int(ms.PostAuditRejected)
+	}
+	result := &core.ReviewDecision{Task: task, OldStatus: subject.Status, NewStatus: newStatus,
+		ParentID: subject.ParentID, OldValue: subject.OldValue, NewValue: subject.Snapshot}
+	if task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment {
+		if err := applyColumnReview(tx, subject, newStatus, reason); err != nil {
+			return nil, err
+		}
+	} else if err := applyReviewDecision(tx, task, subject, newStatus, now); err != nil {
+		return nil, err
+	}
+	task.State, task.CompletedOn, task.ModifiedOn = ms.ReviewCompleted, now, now
+	task.AILeaseToken, task.AIRetryOn = "", 0
+	if err := tx.Save(task).Error; err != nil {
+		return nil, err
+	}
+	if operatorOverride && task.AssigneeID != operatorID {
+		if err := reviewEvent(tx, task, "operator_override", operatorID, task.AssigneeID, operatorID, reason, now); err != nil {
+			return nil, err
+		}
+	}
+	if err := reviewEvent(tx, task, action, operatorID, task.AssigneeID, operatorID, reason, now); err != nil {
+		return nil, err
+	}
+	logAction := action
+	if task.Kind != ms.ReviewPost {
+		logAction = task.Kind + "_" + action
+	}
+	log := &ms.AuditLog{PostID: subject.ParentID, OperatorID: operatorID, Action: logAction,
+		OldStatus: uint8(subject.Status), NewStatus: uint8(newStatus), Reason: reason}
+	if task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment {
+		log.PostID, log.ColumnID = 0, subject.ParentID
+	}
+	return result, tx.Create(log).Error
 }
 
 func applyReviewDecision(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSubject, status int, now int64) error {

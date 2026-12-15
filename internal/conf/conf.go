@@ -101,7 +101,14 @@ func setupSetting(suite []string, noDefault bool) error {
 		"projects":          &ProjectSetting,
 		"account_verify":    &AccountVerifySetting,
 		"write_captcha":     &WriteCaptchaSetting,
+		"account_security":  &AccountSecuritySetting,
+		"github_oauth":      &GitHubOAuthSetting,
+		"codeberg_oauth":    &CodebergOAuthSetting,
+		"irc_login":         &IRCLoginSetting,
+		"github_network":    &GitHubNetworkSetting,
 		"uploads":           &UploadSetting,
+		"ai_moderation":     AIModerationSetting,
+		"ops_sql":           &OpsSQLSetting,
 	}
 	for k, v := range objects {
 		err := vp.UnmarshalKey(k, v)
@@ -132,6 +139,9 @@ func setupSetting(suite []string, noDefault bool) error {
 		AuditSetting = &AuditConf{Enabled: true}
 	}
 	if err := AuditSetting.NormalizeReviewSettings(); err != nil {
+		return err
+	}
+	if err := AIModerationSetting.Validate(); err != nil {
 		return err
 	}
 

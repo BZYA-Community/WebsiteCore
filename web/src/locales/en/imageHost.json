@@ -1,0 +1,14 @@
+{
+  "choose": "Choose an image",
+  "requirements": "You can also drop a PNG, JPEG, GIF, or static WebP here. Limits are {limit} MiB and 24 megapixels.",
+  "upload": "Upload and get link",
+  "publicNotice": "Anyone with the link can view the image.",
+  "sizeError": "Choose a nonempty image up to {limit} MiB.",
+  "uploadError": "Could not upload the image. Try again.",
+  "url": "Public image link",
+  "preview": "Preview of the uploaded image",
+  "copy": "Copy link",
+  "copied": "Link copied",
+  "copyError": "Could not copy the link. Select and copy it manually.",
+  "open": "Open image"
+}

@@ -14,7 +14,7 @@ import (
 )
 
 func reviewRequired(user *ms.User) bool {
-	return conf.AuditSetting != nil && conf.AuditSetting.Enabled && !user.HasPermission(authz.PublishUnreviewed)
+	return conf.AIModerationEnabled() || (conf.AuditSetting != nil && conf.AuditSetting.Enabled && !user.HasPermission(authz.PublishUnreviewed))
 }
 
 func authorStub(id int64) *ms.User { return &ms.User{Model: &ms.Model{ID: id}} }

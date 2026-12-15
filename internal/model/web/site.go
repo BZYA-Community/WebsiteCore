@@ -17,12 +17,20 @@ type VersionResp struct {
 }
 
 type SiteProfileResp struct {
+	GitHubOAuthAvailable         bool                      `json:"github_oauth_available"`
+	CodebergOAuthAvailable       bool                      `json:"codeberg_oauth_available"`
+	IRCLoginConfigured           bool                      `json:"irc_login_configured"`
+	IRCLoginAvailable            bool                      `json:"irc_login_available"`
+	PasskeyAvailable             bool                      `json:"passkey_available"`
+	TOTPAvailable                bool                      `json:"totp_available"`
 	WriteCaptcha                 *postcaptcha.PublicConfig `json:"write_captcha"`
 	UploadLimits                 conf.UploadConf           `json:"upload_limits"`
 	CoursesEnabled               bool                      `json:"courses_enabled"`
 	ProjectsEnabled              bool                      `json:"projects_enabled"`
 	AccountVerifyMode            string                    `json:"account_verify_mode"`
 	ContactVerificationAvailable bool                      `json:"contact_verification_available"`
+	PhoneVerificationAvailable   bool                      `json:"phone_verification_available"`
+	PasswordRecoveryAvailable    bool                      `json:"password_recovery_available"`
 	EnableTrendsBar              bool                      `json:"enable_trends_bar"`
 	AllowTweetAttachment         bool                      `json:"allow_tweet_attachment"`
 	AllowTweetVideo              bool                      `json:"allow_tweet_video"`

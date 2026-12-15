@@ -1,6 +1,6 @@
 # 阿里云短信配置
 
-Starisle 使用阿里云国内短信服务，为已登录用户发送手机号绑定验证码。当前不提供手机号注册或短信登录。手机号支持中国大陆 11 位号码，也接受 `+86` 前缀；同一号码不能绑定多个账户。
+Starisle 使用阿里云国内短信服务，为已登录用户发送手机号绑定和首次设置密码的验证码。手机号支持中国大陆 11 位号码，也接受 `+86` 前缀。同一号码只能绑定一个账户。
 
 公开部署应在隐私政策中说明收集手机号的目的，只收集必要信息；不要将验证码模板用于营销，导出或共享用户手机号须经维护者批准。
 
@@ -28,12 +28,9 @@ Starisle 使用阿里云国内短信服务，为已登录用户发送手机号�
 
 ## 最小配置
 
-在实际使用的 `custom/config.yaml` 或 `config.yaml` 中配置短信。下面的示例同时将 `Sms` 加入现有功能列表，以显示后台短信设置分区；保留原有的其他功能：
+在实际使用的 `custom/config.yaml` 或 `config.yaml` 中配置短信。保留现有的功能列表：
 
 ```yaml
-Features:
-  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile", "Sms"]
-
 App:
   RunMode: release
 
@@ -52,15 +49,15 @@ SmsAliyun:
   TemplateCode: "<审核通过的短信模板 Code>"
 ```
 
-正常验证模式下，四项短信设置缺少任意一项，手机号验证均不可用；不会跳过验证码检查。`account_verify.mode: email` 使用邮件通道，阿里云短信设置不会自动切换验证方式。对外能力由 `/v1/site/profile` 的 `account_verify_mode` 和 `contact_verification_available` 提供，前端据此显示手机号验证入口。
+正常验证模式下，手机号验证需要完整的四项短信设置。`account_verify.mode: email` 下，密码注册账号走邮箱验证，GitHub 和 Codeberg 注册账号走手机号验证。`/v1/site/profile` 通过 `phone_verification_available` 提供短信能力，`account_verify_mode` 和 `contact_verification_available` 描述站点的常规验证配置。
 
-`Sms` 功能标记控制后台短信设置分区的显示；通过 YAML 配置完整四项后，`phone` 模式的发送不依赖此标记。
+后台和短信发送都不依赖旧的 `Sms` 功能标记。后台显示「短信配置已生效」表示四项已载入当前运行配置，不代表阿里云已受理或手机已收到短信。
 
 保存后重启后端服务。YAML 中的密钥不会被自动加密，应保存在受限配置文件中并排除版本控制。后台已保存的设置在启动时覆盖同名 YAML 值，配置优先级见 [configuration.md](configuration.md)。
 
 ## 后台管理
 
-启用 `Sms` 功能后，可在 `/#/admin/settings` 的 **notifications → sms_aliyun** 配置以下字段：
+可在 `/#/admin/settings` 的 **notifications → sms_aliyun** 配置以下字段：
 
 | 后台字段 | YAML 字段 | 含义 |
 | --- | --- | --- |
@@ -92,7 +89,7 @@ AccessKey ID 和 Secret 均使用已有的 `AdminSettings.EncryptionKey` 加密�
 
 Juhe（聚合数据）适配已移除。旧 `SmsJuhe` YAML 配置、`sms_juhe.*` 后台值、旧 API Key 和模板设置不会迁移或沿用，也不会作为失败时的备用通道。
 
-升级时将 `account_verify.mode` 设为 `phone`，填写上述四项阿里云配置并重启后端；使用后台管理时同时启用 `Sms`。再使用自有测试号码验证实际收件和绑定。未完成配置时服务声明手机号验证不可用，不会接受任意验证码。
+升级时将 `account_verify.mode` 设为 `phone`，填写上述四项阿里云配置并重启后端。再使用自有测试号码验证实际收件和绑定。未完成配置时服务声明手机号验证不可用，不会接受任意验证码。
 
 仅本地开发可同时设置 `App.RunMode: debug` 和 `account_verify.dev_skip_code: true`，显式跳过邮件/短信发送并接受任意六位验证码；仍需先申请验证码以建立本地记录。非 `debug` 模式配置此开关会拒绝启动。生产环境必须保持 `dev_skip_code: false`。
 
@@ -100,8 +97,8 @@ Juhe（聚合数据）适配已移除。旧 `SmsJuhe` YAML 配置、`sms_juhe.*`
 
 | 现象 | 检查项 |
 | --- | --- |
-| 后台没有短信分区 | 当前功能列表是否启用了 `Sms` |
-| 手机号验证不可用 | 是否为 `phone` 模式，四项阿里云配置是否完整，保存后是否已重启 |
+| 后台显示「未激活」 | 四项是否填写完整，保存后是否重启了当前运行的后端 |
+| 手机号验证不可用 | 账号是否要求使用手机号验证，四项阿里云配置是否完整，保存后是否已重启 |
 | 阿里云拒绝请求 | RAM 权限、AccessKey 是否有效、账户余额、签名和模板状态、`${code}` 是否匹配；同时检查系统时钟是否准确 |
 | 显示已发送但手机未收到 | 在阿里云控制台查看发送记录和运营商回执，检查号码与终端拦截；不要立即重复发送 |
 | 后台设置修改后无效 | 四项均需重启；同时确认后台值是否覆盖了 YAML |

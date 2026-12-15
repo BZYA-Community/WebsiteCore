@@ -4,12 +4,12 @@ Status: implemented and locally verified. This local issue tracks Phase 1 of the
 
 ## Accepted behavior
 
-- Identity groups are editable in the administration UI. A user can have several groups; effective permissions are their union.
+- Identity groups are editable in the administration UI. A user can have several groups. The combined grants are subject to the assignment policy for administrator accounts.
 - Guest membership is automatic until contact verification; verified accounts automatically receive Member membership. Neither automatic group is manually assignable.
 - Guests can browse public posts and the course catalog. Members can view courses, publish posts and comments, upload content, and initiate private messages.
-- Admin has community-management and review permissions. Publishing without review is an independent grant and is absent from every default group.
+- Admin has community-management permissions and audit oversight. Migration `0043_separate_review_identity` removes the administrator group's review grant. Publishing without review remains an independent grant.
 - Operator is a deployment-managed account flag, belongs to no identity group, and has all known permissions while active. Unknown permissions are always denied.
-- The built-in `reviewer` (审核员) group grants `content.review` for assigned content, without user, identity or site administration. Migration `0033_reviewer_identity` adds it without overwriting an existing custom group.
+- The built-in `reviewer` (审核员) group grants `content.review` for assigned content. Migration `0033_reviewer_identity` adds this group. User administrators with identity management can assign this group while it grants only `content.review`.
 - User management accepts an inclusive registration timestamp range (`registered_from` / `registered_to`, Unix seconds), combined with keyword search and pagination. The date picker includes the entire final day in the browser's local timezone.
 - `POST /v1/admin/user/identity` accepts either `user_id` or `user_ids` (1–100 IDs), plus `group_ids`. Groups replace explicit memberships; empty groups remove explicit memberships while preserving automatic base identities. A batch is atomic, rechecks current authority, rejects self/operator changes and grants above the actor, and logs each changed user.
 - The project is not deployed to production. Existing legacy roles are not automatically promoted into new permissions; no historical data or user documents are deleted.
@@ -18,7 +18,7 @@ Status: implemented and locally verified. This local issue tracks Phase 1 of the
 
 The permission catalog lives in `internal/authz`. PostgreSQL stores group definitions, grants, memberships and operation logs. Route middleware denies unregistered policies; object ownership and visibility checks remain in the application layer. Authentication reads current account state and grants rather than cached user objects.
 
-Policy and membership changes reauthorize their actor inside the transaction, prevent grants above the actor's permissions, and commit the operation log atomically. Builtin group keys are immutable; automatic groups cannot be assigned; assigned custom groups cannot be deleted. Operator accounts cannot be edited through membership controls. Self-membership changes are rejected.
+Policy and membership changes reauthorize their actor inside the transaction and commit the operation log atomically. The grant ceiling applies to group configuration and to membership outside the default reviewer delegation. Builtin group keys are immutable. The system controls automatic membership and the operator role. Custom group deletion requires an empty membership list. Membership changes apply to other managed users.
 
 The web client consumes effective permissions, refreshes session state before protected routes, and treats hidden controls as convenience rather than a security boundary. Permission names have Chinese and English labels.
 

@@ -137,7 +137,8 @@ async function main() {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(output, 'column-mobile.png'), fullPage: true });
-    await page.evaluate(() => { localStorage.setItem('PAOPAO_LOCALE', 'en'); localStorage.setItem('PAOPAO_THEME', 'dark'); });
+    await page.evaluate(() => localStorage.setItem('PAOPAO_LOCALE', 'en'));
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.reload();
     await page.locator('article > h1').waitFor();
     await settled();

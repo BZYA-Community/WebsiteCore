@@ -27,7 +27,7 @@ if not DATABASE.get("Container", "").startswith("websitecore-rbac-check-"):
     parser.error("The database must be a disposable websitecore-rbac-check-* container")
 BASE, RESULTS = args.base.rstrip("/"), []
 REVIEW_A, REVIEW_B = args.prefix + "a", args.prefix + "b"
-VIEWER, AUTHOR = args.prefix + "viewer", args.prefix + "author"
+VIEWER, AUTHOR, ADMIN = args.prefix + "viewer", args.prefix + "author", args.prefix + "admin"
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -76,8 +76,9 @@ def sql(statement):
 
 def main():
     tokens, users = {}, {}
-    for name in dict.fromkeys([CONTEXT["OperatorUsername"], *filter(None, args.existing_reviewers.split(",")), REVIEW_A, REVIEW_B, VIEWER, AUTHOR]):
-        if name in (REVIEW_A, REVIEW_B, VIEWER, AUTHOR):
+    existing_reviewers = list(filter(None, args.existing_reviewers.split(",")))
+    for name in dict.fromkeys([CONTEXT["OperatorUsername"], *existing_reviewers, REVIEW_A, REVIEW_B, VIEWER, AUTHOR, ADMIN]):
+        if name in (REVIEW_A, REVIEW_B, VIEWER, AUTHOR, ADMIN):
             _, response = call("POST", "/v1/auth/register", body={"username": name, "password": CONTEXT["OperatorPassword"]})
             check("Register synthetic " + name, response.get("code") in (0, 20001), f"application code {response.get('code')}")
         tokens[name] = login(name)
@@ -90,6 +91,16 @@ def main():
                       {**existing, "key": key, "name": key, "permissions": permissions})["groups"][0]
     reviewers = group(args.prefix + "_reviewers", ["content.review"])
     viewonly = group(args.prefix + "_readonly", ["audit.view_all"])
+    admin_group = next(g for g in groups if g["key"] == "admin")
+    default_reviewer = next(g for g in groups if g["key"] == "reviewer")
+    check("Administrator group omits review permission", "content.review" not in admin_group["permissions"])
+    assign(operator, users[ADMIN], [admin_group["id"], reviewers["id"]], "Grant administrator with overlapping review group")
+    admin = tokens[ADMIN]
+    info = expect("Inspect administrator permissions", "GET", "/v1/user/info", admin)
+    check("Administrator has oversight with mixed groups", "audit.view_all" in info["permissions"] and "content.review" not in info["permissions"])
+    assign(operator, users[REVIEW_A], [], "Reset reviewer fixture identities")
+    assign(admin, users[REVIEW_A], [default_reviewer["id"]], "Administrator appoints default reviewer")
+    assign(admin, users[REVIEW_A], [], "Administrator removes default reviewer")
     for name in (REVIEW_A, REVIEW_B):
         assign(operator, users[name], [reviewers["id"]], "Grant reviewer " + name)
     assign(operator, users[VIEWER], [viewonly["id"]], "Grant audit visibility only")
@@ -97,6 +108,7 @@ def main():
     author = tokens[AUTHOR]
     viewer = tokens[VIEWER]
     by_id = {users[n]: token for n, token in tokens.items()}
+    reviewer_ids = {users[n] for n in (REVIEW_A, REVIEW_B, *existing_reviewers)}
     def queue(kind="posts", token=operator, status=0):
         return expect("Read " + kind + " queue", "GET", "/v1/admin/audit/" + kind + f"?status={status}&page=1&page_size=100", token)["list"] or []
     def post(label):
@@ -108,14 +120,23 @@ def main():
         return next(item["review_task"] for item in queue() if item["id"] == post_id)
     def decision(task, action="approve"):
         return {"post_id": task["target_id"], "task_id": task["id"], "revision": task["revision"], "action": action, "reason": "Synthetic rejection" if action == "reject" else ""}
+    def wait_for_transfer(post_id, assignee):
+        until = time.monotonic() + 75
+        while True:
+            task = task_for(post_id)
+            if task["assignee_id"] != assignee or time.monotonic() >= until:
+                return task
+            time.sleep(2)
 
     p = post("Review HTTP assignment scope")
     task = task_for(p["id"])
-    check("Immediate random assignment excludes author", task["assignee_id"] in by_id and task["assignee_id"] != users[AUTHOR])
+    check("Immediate assignment selects a reviewer", task["assignee_id"] in reviewer_ids)
     check("Default deadline exactly 48 hours", task["deadline_on"] - task["assigned_on"] == 48 * 3600)
     check("Task snapshot not leaked in JSON", "snapshot" not in task)
     check("View-only sees all pending tasks", any(item["id"] == p["id"] for item in queue(token=viewer)))
     expect("View-only cannot decide", "POST", "/v1/admin/audit/post", viewer, decision(task), code=20007)
+    check("Administrator can oversee pending tasks", any(item["id"] == p["id"] for item in queue(token=admin)))
+    expect("Mixed administrator cannot decide", "POST", "/v1/admin/audit/post", admin, decision(task), code=20007)
     other = next(n for n in (REVIEW_A, REVIEW_B) if users[n] != task["assignee_id"])
     check("Unassigned reviewer queue excludes target", all(item["id"] != p["id"] for item in queue(token=tokens[other])))
     expect("Unassigned reviewer cannot decide", "POST", "/v1/admin/audit/post", tokens[other], decision(task), code=20007)
@@ -151,31 +172,34 @@ def main():
     timed = post("Review HTTP deadline transfer")
     before = task_for(timed["id"])
     sql(f"UPDATE p_review_task SET deadline_on = EXTRACT(EPOCH FROM now())::bigint - 1 WHERE id = {int(before['id'])}")
-    until = time.monotonic() + 75
-    after = before
-    while time.monotonic() < until:
-        time.sleep(2)
-        after = task_for(timed["id"])
-        if after["assignee_id"] != before["assignee_id"]:
-            break
-    check("Worker automatically transfers expired task", after["assignee_id"] > 0 and after["assignee_id"] != before["assignee_id"])
+    after = wait_for_transfer(timed["id"], before["assignee_id"])
+    check("Worker automatically transfers expired task", after["assignee_id"] in reviewer_ids - {before["assignee_id"]})
     events = expect("Read transferred task history", "GET", f"/v1/admin/audit/history?task_id={after['id']}", viewer)["items"]
     check("Exactly one timeout recorded", sum(e["event"] == "timeout" for e in events) == 1)
     stats = expect("Read reviewer timeout statistics", "GET", "/v1/admin/audit/statistics", viewer)["items"]
     check("Reviewer timeout statistic increments", any(s["user_id"] == before["assignee_id"] and s["timeout_count"] >= 1 for s in stats))
     expect("Transferred reviewer completes task", "POST", "/v1/admin/audit/post", by_id[after["assignee_id"]], decision(after, "reject"))
 
+    promoted = post("Review HTTP administrator promotion")
+    current = task_for(promoted["id"])
+    promoted_id = current["assignee_id"]
+    promoted_token = by_id[promoted_id]
+    info = expect("Read assignee identities", "GET", "/v1/user/info", promoted_token)
+    original = [g["id"] for g in info["identity_groups"] if g["key"] not in ("guest", "member")]
+    assign(operator, promoted_id, [*original, admin_group["id"]], "Promote pending assignee to administrator")
+    try:
+        expect("Promoted administrator cannot decide", "POST", "/v1/admin/audit/post", promoted_token, decision(current), code=20007)
+        transferred = wait_for_transfer(promoted["id"], promoted_id)
+        check("Worker transfers administrator's assignment to a reviewer", transferred["assignee_id"] in reviewer_ids - {promoted_id})
+        events = expect("Read reassigned task history", "GET", f"/v1/admin/audit/history?task_id={current['id']}", admin)["items"]
+        check("Administrator reassignment is recorded", any(e["event"] == "ineligible" and e["from_assignee_id"] == promoted_id for e in events))
+        expect("Replacement reviewer completes task", "POST", "/v1/admin/audit/post", by_id[transferred["assignee_id"]], decision(transferred))
+    finally:
+        assign(operator, promoted_id, original, "Restore reviewer's original identities")
+
     override = post("Review HTTP operator override")
     ot = task_for(override["id"])
-    # Random assignment can select the operator. Keep submitting until a
-    # non-operator task exists, without manipulating any assignment row.
-    for attempt in range(12):
-        if ot["assignee_id"] != users[CONTEXT["OperatorUsername"]]:
-            break
-        expect("Complete operator's own assignment", "POST", "/v1/admin/audit/post", operator, decision(ot))
-        override = post("Review HTTP operator override " + str(attempt))
-        ot = task_for(override["id"])
-    check("Fixture has non-operator assignment", ot["assignee_id"] != users[CONTEXT["OperatorUsername"]])
+    check("Operator excluded from automatic assignment", ot["assignee_id"] in reviewer_ids)
     expect("Operator overrides assignment", "POST", "/v1/admin/audit/post", operator, decision(ot))
     events = expect("Read override history", "GET", f"/v1/admin/audit/history?task_id={ot['id']}", operator)["items"]
     check("Operator override is explicitly recorded", any(e["event"] == "operator_override" for e in events))

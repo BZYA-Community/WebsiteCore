@@ -378,7 +378,7 @@ watch(postId, () => {
 }
 
 .project-discussion-hint {
-    margin: 8px 0 0;
+    margin: 8px 16px;
     font-size: 14px;
     opacity: .75;
     line-height: 1.7;
@@ -398,7 +398,7 @@ watch(postId, () => {
 .dark {
     .main-content-wrap,
     .skeleton-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

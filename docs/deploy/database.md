@@ -41,9 +41,11 @@ make migrate
 This compiles the binary with `-tags migration` and runs the `migrate` subcommand against the database configured in `config.yaml`. Run it:
 
 - once after first deploying (creates the full schema);
-- after every upgrade that ships new migration files.
+- for each upgrade that ships new migration files, after stopping the old service and before starting the new one.
 
-A production binary built with `TAGS='embed migration'` can also migrate automatically at startup: add `"Migration"` to `Features.Default` and the schema is upgraded before the server starts. Without the build tag, requesting the `Migration` feature fails fast with an explicit error.
+A production binary built with `TAGS='embed migration'` can also migrate automatically at startup. Add `"Migration"` to `Features.Default` to run migrations before serving requests. Check the startup logs for migration errors. The explicit `migrate` command exits with an error if the binary lacks the build tag or the migration fails.
+
+If you apply migrations while the service is running, restart it afterward so PostgreSQL connections discard prepared statements for previous table layouts. For a password login that returns HTTP 503 with app error `23202` after upgrading from before migration `0042_account_security`, check `p_schema_migrations` and confirm the application role can read `p_account_totp`.
 
 > **Never skip this on a fresh database.** A newly started PostgreSQL instance contains no tables — the compose stack only creates the database itself. If the app runs against an unmigrated database, every request fails with `relation "p_user" does not exist (SQLSTATE 42P01)` (login returns 401, register returns 500). Run `make migrate` (or enable the `Migration` feature) before first use, and again after every upgrade that adds migration files.
 

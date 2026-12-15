@@ -74,7 +74,7 @@ function fixture(enabled = true, encrypted = false) {
       if (path === '@/utils/request') return { request: async (request) => {
         bootstrapCalls.push(request.url);
         const action = request.url.split('/').at(-1);
-        return { scene_id: action + '_test', encrypted_scene_id: 'cipher-' + action };
+        return { scene_id: (action === 'recovery' ? 'sms' : action) + '_test', encrypted_scene_id: 'cipher-' + action };
       } };
       if (path === '@/store/user') return { TOKEN_KEY: 'token' };
       if (path === '@/locales') return { default: { global: { locale: { value: 'en' }, t: (key) => key } } };
@@ -123,7 +123,7 @@ test('V2 popup waits for initialization, allows user retry, then submits once', 
     if (proof === 'rejected') throw { code: 23101 };
     return 'created';
   });
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(f.options().SceneId, 'comment_test');
   assert.equal(f.options().mode, 'popup');
   f.tick(2099);
@@ -145,7 +145,7 @@ test('cancel or account switch before activation never submits a draft', async (
   const f = fixture();
   const submit = () => assert.fail('cannot submit cancelled draft');
   const cancelled = assert.rejects(f.submit('post', submit), /cancelled/);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(f.options().SceneId, 'post_test');
   f.tick(1000);
   f.cancel();
@@ -154,7 +154,7 @@ test('cancel or account switch before activation never submits a draft', async (
   assert.deepEqual(f.activations, []);
 
   const switched = assert.rejects(f.submit('post', submit), /cancelled/);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   f.setToken('bob-test');
   f.tick(2100);
   await switched;
@@ -164,7 +164,7 @@ test('cancel or account switch before activation never submits a draft', async (
 test('SDK error closes verification without making the write request', async () => {
   const f = fixture();
   const failed = assert.rejects(f.submit('post', () => assert.fail('cannot submit before provider pass')), /unavailable/);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   f.options().onError();
   f.tick(2100);
   await failed;
@@ -208,18 +208,20 @@ test('V3 vendor rejection preserves draft and does not send the write', async ()
   assert.deepEqual(f.bootstrapCalls, ['/v1/write-captcha/post']);
 });
 
-test('SMS V3 bootstraps its own scene and sends the proof only after verified', async () => {
-  const f = fixture(true, true);
-  let proof;
-  const pending = f.submit('sms', async (value) => { proof = value; });
-  await new Promise(setImmediate);
-  assert.deepEqual(f.bootstrapCalls, ['/v1/write-captcha/sms']);
-  assert.equal(f.options().SceneId, 'sms_test');
-  f.tick(2100);
-  assert.equal(proof, undefined);
-  f.options().success('sms-token');
-  await new Promise(setImmediate);
-  f.tick(0);
-  await pending;
-  assert.equal(proof, 'sms-token');
-});
+for (const action of ['sms', 'recovery']) {
+  test(`${action} V3 bootstraps its configured scene and waits for proof`, async () => {
+    const f = fixture(true, true);
+    let proof;
+    const pending = f.submit(action, async (value) => { proof = value; });
+    await new Promise(setImmediate);
+    assert.deepEqual(f.bootstrapCalls, [`/v1/write-captcha/${action}`]);
+    assert.equal(f.options().SceneId, 'sms_test');
+    f.tick(2100);
+    assert.equal(proof, undefined);
+    f.options().success('sms-token');
+    await new Promise(setImmediate);
+    f.tick(0);
+    await pending;
+    assert.equal(proof, 'sms-token');
+  });
+}

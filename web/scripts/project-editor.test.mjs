@@ -23,6 +23,15 @@ const fixture = (id = 1) => ({
   tags: ['Web'], creator: { id: 1 }, members: [], followed: false, follow_count: 0,
 });
 const plain = (value) => JSON.parse(JSON.stringify(value));
+const githubRepositoryModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/utils/github-repository.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: githubRepositoryModule.exports });
+const { parseProjectRepository } = githubRepositoryModule.exports;
+const textInputModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/utils/text-input.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: textInputModule.exports });
 
 function editorHarness(edit) {
   const filename = edit ? 'ProjectDetail.vue' : 'Projects.vue';
@@ -59,7 +68,7 @@ function editorHarness(edit) {
     useStoreUser: () => user,
     useMediaUpload: () => ({ beforeUpload: () => true }),
     useRoute: () => route, useRouter: () => ({ push() {} }),
-    mdTheme: () => 'light', prepareMdRender: (value) => value,
+    mdTheme: () => 'light', prepareMdRender: (value) => value, parseProjectRepository, ...textInputModule.exports,
     getProject: async (id) => ({ project: fixture(id) }),
     getProjects: async () => ({ list: [], pager: { total_rows: 0 } }),
     followProject: () => { const call = deferred(); followCalls.push(call); return call.promise; },
@@ -82,7 +91,7 @@ function remove(editor, file) {
   editor.fileQueue.value = editor.fileQueue.value.filter((item) => item.id !== file.id);
 }
 function validDraft(editor) {
-  Object.assign(editor.draft, { title: ' Updated ', intro: ' Intro ', url: ' https://example.com/new ', tags: [' Web ', 'Web', ''] });
+  Object.assign(editor.draft, { title: ' Updated ', intro: ' Intro ', url: ' https://github.com/acme/project.git/ ', tags: [' Web ', 'Web', ''] });
 }
 const uploadEvent = (content) => ({ target: { response: JSON.stringify({ code: 0, data: { content } }) } });
 
@@ -96,6 +105,18 @@ for (const edit of [false, true]) {
   const e = editorHarness(edit);
   await tick();
   e.open();
+  validDraft(e);
+  e.draft.title = '\u200B\u2800';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30016');
+  e.draft.title = 'Project\u2028';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30029', 'single-line titles reject separators before trimming');
+  e.draft.title = 'Normal project';
+  e.draft.intro = 'Description\u202E';
+  await e.submit();
+  assert.equal(e.messages.at(-1).text, 'errors.codes.E30029');
+  assert.equal(e.calls.length, 0, `${label}: invalid text must preserve the unsent draft`);
   validDraft(e);
   const initialImages = edit ? 1 : 0;
   const original = e.fileQueue.value[0];
@@ -124,7 +145,7 @@ for (const edit of [false, true]) {
   e.draft.url = 'javascript:alert(1)';
   await e.submit();
   assert.equal(e.calls.length, 0, `${label}: invalid project links must not submit`);
-  assert.equal(e.linkError.value, 'project.linkInvalid');
+  assert.equal(e.linkError.value, edit ? 'project.linkInvalid' : 'project.repositoryInvalid');
   validDraft(e);
 
   const pendingFile = { id: 'upload', name: 'file.png', status: 'uploading' };
@@ -212,6 +233,29 @@ assert.equal(followRace.showEditor.value, true);
 await followRace.toggleFollow();
 assert.equal(followRace.followCalls.length, 1, 'follow state must not change underneath an open edit dialog');
 followRace.dispose();
+
+const soloRepository = editorHarness(false);
+soloRepository.open();
+soloRepository.draft.url = 'github.com.example.test/acme/repo';
+await soloRepository.submit();
+assert.equal(soloRepository.calls.length, 0);
+assert.equal(soloRepository.linkError.value, 'project.repositoryInvalid');
+soloRepository.draft.url = 'github.com/acme/repo.git';
+const publishing = soloRepository.submit();
+assert.deepEqual(soloRepository.calls[0].data, { title: '', intro: '', url: 'https://github.com/acme/repo', images: [], tags: [] });
+soloRepository.calls[0].resolve(fixture());
+await publishing;
+assert.equal(soloRepository.showEditor.value, false);
+soloRepository.dispose();
+
+const codebergRepository = editorHarness(false);
+codebergRepository.open();
+codebergRepository.draft.url = 'https://Codeberg.org/forgejo/forgejo.git/';
+const codebergPublish = codebergRepository.submit();
+assert.equal(codebergRepository.calls[0].data.url, 'https://codeberg.org/forgejo/forgejo');
+codebergRepository.calls[0].resolve(fixture());
+await codebergPublish;
+codebergRepository.dispose();
 
 const navigation = editorHarness(true);
 await tick();

@@ -2,5 +2,9 @@
   "language": "Language",
   "login": "Sign In",
   "signup": "Sign Up",
-  "logout": "Log out"
+  "logout": "Log out",
+  "communityLinks": "Community links",
+  "reportBug": "Report a bug",
+  "serviceStatus": "Service status",
+  "ircChannel": "IRC channel"
 }

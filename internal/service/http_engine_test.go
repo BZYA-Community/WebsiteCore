@@ -1,14 +1,63 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/gin-gonic/gin"
 )
+
+func TestGitHubCallbackDoesNotLogCredentialsOrRequireTrafficHeader(t *testing.T) {
+	var logs bytes.Buffer
+	previous := gin.DefaultWriter
+	gin.DefaultWriter = &logs
+	t.Cleanup(func() { gin.DefaultWriter = previous })
+	e := newHTTPEngine(httpEngineOptions{API: true})
+	e.GET(conf.GitHubOAuthCallbackPath, func(c *gin.Context) { c.Status(http.StatusSeeOther) })
+	e.GET(conf.CodebergOAuthCallbackPath, func(c *gin.Context) { c.Status(http.StatusSeeOther) })
+	for _, callback := range []string{conf.GitHubOAuthCallbackPath, conf.CodebergOAuthCallbackPath} {
+		req := httptest.NewRequest(http.MethodGet, callback+"?code=fixture-code&state=fixture-state", nil)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther || strings.Contains(logs.String(), "fixture-") || trafficCounted(req) {
+			t.Fatal("OAuth callback did not run safely with an unlogged query")
+		}
+	}
+	for _, provider := range []string{"github", "codeberg"} {
+		if trafficCounted(httptest.NewRequest(http.MethodPost, "/v1/auth/"+provider+"/finish", nil)) ||
+			!trafficCounted(httptest.NewRequest(http.MethodGet, "/v1/auth/"+provider+"/finish", nil)) ||
+			!trafficCounted(httptest.NewRequest(http.MethodPost, "/v1/auth/"+provider+"/start", nil)) ||
+			!trafficCounted(httptest.NewRequest(http.MethodPost, "/v1/user/"+provider+"/start", nil)) {
+			t.Fatal("only the OAuth redirect and one-use handoff should bypass traffic verification")
+		}
+	}
+}
+
+func TestUIBundleAssetRequestsKeepCapabilitiesOutOfAccessLogs(t *testing.T) {
+	var logs bytes.Buffer
+	previous := gin.DefaultWriter
+	gin.DefaultWriter = &logs
+	t.Cleanup(func() { gin.DefaultWriter = previous })
+	e := newHTTPEngine(httpEngineOptions{API: true})
+	e.GET(conf.UIBundleAssetPath+":id/*asset", func(c *gin.Context) { c.Status(http.StatusNotFound) })
+	asset := conf.UIBundleAssetPath + "fixture-capability/index.html"
+	req := httptest.NewRequest(http.MethodGet, asset, nil)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || strings.Contains(logs.String(), "fixture-capability") || trafficCounted(req) {
+		t.Fatal("UI bundle asset can leak a capability or require interactive CAPTCHA")
+	}
+	if trafficCounted(httptest.NewRequest(http.MethodHead, asset, nil)) ||
+		!trafficCounted(httptest.NewRequest(http.MethodPut, "/v1/user/ui-bundle", nil)) {
+		t.Fatal("only bundle asset reads should bypass traffic verification")
+	}
+}
 
 func TestJSONRoutingAndCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)

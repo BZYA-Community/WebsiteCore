@@ -30,6 +30,9 @@ type ReviewTask struct {
 	CompletedOn        int64  `json:"completed_on"`
 	CreatedOn          int64  `json:"created_on"`
 	ModifiedOn         int64  `json:"modified_on"`
+	AILeaseToken       string `gorm:"column:ai_lease_token" json:"-"`
+	AIRetryOn          int64  `gorm:"column:ai_retry_on" json:"-"`
+	AIAttempts         int    `gorm:"column:ai_attempts" json:"-"`
 }
 
 // ReviewTaskEvent is append-only assignment/decision history. Timeout counts

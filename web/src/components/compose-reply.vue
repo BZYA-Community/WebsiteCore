@@ -57,6 +57,7 @@
 import { ref } from 'vue';
 import { useStoreUser } from '@/store/user';
 import { formatPrettyTime } from '@/utils/formatTime';
+import { textInputError } from '@/utils/text-input';
 import {
   createCommentReply,
   thumbsUpTweetComment,
@@ -155,6 +156,8 @@ const switchReply = (status: boolean) => {
   }
 };
 const submitReply = () => {
+  const error = textInputError(replyContent.value);
+  if (error) return window.$message.warning(t(error));
   submitting.value = true;
   (props.columnId ? createColumnComment({ column_id: props.columnId, parent_id: props.comment.id, at_user_id: props.atUserid, content: replyContent.value }) : createCommentReply({ comment_id: props.comment.id, at_user_id: props.atUserid, content: replyContent.value }))
     .then((res) => {
@@ -231,7 +234,7 @@ defineExpose({ switchReply });
 
 .dark {
     .reply-compose-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
 
         .reply-switch {
             .show {

@@ -19,6 +19,10 @@ type siteSrv struct {
 	api.UnimplementedSiteServant
 	*base.BaseServant
 	settings *sitesetting.Service
+	security *accountSecurity
+	github   *accountOAuth
+	codeberg *accountOAuth
+	irc      *ircLogin
 }
 
 func (s *siteSrv) Profile() (*web.SiteProfileResp, error) {
@@ -31,6 +35,15 @@ func (s *siteSrv) Profile() (*web.SiteProfileResp, error) {
 		return nil, err
 	}
 	profile.WriteCaptcha = gate.Public()
+	profile.GitHubOAuthAvailable = s.github.available()
+	profile.CodebergOAuthAvailable = s.codeberg.available()
+	profile.IRCLoginConfigured = s.irc.configured()
+	profile.IRCLoginAvailable = s.irc.available()
+	if s.security != nil {
+		profile.PasskeyAvailable = s.security.config.WebAuthn != nil
+		profile.TOTPAvailable = s.security.config.TOTP != nil
+		profile.PasswordRecoveryAvailable = passwordRecoveryAvailable(gate)
+	}
 	return profile, nil
 }
 
@@ -40,9 +53,13 @@ func (*siteSrv) Version() (*web.VersionResp, error) {
 	}, nil
 }
 
-func newSiteSrv(settings *sitesetting.Service) api.Site {
+func newSiteSrv(settings *sitesetting.Service, security *accountSecurity, github, codeberg *accountOAuth, irc *ircLogin) api.Site {
 	return &siteSrv{
 		BaseServant: base.NewBaseServant(),
 		settings:    settings,
+		security:    security,
+		github:      github,
+		codeberg:    codeberg,
+		irc:         irc,
 	}
 }

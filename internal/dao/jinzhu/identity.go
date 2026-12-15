@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
@@ -26,7 +27,15 @@ func (s *identitySrv) LoadUserIdentities(users ...*ms.User) error {
 }
 
 func (s *identitySrv) ListIdentityGroups() ([]*ms.IdentityGroup, error) {
-	return listIdentityGroups(s.db)
+	groups, err := listIdentityGroups(s.db)
+	if err != nil || !conf.AIModerationEnabled() {
+		return groups, err
+	}
+	return slices.DeleteFunc(groups, isReviewOnlyGroup), nil
+}
+
+func isReviewOnlyGroup(group *ms.IdentityGroup) bool {
+	return group.Key == "reviewer" || (!group.Builtin && slices.Equal(group.Permissions, []string{authz.ContentReview}))
 }
 
 func listIdentityGroups(db *gorm.DB) ([]*ms.IdentityGroup, error) {
@@ -105,6 +114,22 @@ func mayGrant(actor *ms.User, groups ...*ms.IdentityGroup) bool {
 			if !actor.HasPermission(permission) {
 				return false
 			}
+		}
+	}
+	return true
+}
+
+func mayAssignIdentityGroups(actor *ms.User, groups []*ms.IdentityGroup) bool {
+	for _, group := range groups {
+		if conf.AIModerationEnabled() && isReviewOnlyGroup(group) {
+			return false
+		}
+		// User administrators can appoint reviewers through the default group's single review grant.
+		if group.Builtin && group.Key == "reviewer" && slices.Equal(group.Permissions, []string{authz.ContentReview}) && actor.HasPermission(authz.UserManage) {
+			continue
+		}
+		if !mayGrant(actor, group) {
+			return false
 		}
 	}
 	return true
@@ -228,12 +253,17 @@ func (s *identitySrv) DeleteIdentityGroup(actor *ms.User, id int64) error {
 		if !mayGrant(fresh, group) {
 			return authz.ErrDenied
 		}
+		activeUsers := tx.Model(&ms.User{}).Select("id")
 		var count int64
-		if err := tx.Model(&dbr.UserIdentityGroup{}).Where("group_id = ?", id).Count(&count).Error; err != nil {
+		if err := tx.Model(&dbr.UserIdentityGroup{}).Where("group_id = ? AND user_id IN (?)", id, activeUsers).Count(&count).Error; err != nil {
 			return err
 		}
 		if count > 0 {
 			return authz.ErrGroupInUse
+		}
+		// Soft-deleted users retain their memberships until the group itself is removed.
+		if err := tx.Where("group_id = ?", id).Delete(&dbr.UserIdentityGroup{}).Error; err != nil {
+			return err
 		}
 		if err := tx.Where("group_id = ?", id).Delete(&dbr.IdentityGroupPermission{}).Error; err != nil {
 			return err
@@ -288,7 +318,7 @@ func (s *identitySrv) SetUsersIdentityGroups(actor *ms.User, userIDs, groupIDs [
 			}
 			next = append(next, group)
 		}
-		if !mayGrant(fresh, next...) {
+		if !mayAssignIdentityGroups(fresh, next) {
 			return authz.ErrDenied
 		}
 		for _, userID := range userIDs {
@@ -309,7 +339,7 @@ func (s *identitySrv) SetUsersIdentityGroups(actor *ms.User, userIDs, groupIDs [
 					old = append(old, group)
 				}
 			}
-			if !mayGrant(fresh, old...) {
+			if !mayAssignIdentityGroups(fresh, old) {
 				return authz.ErrDenied
 			}
 			if err := tx.Where("user_id = ?", userID).Delete(&dbr.UserIdentityGroup{}).Error; err != nil {

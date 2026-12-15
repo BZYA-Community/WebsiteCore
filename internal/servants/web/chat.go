@@ -16,7 +16,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
-	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -139,7 +138,7 @@ func (s *chatSrv) GetChatContacts(req *web.GetChatContactsReq) (*web.GetChatCont
 				UserID:      u.ID,
 				Username:    u.Username,
 				Nickname:    u.Nickname,
-				Avatar:      dbr.ObjectURL(u.Avatar),
+				Avatar:      u.AvatarURL(),
 				Roles:       u.RoleList(),
 				Identity:    u.DisplayIdentity(),
 				LastContent: m.Content,
@@ -228,7 +227,7 @@ func (s *chatSrv) GetChatHistory(req *web.GetChatHistoryReq) (*web.GetChatHistor
 		UserID:   peer.ID,
 		Username: peer.Username,
 		Nickname: peer.Nickname,
-		Avatar:   dbr.ObjectURL(peer.Avatar),
+		Avatar:   peer.AvatarURL(),
 		Roles:    peer.RoleList(),
 		Identity: peer.DisplayIdentity(),
 	}
@@ -286,8 +285,8 @@ func (s *chatSrv) SendChatMessage(req *web.SendChatMessageReq) (*web.SendChatMes
 	}
 	// 内容校验
 	content := strings.TrimSpace(req.Content)
-	if content == "" {
-		return nil, web.ErrSendWhisperFailed.WithDetails("私信内容不能为空")
+	if err := requireVisibleText(content); err != nil {
+		return nil, err
 	}
 	if utf8.RuneCountInString(content) > _maxWhisperContentLen {
 		return nil, web.ErrSendWhisperFailed.WithDetails(fmt.Sprintf("私信内容不能超过%d字", _maxWhisperContentLen))

@@ -80,7 +80,8 @@ func (s *projectSrv) ListProjects(viewer *ms.User, keyword, tag string, followed
 	db := projectVisibleScope(s.db, viewer)
 	db, order := projectFollowedScope(db, viewer, followed)
 	if keyword = strings.TrimSpace(keyword); keyword != "" {
-		db = db.Where("LOWER(project.title) LIKE LOWER(?)", "%"+keyword+"%")
+		pattern := "%" + keyword + "%"
+		db = db.Where("LOWER(project.title) LIKE LOWER(?) OR LOWER(project.url) LIKE LOWER(?)", pattern, pattern)
 	}
 	if tag = strings.TrimSpace(tag); tag != "" {
 		db = db.Where("EXISTS (SELECT 1 FROM "+projectTablePrefix()+"project_tag pt WHERE pt.project_id = project.id AND pt.is_del = 0 AND pt.name = ?)", tag)
@@ -271,17 +272,17 @@ func (s *projectSrv) CreateProject(actor *ms.User, input *core.ProjectCreateInpu
 				return err
 			}
 		}
-		if err := enqueueReviewTx(tx, ms.ReviewPost, input.Post.ID, conf.ReviewDeadline()); err != nil {
+		input.Project.PostID = input.Post.ID
+		if err := tx.Model(input.Project).Update("post_id", input.Post.ID).Error; err != nil {
 			return err
 		}
-		input.Project.PostID = input.Post.ID
-		return tx.Model(input.Project).Update("post_id", input.Post.ID).Error
+		return enqueueReviewTx(tx, ms.ReviewPost, input.Post.ID, conf.ReviewDeadline())
 	})
 	return input.Project, input.Post, err
 }
 
 func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInput) (*ms.ProjectFormated, error) {
-	if actor == nil || input == nil || input.Project == nil || input.Project.Model == nil || input.Project.ID <= 0 || len(input.Images) < 1 || len(input.Images) > 6 {
+	if actor == nil || input == nil || input.Project == nil || input.Project.Model == nil || input.Project.ID <= 0 || len(input.Images) > 6 {
 		return nil, authz.ErrInvalid
 	}
 	var result *ms.ProjectFormated
@@ -310,6 +311,11 @@ func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInpu
 		}
 		if project.CreatorID != user.ID {
 			return authz.ErrDenied
+		}
+		if _, isRepository := core.ParseProjectRepository(project.URL); isRepository {
+			if _, valid := core.ParseProjectRepository(input.Project.URL); !valid {
+				return authz.ErrInvalid
+			}
 		}
 		if input.PersistMedia != nil {
 			if err := input.PersistMedia(); err != nil {
@@ -352,7 +358,9 @@ func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInpu
 		}
 		preview := []*ms.PostContent{
 			{PostID: post.ID, UserID: post.UserID, Content: project.Title, Type: ms.ContentTypeTitle, Sort: 100},
-			{PostID: post.ID, UserID: post.UserID, Content: input.Images[0].URL, Type: ms.ContentTypeImage, Sort: 101},
+		}
+		if len(input.Images) > 0 {
+			preview = append(preview, &ms.PostContent{PostID: post.ID, UserID: post.UserID, Content: input.Images[0].URL, Type: ms.ContentTypeImage, Sort: 101})
 		}
 		for _, item := range preview {
 			if _, err := item.Create(tx); err != nil {

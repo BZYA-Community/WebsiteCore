@@ -1,7 +1,57 @@
-import axios, { AxiosRequestConfig } from 'axios';
+import axios, { AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
 import { translateErrMsg } from '@/locales/errorCodes';
+
+const TRAFFIC_HEADER = 'X-WebsiteCore-Traffic-Clearance';
+let clearance: { value: string; until: number } | undefined;
+let trafficVerification: Promise<void> | undefined;
+
+function isAPIRequest(config: AxiosRequestConfig) {
+  if (!config.url || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(config.url)) return false;
+  return config.url.replace(/^\//, '').startsWith('v1/');
+}
+
+function handleTrafficChallenge(error: { config?: InternalAxiosRequestConfig; response?: { data?: unknown } }) {
+  const original = error.config;
+  if (!original || !isAPIRequest(original) || original.url?.replace(/^\//, '') === 'v1/write-captcha/traffic') {
+    return Promise.reject(error.response?.data);
+  }
+  // Never automatically replay a write. Its caller can retain inputs and retry,
+  // including writes from a separate post/login CAPTCHA callback.
+  const originalToken = localStorage.getItem(TOKEN_KEY);
+  const route = window.location.href;
+  const safe = /^(get|head)$/i.test(original.method || 'get');
+  return import('@/utils/write-captcha').then(({ verifyTrafficCaptcha }) => {
+    const retry = safe && !(original as TrafficRetry)._trafficRetried;
+    if (!trafficVerification && !(original as TrafficRetry)._trafficRetried) {
+      // A late 429 from an earlier request must not invalidate a newer clearance.
+      const old = original.headers.get(TRAFFIC_HEADER);
+      if (!clearance || clearance.until <= Date.now() || clearance.value === old) {
+        clearance = undefined;
+        trafficVerification = verifyTrafficCaptcha().then((grant) => {
+          if (!grant.clearance || grant.expires_in <= 0) throw new Error('Missing traffic clearance');
+          clearance = { value: grant.clearance, until: Date.now() + Math.min(60, grant.expires_in) * 1000 };
+          if (!retry) window.$message?.info(translateErrMsg(23105));
+        }).finally(() => { trafficVerification = undefined; });
+        // The mutation response rejects immediately so its own popup can close.
+        void trafficVerification.catch(() => {});
+      }
+    }
+    if (!retry) return Promise.reject(error.response?.data);
+    return Promise.resolve(trafficVerification).catch((reason) => {
+      if (Number(reason?.code) !== 23104) throw reason;
+    }).then(() => {
+      if (route !== window.location.href || originalToken !== localStorage.getItem(TOKEN_KEY)) {
+        return Promise.reject(error.response?.data);
+      }
+      const next: TrafficRetry = { ...original, _trafficRetried: true };
+      return service(next);
+    });
+  });
+}
+
+type TrafficRetry = AxiosRequestConfig & { _trafficRetried?: boolean };
 
 const service = axios.create({
 	baseURL: import.meta.env.VITE_HOST,
@@ -14,6 +64,11 @@ service.interceptors.request.use(
 		if (localStorage.getItem(TOKEN_KEY)) {
 			config.headers.set('Authorization', 'Bearer ' + localStorage.getItem(TOKEN_KEY));
 		}
+
+		if (isAPIRequest(config)) {
+            if (clearance && clearance.until > Date.now()) config.headers.set(TRAFFIC_HEADER, clearance.value);
+            else config.headers.delete(TRAFFIC_HEADER);
+        }
 
 		return config;
 	},
@@ -34,6 +89,9 @@ service.interceptors.response.use(
 	},
 	(error = {}) => {
 		const { response = {} } = error || {};
+		if (+response?.status === 429 && +response?.data?.code === 23103) {
+            return handleTrafficChallenge(error);
+        }
 		// 重定向
 		if (+response?.status === 401) {
 			const currentToken = localStorage.getItem(TOKEN_KEY);

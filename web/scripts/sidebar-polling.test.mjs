@@ -13,6 +13,7 @@ const code = ts.transpileModule(source + '\nmodule.exports = useStoreMessageStre
 const userInfo = vue.ref({ id: 0 });
 const allowed = vue.ref(true);
 const unreadCount = vue.ref(0);
+const unreadWhisperCount = vue.ref(0);
 const sockets = [];
 const timers = new Map();
 const storage = new Map();
@@ -36,7 +37,12 @@ const context = {
     removeEventListener: (name) => events.delete(name),
   },
   defineStore: (_name, setup) => setup,
-  useStoreMain: () => ({ updateUnreadMsgCount: (count) => { unreadCount.value = count; } }),
+  useStoreMain: () => ({
+    updateUnreadMsgCount(count, whispers = 0) {
+      unreadCount.value = count;
+      unreadWhisperCount.value = whispers;
+    },
+  }),
   useStoreUser: () => ({
     get userInfo() { return userInfo.value; },
     hasPermission: () => allowed.value,
@@ -52,7 +58,7 @@ const stream = scope.run(() => {
   vm.runInNewContext(code, context);
   return context.module.exports();
 });
-const receive = (s, count) => s.onmessage({ data: JSON.stringify({ count }) });
+const receive = (s, count, whisperCount) => s.onmessage({ data: JSON.stringify({ count, whisper_count: whisperCount }) });
 const login = (id, token) => {
   storage.set(context.TOKEN_KEY, token);
   userInfo.value = { id };
@@ -70,11 +76,13 @@ try {
   assert.equal(first.auth, undefined, 'token is not in the outbound URL');
   first.onopen();
   assert.equal(first.auth, '{"token":"first"}');
-  receive(first, 2);
+  receive(first, 2, 1);
   assert.equal(stream.revision.value, 1);
   assert.equal(unreadCount.value, 2);
+  assert.equal(unreadWhisperCount.value, 1);
   receive(first, 'bogus');
   assert.equal(unreadCount.value, 2);
+  assert.equal(unreadWhisperCount.value, 1);
   assert.equal(timers.size, 0, 'healthy sockets must not schedule updates');
   receive(first, 0);
   assert.equal(unreadCount.value, 0);
@@ -82,18 +90,21 @@ try {
   assert.equal(timers.size, 1, 'a transient disconnect schedules one reconnect');
   tickReconnect();
   const retry = sockets[1];
-  receive(retry, 5);
+  receive(retry, 5, 3);
   assert.equal(unreadCount.value, 5, 'initial count after reconnect');
+  assert.equal(unreadWhisperCount.value, 3);
   const late = retry.onmessage;
   login(2, 'other');
   assert.equal(retry.closed, true);
-  late({ data: '{"count":8}' });
+  late({ data: '{"count":8,"whisper_count":4}' });
   assert.equal(unreadCount.value, 0, 'old socket cannot update another account');
+  assert.equal(unreadWhisperCount.value, 0);
   const other = sockets[2];
-  receive(other, 4);
+  receive(other, 4, 1);
   allowed.value = false;
   assert.equal(other.closed, true);
   assert.equal(unreadCount.value, 0);
+  assert.equal(unreadWhisperCount.value, 0);
   allowed.value = true;
   const denied = sockets[3];
   denied.onclose({ code: 1008 });
@@ -106,6 +117,7 @@ try {
   assert.equal(third.auth, '{"token":"third"}');
   receive(third, 9);
   assert.equal(unreadCount.value, 9);
+  assert.equal(unreadWhisperCount.value, 0, 'legacy total count does not appear as whispers');
   storage.delete(context.TOKEN_KEY);
   events.get('storage')({ key: context.TOKEN_KEY, oldValue: 'third' });
   assert.equal(third.closed, true);

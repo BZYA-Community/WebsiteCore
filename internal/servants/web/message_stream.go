@@ -12,6 +12,7 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/pkg/app"
 	"github.com/gin-gonic/gin"
@@ -160,7 +161,7 @@ func (s *messageStream) listenOnce(ctx context.Context, dsn string) error {
 type messageStreamStore interface {
 	GetUserByID(int64) (*ms.User, error)
 	LoadUserIdentities(...*ms.User) error
-	GetUnreadCount(int64) (int64, error)
+	GetUnreadMessageCounts(int64) (core.UnreadMessageCounts, error)
 }
 
 func allowedMessageStreamOrigin(req *http.Request, origins []string) bool {
@@ -259,15 +260,13 @@ func (s *messageStream) handler(store messageStreamStore, origins []string) gin.
 			_, _, _ = conn.ReadMessage()
 		}()
 		push := func() bool {
-			n, err := store.GetUnreadCount(claims.UID)
+			counts, err := store.GetUnreadMessageCounts(claims.UID)
 			if err != nil {
 				closeWith(websocket.CloseTryAgainLater, "message stream temporarily unavailable")
 				return false
 			}
 			_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-			return conn.WriteJSON(struct {
-				Count int64 `json:"count"`
-			}{n}) == nil
+			return conn.WriteJSON(counts) == nil
 		}
 		if !push() {
 			return

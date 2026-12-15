@@ -3,8 +3,11 @@
         <div class="logo-wrap">
             <n-image class="logo-img" width="36" :src="LOGO" :preview-disabled="true" @click="goHome" />
         </div>
-        <n-menu :accordion="true" :icon-size="24" :options="menuOptions" :render-label="renderMenuLabel"
-            :render-icon="renderMenuIcon" :value="selectedPath" @update:value="goRouter" />
+        <div class="sidebar-scroll">
+            <n-menu :accordion="true" :icon-size="24" :options="menuOptions" :render-label="renderMenuLabel"
+                :render-icon="renderMenuIcon" :value="selectedPath" @update:value="goRouter" />
+            <community-links v-if="collapsedRight" class="sidebar-link-fallback" />
+        </div>
 
         <div class="user-wrap" v-if="userInfo.id > 0">
             <n-avatar class="user-avatar" round :size="34" :src="userInfo.avatar" />
@@ -62,19 +65,21 @@ import {
   LogOutOutline,
   VideocamOutline,
   RocketOutline,
+  ImageOutline,
   NewspaperOutline,
 } from '@vicons/ionicons5';
 import { Hash } from '@vicons/tabler';
 import LOGO from '@/assets/img/icon.svg';
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
+import CommunityLinks from '@/components/community-links.vue';
 import { storeToRefs } from 'pinia';
 
 const { t } = useI18n();
 const storeMain = useStoreMain();
 const storeUser = useStoreUser();
 const storeProfile = useStoreProfile();
-const { unreadMsgCount } = storeToRefs(storeMain);
+const { unreadMsgCount, collapsedRight } = storeToRefs(storeMain);
 const { userInfo } = storeToRefs(storeUser);
 const { profile } = storeToRefs(storeProfile);
 
@@ -93,6 +98,7 @@ const menuOptions = computed(() => [
   { label: t('nav.columns'), key: 'columns', icon: () => h(NewspaperOutline), href: '/columns' },
   { label: t('nav.courses'), key: 'courses', icon: () => h(VideocamOutline), href: '/courses' },
   { label: t('nav.projects'), key: 'projects', icon: () => h(RocketOutline), href: '/projects' },
+  { label: t('nav.imageHost'), key: 'image-host', icon: () => h(ImageOutline), href: '/image-host', login: true },
   { label: t('nav.profile'), key: 'profile', icon: () => h(LeafOutline), href: '/profile', login: true },
   { label: t('nav.messages'), key: 'messages', icon: () => h(ChatbubblesOutline), href: '/messages', login: true },
   { label: t('nav.collection'), key: 'collection', icon: () => h(BookmarksOutline), href: '/collection', login: true },
@@ -157,7 +163,7 @@ window.$message = useMessage();
 
 <style lang="less">
 .sidebar-wrap::-webkit-scrollbar,
-.sidebar-wrap .n-menu::-webkit-scrollbar {
+.sidebar-wrap .sidebar-scroll::-webkit-scrollbar {
     width: 0;
     /* 隐藏滚动条的宽度 */
     height: 0;
@@ -177,7 +183,7 @@ window.$message = useMessage();
     flex-direction: column;
     overflow: hidden;
 
-    .n-menu {
+    .sidebar-scroll {
         flex: 1 1 0;
         min-height: 0;
         overflow-y: auto;
@@ -187,6 +193,11 @@ window.$message = useMessage();
         border-radius: 21px;
     }
 
+    .sidebar-link-fallback {
+        margin: 12px 8px 0;
+        padding: 8px 16px;
+        border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    }
 
     .logo-wrap {
         display: flex;
@@ -277,12 +288,6 @@ window.$message = useMessage();
             align-items: center;
             flex-shrink: 0;
         }
-    }
-}
-
-.auth-card {
-    .n-card-header {
-        z-index: 999;
     }
 }
 

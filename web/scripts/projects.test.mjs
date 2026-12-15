@@ -7,6 +7,15 @@ import { compileStyle, parse } from '@vue/compiler-sfc';
 
 const read = (relativePath) =>
   fs.readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8');
+const repositoryModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(read('src/utils/github-repository.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: repositoryModule.exports });
+const { parseProjectRepository } = repositoryModule.exports;
+const textInputModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(read('src/utils/text-input.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: textInputModule.exports });
 
 const composableSource = read('src/composables/usePostContent.ts').replace(
   /^import [\s\S]*?;\r?$/gm,
@@ -162,7 +171,6 @@ const projectEditorCode = ts.transpileModule(
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 const projectCreateCalls = [];
-const projectMessages = [];
 const projectEditorModule = { exports: {} };
 const projectEditorContext = {
   ...vue,
@@ -174,7 +182,7 @@ const projectEditorContext = {
     $message: {
       error() {},
       success() {},
-      warning: (message) => projectMessages.push(message),
+      warning() {},
     },
   },
   useI18n: () => ({ t: (key) => key }),
@@ -182,6 +190,7 @@ const projectEditorContext = {
   useStoreUser: () => ({ userLogined: true, userInfo: { id: 1 }, hasPermission: () => true }),
   useMediaUpload: () => ({ beforeUpload() {} }),
   mdTheme: () => 'light',
+  parseProjectRepository, ...textInputModule.exports,
   getProjects: async () => ({ list: [], pager: { total_rows: 0 } }),
   createProject: async (data) => projectCreateCalls.push(data),
   onMounted() {},
@@ -219,11 +228,11 @@ assert.equal(projectEditor.uploadedImages.value.length, 0, 'a cancelled upload m
 Object.assign(projectEditor.draft, {
   title: 'New project',
   intro: 'New intro',
-  url: 'https://example.com/new',
+  url: 'https://github.com/acme/new',
 });
 await projectEditor.submitProject();
-assert.equal(projectCreateCalls.length, 0, 'hidden images from a cancelled draft must never be submitted');
-assert.equal(projectMessages.at(-1), 'project.imagesRequired');
+assert.equal(projectCreateCalls.length, 1, 'a GitHub project can be submitted without images');
+assert.equal(projectCreateCalls[0].images.length, 0, 'images from a cancelled draft must never be submitted');
 
 assert.match(
   projectDetailView,
@@ -273,6 +282,7 @@ const projectDetailContext = {
   useStoreMain: () => ({ theme: 'light', triggerAuth() {}, triggerAuthKey() {} }),
   useStoreUser: () => ({ userLogined: true, hasPermission: () => true }),
   mdTheme: () => 'light',
+  parseProjectRepository, ...textInputModule.exports,
   prepareMdRender: (value) => value,
   useMediaUpload: () => ({ beforeUpload() {} }),
   getProject: (id) => {

@@ -197,6 +197,15 @@ Audit:
   Enabled: true                   # 是否开启内容审核，开启后普通用户新帖需审核通过后公开
   DeadlineHours: 48               # Time allowed for each assigned review
   AssignmentIntervalSeconds: 60   # Assignment and timeout scan interval
+ai_moderation:
+  enabled: false
+  api_url: https://api.openai.com/v1/chat/completions
+  api_key: ""
+  api_key_env: WEBSITECORE_AI_MODERATION_KEY
+  api_key_file: ""
+  models: [gpt-5.4-mini]
+ops_sql:
+  dsn: ""
 Operator:
   Username: kiana                 # 运维账号名
   Password: ""                    # 运维账号密码(6-16位)，账号不存在时创建；已存在且与配置不一致时重置
@@ -234,8 +243,41 @@ write_captcha:
   post_scene_id: ""
   comment_scene_id: ""
   sms_scene_id: "" # required when phone verification and write_captcha are enabled
+  login_scene_id: "" # separate scene; empty keeps the old login behavior
+  register_scene_id: "" # separate scene; empty keeps the old registration behavior
+  traffic_scene_id: "" # separate scene; required when the threshold is positive
+  traffic_requests_per_minute: 0 # 0 disables high-traffic challenges
   access_key_id: ""
   access_key_secret: ""
   ekey: "" # optional Base64 scene key; set for Alibaba V3 encrypted mode
   security_token: "" # only for temporary STS credentials
   allow_test_result: false # isolated debug tests only
+
+# Optional account login security. Set the full browser origin with no trailing slash.
+account_security:
+  passkey_origin: "" # e.g. https://forum.example.com
+  passkey_rp_id: "" # e.g. forum.example.com
+  totp_encryption_key: "" # openssl rand -base64 32; keep a secure backup
+
+github_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: ""
+  client_secret_file: ""
+
+codeberg_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: ""
+  client_secret_file: ""
+
+irc_login:
+  enabled: false
+  nickname: ""
+  account: ""
+  password_file: ""
+  realname: ""
+
+github_network:
+  dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
+  public_proxies: ['https://gh-proxy.org']

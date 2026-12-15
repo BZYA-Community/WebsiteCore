@@ -179,6 +179,7 @@ import { ImageOutline } from '@vicons/ionicons5';
 import { createComment } from '@/api/post';
 import { createColumnComment } from '@/api/columns';
 import { parsePostTag } from '@/utils/content';
+import { textInputError } from '@/utils/text-input';
 import type { MentionOption, UploadFileInfo, UploadInst } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
@@ -337,10 +338,8 @@ const cancelComment = () => {
 // 发布动态
 const submitPost = () => {
   if (props.lock === 1 || submitting.value || fileQueue.value.some((file) => file.status !== 'finished')) return;
-  if (content.value.trim().length === 0) {
-    window.$message.warning(t('comment.msg.contentRequired'));
-    return;
-  }
+  const error = textInputError(content.value);
+  if (error) return window.$message.warning(t(error));
 
   // 解析用户at
   let { users } = parsePostTag(content.value);
@@ -462,10 +461,10 @@ const triggerAuth = (key: string) => {
 }
 .dark {
     .compose-mention {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
     .compose-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

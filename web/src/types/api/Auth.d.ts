@@ -17,6 +17,7 @@ declare namespace Api {
                 username: string;
                 /** 密码 */
                 password: string;
+                captcha_verify_param?: string;
             }
 
             interface AuthUserRegister extends AuthUserLogin {
@@ -26,12 +27,14 @@ declare namespace Api {
 
         namespace NetReq {
             interface AuthUserLogin {
-                token: string;
+                token?: string;
+                two_factor_ticket?: string;
             }
 
             interface AuthUserRegister {
                 /** 用户UID */
                 id: number;
+                token?: string;
                 /** 用户名 */
                 username: string;
             }

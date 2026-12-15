@@ -1,13 +1,14 @@
 {
   "title": "System Settings",
   "alert": {
-    "pendingRestart": "Some settings have been saved but require a service restart to take effect. Settings marked with \"Pending Restart\" are still using their previous values."
+    "pendingRestart": "Some settings have been saved but require a service restart to take effect. Settings marked with 「Pending Restart」 are still using their previous values."
   },
   "empty": "No settings to display",
   "itemCount": "{count} settings",
   "sectionCount": "{count} items",
   "inactiveTitle": "Inactive Settings ({count})",
   "tag": {
+    "smsConfigured": "SMS configured",
     "secret": "Secret",
     "pendingRestart": "Pending Restart",
     "readonly": "Read-only",
@@ -28,6 +29,7 @@
   },
   "section": {
     "profile": "Site Profile",
+    "githubOAuth": "GitHub OAuth",
     "general": "General Settings",
     "limits": "Limits & Thresholds",
     "bridge": "Index Bridge",
@@ -66,6 +68,7 @@
     "inputValue": "Enter configuration value"
   },
   "hint": {
+    "smsInactive": "Fill in all four Alibaba Cloud SMS fields, save, and restart the backend. The status does not verify delivery.",
     "inactiveItem": "This feature is not enabled, so this setting does not affect current runtime behavior.",
     "secretReadonly": "The current value is not displayed for security reasons. This item only shows whether it is configured.",
     "secretEditable": "The current value is not echoed for security reasons. Leave empty to keep the original value; entering new content will securely replace it.",

@@ -34,6 +34,9 @@ func checkWriteCaptcha(ctx context.Context, verifier captchaVerifier, action pos
 }
 
 func registerWriteCaptcha(e *gin.Engine) {
+	e.GET("/v1/write-captcha/login", writeCaptchaScene(postcaptcha.Login))
+	e.GET("/v1/write-captcha/register", writeCaptchaScene(postcaptcha.Register))
+	e.GET("/v1/write-captcha/recovery", securityHandler(passwordRecoveryScene))
 	router := e.Group("/v1/write-captcha", chain.JWT(), chain.Authorize())
 	router.GET("/post", writeCaptchaScene(postcaptcha.Post))
 	router.GET("/comment", writeCaptchaScene(postcaptcha.Comment))
@@ -44,9 +47,12 @@ func writeCaptchaScene(action postcaptcha.Action) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		response := app.NewResponse(c)
-		if action == postcaptcha.SMS && (conf.VerificationMode() != "phone" || !conf.VerificationAvailable()) {
-			response.ToErrorResponse(web.ErrWriteCaptchaUnavailable)
-			return
+		if action == postcaptcha.SMS {
+			user := currentSecurityUser(c)
+			if !conf.PhoneVerificationAvailable() || (conf.VerificationMode() != "phone" && !user.OAuthSignup) {
+				response.ToErrorResponse(web.ErrWriteCaptchaUnavailable)
+				return
+			}
 		}
 		gate, err := postcaptcha.Default()
 		if err != nil {

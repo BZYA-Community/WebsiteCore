@@ -1,0 +1,16 @@
+{
+  "avatar": "头像",
+  "loginSecurity": "账户安全与登录",
+  "password": "密码",
+  "passkeys": "通行密钥（Passkey）",
+  "totp": "两步验证",
+  "personalization": "个性化",
+  "nativeAppearance": "原版外观（JSON）",
+  "nativeAppearanceDetail": "配色与样式",
+  "accountAccess": "账户权限",
+  "loading": "正在加载账户安全设置",
+  "passkeyUnavailable": "本站的通行密钥服务暂不可用。",
+  "noPasskeys": "您还没有添加通行密钥。",
+  "passkeyNotCompleted": "通行密钥操作未完成，请确认设备上有本站的通行密钥后重试。",
+  "refreshCaptcha": "刷新图形验证码"
+}

@@ -40,6 +40,10 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Both the Markdown language picker and the SQL workbench load this grammar on demand.
+          if (id.includes('node_modules/@codemirror/lang-sql/')) {
+            return 'codemirror-lang-sql';
+          }
           if (id.includes('node_modules')) {
             return id
               .toString()
