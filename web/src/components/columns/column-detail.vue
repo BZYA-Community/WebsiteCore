@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
     .column-meta-row { display: flex; align-items: flex-start; gap: 12px; }
     .column-author-info { flex: 1; min-width: 0; min-height: 28px; }
     .column-share { flex-shrink: 0; }
-    .column-summary { white-space: pre-wrap; opacity: .8; }
+    .column-summary { overflow-wrap: anywhere; white-space: pre-wrap; opacity: .8; }
     .column-actions { margin: 18px 0; }
     .collection-articles { padding-left: 24px; }
     .collection-articles li { padding: 12px 0; }

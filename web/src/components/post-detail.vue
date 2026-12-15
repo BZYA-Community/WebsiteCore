@@ -739,6 +739,7 @@ onMounted(() => {
         margin-left: 6px;
     }
     .project-summary {
+        overflow-wrap: anywhere;
         margin: 10px 0 4px;
         padding: 18px 20px;
         border: 1px solid rgba(24, 160, 88, 0.25);
