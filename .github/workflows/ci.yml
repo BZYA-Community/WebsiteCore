@@ -142,9 +142,6 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Check official custom frontend archive
-        run: python scripts/package-bengtie.py --check
-
       - name: Install browser BVT dependencies
         run: |
           python -m pip install playwright

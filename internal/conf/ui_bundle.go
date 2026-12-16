@@ -1,4 +1,4 @@
 package conf
 
-// UIBundleAssetPath prefixes opaque, sandboxed custom frontend asset URLs.
+// UIBundleAssetPath identifies retired custom frontend asset URLs whose tokens must not be logged.
 const UIBundleAssetPath = "/v1/ui-bundle/"

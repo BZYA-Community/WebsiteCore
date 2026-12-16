@@ -5,7 +5,7 @@
 .app-container {
     // 中间栏先为侧栏留出空间, 上限1000防止行长失控; 窄屏不能强制620px挤出侧栏
     // 注意用100%而非100vw: 100vw包含经典滚动条宽度, 页面间滚动条出现/消失会导致整栏横跳(切换页面闪一下)
-    --content-main: min(var(--appearance-max-width, 1000px), calc(100% - 640px));
+    --content-main: min(1000px, calc(100% - 640px));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -15,7 +15,7 @@
 // 1140px以下右侧栏已隐藏, 中间栏只需让出左侧栏空间
 @media screen and (max-width: 1140px) {
     .app-container {
-        --content-main: min(var(--appearance-max-width, 1000px), calc(100% - 440px));
+        --content-main: min(1000px, calc(100% - 440px));
     }
 }
 
