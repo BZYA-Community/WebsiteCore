@@ -1,76 +1,27 @@
 <template>
-  <div>
-    <main-nav :title="t('user.collection.title')" />
+  <SPage class="saved-page" :title="t('user.collection.title')">
+    <SSegmented v-if="projectsEnabled" class="saved-tabs" :value="activeTab" :options="tabs" :label="t('user.collection.title')" @update:value="(tab) => changeTab(String(tab))" />
 
-    <n-list class="main-content-wrap" bordered>
-      <n-tabs class="collection-tabs" type="line" animated :value="activeTab" @update:value="changeTab">
-        <n-tab-pane name="posts"><template #tab>{{ t('user.collection.tabPosts') }}</template></n-tab-pane>
-        <n-tab-pane v-if="projectsEnabled" name="projects"><template #tab>{{ t('user.collection.tabProjects') }}</template></n-tab-pane>
-      </n-tabs>
-
-      <template v-if="activeTab === 'posts'">
-        <div v-if="postLoading && postList.length === 0" class="skeleton-wrap">
-          <post-skeleton :num="postPageSize" />
-        </div>
-        <n-result v-else-if="postLoadFailed" status="error" :title="t('user.collection.loadError')">
-          <template #footer><n-button @click="loadPosts">{{ t('project.retry') }}</n-button></template>
-        </n-result>
-        <div v-else>
-          <div v-if="postList.length === 0" class="empty-wrap">
-            <n-empty size="large" :description="t('common.noData')" />
-          </div>
-
-          <n-list-item v-for="post in postList" :key="post.id">
-            <post-item
-              :post="post"
-              :is-owner="userInfo.id === post.user_id"
-              :is-mobile="!desktopModelShow"
-              add-follow-action
-              @send-whisper="onSendWhisper"
-              @post-follow-action="postFollowAction"
-            />
-          </n-list-item>
-        </div>
-      </template>
-
+    <template v-if="activeTab === 'posts'">
+      <post-skeleton v-if="postLoading && !postList.length" :num="6" />
+      <SEmpty v-else-if="postLoadFailed" :title="t('user.collection.loadError')" :description="t('user.hero.loadErrorHint')"><template #action><SButton variant="tinted" @click="loadPosts">{{ t('common.retry') }}</SButton></template></SEmpty>
+      <SEmpty v-else-if="!postList.length" :title="t('user.collection.postEmpty')" :description="t('user.collection.postEmptyHint')"><template #action><SButton variant="prominent" :to="{ name: 'home' }">{{ t('user.collection.browsePosts') }}</SButton></template></SEmpty>
       <template v-else>
-        <div v-if="projectLoading && projectList.length === 0" class="project-grid">
-          <n-card v-for="item in 4" :key="item" class="project-skeleton"><n-skeleton height="220px" /></n-card>
-        </div>
-        <n-result v-else-if="projectLoadFailed" status="error" :title="t('project.loadFailed')">
-          <template #footer><n-button @click="loadProjects">{{ t('project.retry') }}</n-button></template>
-        </n-result>
-        <n-empty v-else-if="projectList.length === 0" class="project-empty" :description="t('user.collection.projectEmpty')" />
-        <div v-else class="project-grid">
-          <project-card v-for="project in projectList" :key="project.id" :project="project" />
-        </div>
+        <feed-masonry v-slot="{ post }" :posts="postList" :max-columns="3"><post-item :post="post" :is-owner="userInfo.id === post.user_id" :is-mobile="!desktopModelShow" add-follow-action @send-whisper="onSendWhisper" @post-follow-action="postFollowAction" /></feed-masonry>
+        <SInfinite :loading="postLoading" :finished="postNoMore" :error="postMoreFailed" :end-text="t('user.collection.noMore')" @load="nextPostPage" />
       </template>
-    </n-list>
+    </template>
 
-    <n-space v-if="activeTab === 'posts' && !postLoadFailed && postTotalPage > 0" justify="center">
-      <InfiniteLoading
-        class="load-more"
-        :slots="{ complete: t('user.collection.noMore'), error: t('user.collection.loadError') }"
-        @infinite="nextPostPage"
-      >
-        <template #spinner>
-          <div class="load-more-wrap">
-            <n-spin v-if="!postNoMore" :size="14" />
-            <span class="load-more-spinner">{{ postNoMore ? t('user.collection.noMore') : t('user.collection.loadMore') }}</span>
-          </div>
-        </template>
-      </InfiniteLoading>
-    </n-space>
-
-    <n-pagination
-      v-else-if="activeTab === 'projects' && projectTotal > projectPageSize"
-      v-model:page="projectPage"
-      :page-size="projectPageSize"
-      :item-count="projectTotal"
-      class="project-pagination"
-      @update:page="changeProjectPage"
-    />
-  </div>
+    <template v-else>
+      <div v-if="projectLoading && !projectList.length" class="saved-projects" aria-busy="true"><div v-for="n in 6" :key="n" class="stack"><SSkeleton :height="260" /><SSkeleton width="55%" :height="26" /><SSkeleton width="80%" /></div></div>
+      <SEmpty v-else-if="projectLoadFailed" :title="t('project.loadFailed')" :description="t('user.hero.loadErrorHint')"><template #action><SButton variant="tinted" @click="loadProjects">{{ t('common.retry') }}</SButton></template></SEmpty>
+      <SEmpty v-else-if="!projectList.length" :title="t('user.collection.projectEmpty')" :description="t('user.collection.projectEmptyHint')"><template #action><SButton variant="prominent" :to="{ name: 'projects' }">{{ t('user.collection.browseProjects') }}</SButton></template></SEmpty>
+      <template v-else>
+        <div class="saved-projects" :class="{ 'is-stale': projectLoading }"><project-card v-for="project in projectList" :key="project.id" :project="project" /></div>
+        <SPagination v-if="projectTotal > projectPageSize" :page="projectPage" :page-size="projectPageSize" :item-count="projectTotal" @update:page="changeProjectPage" />
+      </template>
+    </template>
+  </SPage>
 </template>
 
 <script setup lang="ts">
@@ -82,7 +33,6 @@ import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
 import { useStoreUser } from '@/store/user';
 import { Api } from '@/utils/request';
-import InfiniteLoading from 'v3-infinite-loading';
 import { storeToRefs } from 'pinia';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -91,6 +41,10 @@ import { useRoute, useRouter } from 'vue-router';
 type CollectionTab = 'posts' | 'projects';
 
 const { t } = useI18n();
+const tabs = computed(() => [
+  { value: 'posts', label: t('user.collection.tabPosts'), count: postTotal.value },
+  { value: 'projects', label: t('user.collection.tabProjects'), count: projectsLoaded.value ? projectTotal.value : undefined },
+]);
 const route = useRoute();
 const router = useRouter();
 const storeMain = useStoreMain();
@@ -107,10 +61,12 @@ const activeTab = ref<CollectionTab>(
 const postList = ref<Item.PostProps[]>([]);
 const postLoading = ref(false);
 const postLoadFailed = ref(false);
+const postMoreFailed = ref(false);
 const postNoMore = ref(false);
 const postPage = ref(Math.max(1, Number(route.query.p) || 1));
 const postPageSize = 20;
 const postTotalPage = ref(0);
+const postTotal = ref<number>();
 const postsLoaded = ref(false);
 let postRequestRevision = 0;
 
@@ -136,6 +92,7 @@ async function loadPosts() {
   const revision = ++postRequestRevision;
   postLoading.value = true;
   postLoadFailed.value = false;
+  postMoreFailed.value = false;
   try {
     const result = await Api.v1.user.get.collections({
       page: postPage.value,
@@ -143,16 +100,22 @@ async function loadPosts() {
     });
     if (revision !== postRequestRevision) return;
     postsLoaded.value = true;
-    postNoMore.value = result.list.length === 0;
+    const rows = result.list || [];
+    const known = new Set(postPage.value > 1 ? postList.value.map((post) => post.id) : []);
     postList.value = postPage.value > 1
-      ? postList.value.concat(result.list)
-      : result.list;
+      ? postList.value.concat(rows.filter((post) => !known.has(post.id)))
+      : rows;
+    postTotal.value = result.pager.total_rows;
     postTotalPage.value = Math.ceil(result.pager.total_rows / postPageSize);
+    postNoMore.value = rows.length === 0 || postPage.value >= postTotalPage.value;
     if (postPage.value === 1) window.scrollTo(0, 0);
   } catch {
     if (revision === postRequestRevision) {
-      if (postPage.value > 1) postPage.value--;
-      else postLoadFailed.value = true;
+      // Without posts on screen there is nothing to add to: the whole tab failed.
+      if (postPage.value > 1 && postList.value.length) {
+        postPage.value--;
+        postMoreFailed.value = true;
+      } else postLoadFailed.value = true;
     }
   } finally {
     if (revision === postRequestRevision) postLoading.value = false;
@@ -230,22 +193,7 @@ onMounted(() => {
 });
 </script>
 
-<style lang="less" scoped>
-.main-content-wrap { box-sizing: border-box; padding: 0 20px 20px; }
-.collection-tabs { margin-bottom: 4px; }
-.empty-wrap, .skeleton-wrap { padding: 24px 0; }
-.project-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding-top: 16px; }
-.project-skeleton { overflow: hidden; border-radius: 14px; }
-.project-empty { padding: 70px 0; }
-.project-pagination { justify-content: center; margin: 24px 0; }
-.load-more { margin: 20px; }
-.load-more-wrap { display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 14px; }
-.load-more-spinner { font-size: 14px; opacity: .65; }
-:global(.dark) .main-content-wrap,
-:global(.dark) .empty-wrap,
-:global(.dark) .skeleton-wrap { background-color: var(--dark-surface); }
-@media (max-width: 720px) {
-  .main-content-wrap { padding: 0 14px 16px; }
-  .project-grid { grid-template-columns: 1fr; }
-}
+<style>
+.saved-page { overflow-x: clip; } .saved-tabs.s-seg { display: flex; margin-bottom: 30px; border-bottom: 1px solid var(--label); } .saved-tabs.s-seg button { min-height: 56px; font: 650 1.1875rem / 1.2 var(--font-display); letter-spacing: -0.015em; }
+.saved-projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: clamp(40px, 4vw, 64px) clamp(28px, 3vw, 52px); align-items: start; transition: opacity 200ms ease; } .saved-projects.is-stale { opacity: 0.45; }
 </style>

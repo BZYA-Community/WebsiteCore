@@ -1,15 +1,15 @@
 <template>
-    <n-button v-if="config" size="small" quaternary type="primary" @click="copyConfig">
-        {{ t('customUI.copyFromProfile') }}
-    </n-button>
+    <SButton v-if="config" size="sm" variant="plain" @click="copyConfig">
+        <i-ph-palette-bold />{{ t('customUI.copyFromProfile') }}
+    </SButton>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useMessage } from 'naive-ui';
 import copy from 'copy-to-clipboard';
 import { getSharedCustomUI, type CustomUIConfig } from '@/api/custom-ui';
+import { useMessage } from '@/ui';
 
 const props = defineProps<{ username: string }>();
 const { t } = useI18n();
