@@ -56,6 +56,7 @@
         </section>
         <section v-if="shown.tags.length" class="detail-part"><h2>{{ t('project.tagsLabel') }}</h2><div class="detail-tags"><router-link v-for="tag in shown.tags" :key="tag" :to="{ name: 'projects', query: { tag } }"><span>{{ tag }}</span></router-link></div></section>
       </div>
+      <project-timeline :project="shown" :can-write="isMember" />
       <project-discussion v-if="shown.post_id" :post-id="shown.post_id" @open="openDiscussion" />
     </template>
 
@@ -77,6 +78,7 @@ import { followProject, getProject, unfollowProject, updateProject } from '@/api
 import type { ProjectItem } from '@/api/project';
 import GithubRepositoryCard from '@/components/github-repository-card.vue';
 import ProjectCover from '@/components/project/project-cover.vue';
+import ProjectTimeline from '@/components/project/project-timeline.vue';
 import ProjectDiscussion from '@/components/project/project-discussion.vue';
 import { titleSize } from '@/components/project/title-size';
 import { useMediaUpload } from '@/composables/useMediaUpload';
@@ -237,6 +239,7 @@ const isOwner = computed(() =>
     ? project.value.creator_id === storeUser.userInfo.id
     : false,
 );
+const isMember = computed(() => !!project.value && storeUser.hasPermission('post.create') && project.value.members.some((member) => member.user.id === storeUser.userInfo.id));
 const canEdit = computed(() => isOwner.value && storeUser.hasPermission('post.create') && storeUser.hasPermission('content.upload'));
 const showEditor = ref(false);
 const submitting = ref(false);
