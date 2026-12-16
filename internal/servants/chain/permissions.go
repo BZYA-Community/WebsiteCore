@@ -29,7 +29,6 @@ var routeRules = func() map[string]routeRule {
 	add(authz.PostView, false, "GET /v1/user/ui-config/shared")
 	for _, route := range []string{
 		"GET /v1/user/ui-config", "PUT /v1/user/ui-config",
-		"GET /v1/user/ui-bundle", "PUT /v1/user/ui-bundle", "PUT /v1/user/ui-bundle/preference", "DELETE /v1/user/ui-bundle",
 	} {
 		rules[route] = routeRule{Login: true}
 	}

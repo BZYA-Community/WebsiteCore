@@ -12,7 +12,6 @@ This directory covers everything needed to run Starisle, from a laptop developme
 | Refresh Redis or enable the SQL workbench | [ops-tools.md](ops-tools.md) |
 | Enable automated word-list and multimodal moderation | [ai-moderation.md](ai-moderation.md) |
 | Upload or share a personal appearance file | [custom-ui.md](custom-ui.md) |
-| Upload a self-built frontend or start from 「崩铁」 | [custom-frontend.md](custom-frontend.md) |
 | Configure object storage (LocalOSS / AliOSS, CORS, direct uploads) | [object-storage.md](object-storage.md) |
 | Enable SMS verification (phone binding) | [sms.md](sms.md) |
 | Deploy to a server (recommended: native binary + Dockerized dependencies) | [production.md](production.md) |

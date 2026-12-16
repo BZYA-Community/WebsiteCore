@@ -56,7 +56,6 @@ func RouteWeb(e *gin.Engine) {
 	registerAccountOAuth(e, codebergAuth)
 	registerPublicMedia(e, _oss)
 	registerCustomUI(e, conf.MustGormDB())
-	registerUIBundle(e, conf.MustGormDB(), conf.WebServerSetting.MessageStreamOrigins)
 	registerOpsTools(e, conf.MustGormDB(), conf.MustRedisClient(), conf.OpsSQLSetting)
 	api.RegisterRelaxServant(e, newRelaxSrv(ds, _wc), newRelaxChain())
 	api.RegisterLooseServant(e, newLooseSrv(ds, _ac))

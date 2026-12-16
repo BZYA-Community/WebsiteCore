@@ -2,7 +2,6 @@ package service
 
 import (
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
@@ -20,10 +19,9 @@ type httpEngineOptions struct {
 
 func newHTTPEngine(options httpEngineOptions) *gin.Engine {
 	e := gin.New()
-	// OAuth callbacks and sandboxed frontend asset URLs contain capabilities.
+	// OAuth callback URLs contain authorization codes.
 	e.Use(gin.LoggerWithConfig(gin.LoggerConfig{
 		SkipPaths: []string{conf.GitHubOAuthCallbackPath, conf.CodebergOAuthCallbackPath},
-		Skip:      func(c *gin.Context) bool { return strings.HasPrefix(c.Request.URL.Path, conf.UIBundleAssetPath) },
 	}), gin.Recovery())
 	if options.API {
 		e.HandleMethodNotAllowed = true

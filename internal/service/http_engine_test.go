@@ -39,26 +39,6 @@ func TestGitHubCallbackDoesNotLogCredentialsOrRequireTrafficHeader(t *testing.T)
 	}
 }
 
-func TestUIBundleAssetRequestsKeepCapabilitiesOutOfAccessLogs(t *testing.T) {
-	var logs bytes.Buffer
-	previous := gin.DefaultWriter
-	gin.DefaultWriter = &logs
-	t.Cleanup(func() { gin.DefaultWriter = previous })
-	e := newHTTPEngine(httpEngineOptions{API: true})
-	e.GET(conf.UIBundleAssetPath+":id/*asset", func(c *gin.Context) { c.Status(http.StatusNotFound) })
-	asset := conf.UIBundleAssetPath + "fixture-capability/index.html"
-	req := httptest.NewRequest(http.MethodGet, asset, nil)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound || strings.Contains(logs.String(), "fixture-capability") || trafficCounted(req) {
-		t.Fatal("UI bundle asset can leak a capability or require interactive CAPTCHA")
-	}
-	if trafficCounted(httptest.NewRequest(http.MethodHead, asset, nil)) ||
-		!trafficCounted(httptest.NewRequest(http.MethodPut, "/v1/user/ui-bundle", nil)) {
-		t.Fatal("only bundle asset reads should bypass traffic verification")
-	}
-}
-
 func TestJSONRoutingAndCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	e := newHTTPEngine(httpEngineOptions{API: true})
