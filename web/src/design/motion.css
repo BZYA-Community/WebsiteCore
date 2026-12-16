@@ -1,0 +1,58 @@
+/* One motion idea: the waterline. Things rise out of it, or it sweeps across them. */
+@keyframes s-rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes s-fade { from { opacity: 0; } }
+@keyframes s-pop { from { opacity: 0; transform: scale(0.94); } }
+@keyframes s-spin { to { rotate: 1turn; } }
+@keyframes s-shimmer { to { background-position: -200% 0; } }
+@keyframes s-breathe { 50% { opacity: 0.45; } }
+@keyframes s-draw { from { transform: scaleX(0); } }
+@keyframes s-unmask { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes s-lift { from { transform: translateY(112%); } }
+
+/* v-reveal: entrance once, staggered by --i. Hidden state only exists when JS is ready. */
+.reveal { animation: s-rise 480ms var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 4) * 35ms); }
+.reveal-wait { opacity: 0; }
+
+/* Large type surfaces from behind its own baseline: <h1 class="lift"><span>…</span></h1> */
+.lift { overflow: hidden; padding-bottom: 0.08em; margin-bottom: -0.08em; } .lift > span { display: inline-block; animation: s-lift 700ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }
+
+.fade-enter-active, .fade-leave-active { transition: opacity var(--t-fast) ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+.pop-enter-active { transition: opacity 160ms ease, transform 420ms var(--ease-out); } .pop-leave-active { transition: opacity 120ms ease; }
+.pop-enter-from { opacity: 0; transform: translateY(8px); } .pop-leave-to { opacity: 0; }
+
+.expand-enter-active, .expand-leave-active { display: grid; transition: grid-template-rows 420ms var(--ease-out), opacity 200ms ease; }
+.expand-enter-from, .expand-leave-to { grid-template-rows: 0fr; opacity: 0; }
+.expand-enter-to, .expand-leave-from { grid-template-rows: 1fr; }
+.expand-enter-active > *, .expand-leave-active > * { min-height: 0; overflow: hidden; }
+
+.list-enter-active, .list-leave-active, .list-move { transition: opacity 240ms ease, transform 560ms var(--ease-out); }
+.list-enter-from { opacity: 0; transform: translateY(20px); } .list-leave-to { opacity: 0; } .list-leave-active { position: absolute; }
+
+/*
+ * Page change. Going somewhere: the tide goes over the old page, a band of light
+ * green, and the new page surfaces behind it. Opening one thing (data-vt="hero"):
+ * that thing travels and everything around it simply makes way.
+ */
+::view-transition { background: var(--accent); }
+/* Nav, tab bar and page are captured on their own; the root would only paint white over the tide. */
+::view-transition-old(root), ::view-transition-new(root) { display: none; }
+::view-transition-group(*) { animation-duration: 520ms; animation-timing-function: var(--tide); }
+::view-transition-old(main), ::view-transition-new(main) { mix-blend-mode: normal; height: auto; } ::view-transition-image-pair(main) { isolation: auto; }
+::view-transition-old(main) { animation: tide-over 460ms var(--tide) both; } ::view-transition-new(main) { animation: tide-under 520ms var(--tide) 90ms both; }
+@keyframes tide-over { from { clip-path: inset(0); } to { clip-path: inset(0 0 100% 0); transform: translateY(-48px); } }
+@keyframes tide-under { from { clip-path: inset(100% 0 0 0); transform: translateY(48px); } to { clip-path: inset(0); } }
+
+:root[data-vt='hero']::view-transition { background: var(--surface); }
+:root[data-vt='hero']::view-transition-old(main) { animation: vt-out 140ms ease both; } :root[data-vt='hero']::view-transition-new(main) { animation: vt-in 320ms ease 180ms both; }
+/* Never two headlines at once: the old face is gone before the new one arrives. */
+::view-transition-image-pair(post-hero) { isolation: auto; } ::view-transition-old(post-hero), ::view-transition-new(post-hero) { height: 100%; object-fit: cover; object-position: 0 0; overflow: clip; mix-blend-mode: normal; } ::view-transition-old(post-hero) { animation: vt-out 110ms ease both; } ::view-transition-new(post-hero) { animation: vt-in 260ms ease 240ms both; }
+/* The same photograph on both sides: let one melt into the other while it travels. */
+:root[data-hero='photo']::view-transition-new(post-hero) { animation: none; } :root[data-hero='photo']::view-transition-old(post-hero) { z-index: 1; animation: vt-out 300ms ease 120ms both; }
+:root[data-hero='plane']::view-transition-group(post-hero) { background: var(--accent); }
+@keyframes vt-out { to { opacity: 0; } } @keyframes vt-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

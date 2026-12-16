@@ -1,0 +1,21 @@
+/* Surfaces shared by several components, so they never depend on which one loads first. */
+
+/* A section, not a box: an ink hairline on top and space underneath. */
+.s-card { position: relative; min-width: 0; padding: 20px 0 40px; border-top: 1px solid var(--label); }
+.s-card.is-flush { padding: 0; }
+.s-card.is-sunken { padding: 20px; border: 0; background: var(--surface-2); }
+.s-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--s-5); }
+.s-card-head h2 { font: var(--text-title-2); }
+.s-card.is-interactive { cursor: pointer; }
+
+.s-menu { z-index: calc(var(--z-overlay) + 20); min-width: 220px; max-width: min(340px, calc(100vw - 24px)); max-height: var(--reka-dropdown-menu-content-available-height); padding: 8px 0; overflow: auto; background: var(--surface); box-shadow: var(--shadow-3); animation: s-menu-in 360ms var(--ease-out) both; } .s-menu[data-state='closed'] { animation: s-menu-out 120ms ease both; }
+/* Menus unroll from their trigger. */
+@keyframes s-menu-in { from { clip-path: inset(0 -60px 100% -60px); transform: translateY(-6px); } to { clip-path: inset(0 -60px -100px -60px); } } @keyframes s-menu-out { to { opacity: 0; } }
+.s-menu[data-side='top'] { animation-name: s-menu-up; } @keyframes s-menu-up { from { clip-path: inset(100% -60px 0 -60px); transform: translateY(6px); } to { clip-path: inset(-100px -60px -100px -60px); } }
+.s-menu-title { padding: 6px 18px 8px; color: var(--label-3); font: var(--text-footnote); }
+.s-menu-item { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 18px; outline: 0; cursor: pointer; font: 500 0.9375rem / 1.4 var(--font); user-select: none; -webkit-user-select: none; } .s-menu-label { flex: 1; min-width: 0; } .s-menu-item svg { flex: none; font-size: 19px; }
+.s-menu-item[data-highlighted] { background: var(--accent); } .s-menu-item[data-disabled] { opacity: 0.4; cursor: not-allowed; } .s-menu-item.is-danger { color: var(--red); } .s-menu-item.is-danger[data-highlighted] { color: #fff; background: var(--red); } .s-menu-line { height: 1px; margin: 8px 18px; background: var(--line); }
+
+.s-sheet-mask { position: fixed; inset: 0; z-index: var(--z-overlay); background: color-mix(in srgb, var(--accent) 76%, transparent); animation: s-fade 260ms ease both; } .s-sheet-mask[data-state='closed'] { animation: s-fade 200ms ease reverse both; }
+@keyframes sheet-in { from { clip-path: inset(100% 0 0 0); transform: translate(-50%, calc(-50% + 40px)); } to { clip-path: inset(0); } } @keyframes sheet-out { to { opacity: 0; transform: translate(-50%, calc(-50% + 12px)); } }
+.find:focus-visible, .s-alert:focus-visible, .s-popover:focus-visible, .s-menu:focus-visible, .s-viewer:focus-visible, .app-main:focus-visible { outline: none; }
