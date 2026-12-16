@@ -32,13 +32,15 @@ type ProjectDetailResp struct {
 
 type CreateProjectReq struct {
 	BaseInfo `json:"-" binding:"-"`
-	Title    string          `json:"title"`
-	Intro    string          `json:"intro"`
-	URL      string          `json:"url" binding:"required"`
-	Images   []string        `json:"images" binding:"max=6"`
-	Tags     []string        `json:"tags" binding:"max=8"`
-	ClientIP string          `json:"-" binding:"-"`
-	Context  context.Context `json:"-" binding:"-"`
+	Title    string   `json:"title"`
+	Intro    string   `json:"intro"`
+	URL      string   `json:"url" binding:"required"`
+	Images   []string `json:"images" binding:"max=6"`
+	Tags     []string `json:"tags" binding:"max=8"`
+	// TeamPostID turns a finished call for teammates into this project.
+	TeamPostID int64           `json:"team_post_id" binding:"gte=0"`
+	ClientIP   string          `json:"-" binding:"-"`
+	Context    context.Context `json:"-" binding:"-"`
 }
 
 type CreateProjectResp ms.ProjectFormated

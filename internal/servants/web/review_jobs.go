@@ -60,6 +60,7 @@ func scheduleReviewJobs() {
 			logrus.WithError(err).Error("course upload cleanup failed")
 		}
 	}))
+	scheduleCommunityJobs(manager)
 	reviewJobs.manager = manager
 	manager.Start()
 }

@@ -32,6 +32,8 @@ type Message struct {
 	CommentID      int64    `json:"comment_id"`
 	ReplyID        int64    `json:"reply_id"`
 	IsRead         int8     `json:"is_read"`
+	// Link is a path inside the site, written by the server only.
+	Link string `json:"link"`
 }
 
 type MessageFormated struct {
@@ -52,6 +54,7 @@ type MessageFormated struct {
 	ReplyID        int64         `json:"reply_id"`
 	Reply          *CommentReply `json:"reply"`
 	IsRead         int8          `json:"is_read"`
+	Link           string        `json:"link,omitempty"`
 	CreatedOn      int64         `json:"created_on"`
 	ModifiedOn     int64         `json:"modified_on"`
 }
@@ -78,6 +81,7 @@ func (m *Message) Format() *MessageFormated {
 		ReplyID:        m.ReplyID,
 		Reply:          &CommentReply{},
 		IsRead:         m.IsRead,
+		Link:           m.Link,
 		CreatedOn:      m.CreatedOn,
 		ModifiedOn:     m.ModifiedOn,
 	}

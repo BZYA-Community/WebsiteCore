@@ -106,6 +106,11 @@ func (s *Index) write(post *ms.Post, contents []*ms.PostContentFormated) error {
 		case ms.ContentTypeText, ms.ContentTypeTitle, ms.ContentTypeMarkdown:
 			text.WriteString(item.Content)
 			text.WriteByte('\n')
+		case ms.ContentTypePanel:
+			if panel, err := ms.ParsePanel(item.Content); err == nil {
+				text.WriteString(strings.Join(panel.Words(), " "))
+				text.WriteByte('\n')
+			}
 		}
 	}
 	_, err := s.writer.AddDocuments([]core.TsDocItem{{Post: post, Content: text.String()}}, strconv.FormatInt(post.ID, 10))

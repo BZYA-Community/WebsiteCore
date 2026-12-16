@@ -8,6 +8,8 @@ type ProjectCreateInput struct {
 	Tags     []*ms.ProjectTag
 	Post     *ms.Post
 	Contents []*ms.PostContent
+	// TeamPostID is the call for teammates this project grew out of, if any.
+	TeamPostID int64
 }
 
 type ProjectUpdateInput struct {
