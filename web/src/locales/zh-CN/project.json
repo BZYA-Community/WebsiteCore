@@ -93,5 +93,6 @@
   "addYours": "把你的也放上来",
   "allTags": "全部",
   "followers": "关注",
-  "noMatchFor": "没有找到“{word}”"
+  "noMatchFor": "没有找到“{word}”",
+  "fromTeam": "由招募动态发起，已加入的队友会成为项目成员。"
 }

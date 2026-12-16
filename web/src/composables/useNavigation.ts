@@ -7,6 +7,7 @@ import Topic from '~icons/ph/hash'; import TopicOn from '~icons/ph/hash-bold';
 import Columns from '~icons/ph/article-ny-times'; import ColumnsOn from '~icons/ph/article-ny-times-fill';
 import Courses from '~icons/ph/graduation-cap'; import CoursesOn from '~icons/ph/graduation-cap-fill';
 import Projects from '~icons/ph/rocket-launch'; import ProjectsOn from '~icons/ph/rocket-launch-fill';
+import Teams from '~icons/ph/handshake'; import TeamsOn from '~icons/ph/handshake-fill';
 import Images from '~icons/ph/images'; import ImagesOn from '~icons/ph/images-fill';
 import Profile from '~icons/ph/user-circle'; import ProfileOn from '~icons/ph/user-circle-fill';
 import Messages from '~icons/ph/chats-circle'; import MessagesOn from '~icons/ph/chats-circle-fill';
@@ -55,6 +56,7 @@ export function useNavigation() {
     { key: 'columns', label: t('nav.columns'), href: '/columns', group: 'discover', icon: Columns, iconOn: ColumnsOn },
     { key: 'courses', label: t('nav.courses'), href: '/courses', group: 'discover', icon: Courses, iconOn: CoursesOn },
     { key: 'projects', label: t('nav.projects'), href: '/projects', group: 'discover', icon: Projects, iconOn: ProjectsOn },
+    { key: 'teams', label: t('nav.teams'), href: '/teams', group: 'discover', icon: Teams, iconOn: TeamsOn },
     { key: 'profile', label: t('nav.profile'), href: '/profile', group: 'mine', icon: Profile, iconOn: ProfileOn, login: true },
     { key: 'messages', label: t('nav.messages'), href: '/messages', group: 'mine', icon: Messages, iconOn: MessagesOn, login: true },
     { key: 'collection', label: t('nav.collection'), href: '/collection', group: 'mine', icon: Collection, iconOn: CollectionOn, login: true },

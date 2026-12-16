@@ -93,5 +93,6 @@
   "addYours": "Add yours",
   "allTags": "All",
   "followers": "Followers",
-  "noMatchFor": "Nothing found for “{word}”"
+  "noMatchFor": "Nothing found for “{word}”",
+  "fromTeam": "Started from a team-up. People who joined become members."
 }

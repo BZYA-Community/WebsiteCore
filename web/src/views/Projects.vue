@@ -45,6 +45,7 @@
     </template>
 
     <SSheet v-model:show="showEditor" class="project-editor" :title="t('project.editorTitle')" :width="620" :closable="!submitting" :mask-closable="!submitting && !hasDraft">
+      <SNotice v-if="teamPost" tone="accent">{{ t('project.fromTeam') }}</SNotice>
       <project-form
         ref="uploadRef" v-model:url="draft.url" v-model:title="draft.title" v-model:intro="draft.intro" v-model:image-url="imageUrlInput" form-id="project-create" :repository="repository" :link-error="linkError" :tags="draft.tags" :presets="PRESET_TAGS" :file-list="fileQueue" :submitting="submitting" :title-max="PROJECT_TITLE_MAX_LENGTH" :intro-max="PROJECT_INTRO_MAX_LENGTH" :upload-action="uploadGateway" :upload-headers="{ Authorization: uploadToken }"
         :on-before-upload="beforeUpload" :on-finish="finishUpload" :on-error="failUpload" :on-remove="removeUpload" @update:url="linkError = ''" @update:file-list="updateUpload" @update-tags="updateTags" @validate="validateLink" @add-image="addImageUrl" @submit="submitProject"
@@ -332,7 +333,18 @@ function removeUpload({ file }: { file: UploadFileInfo }) {
   return true;
 }
 
+/* A finished team-up hands over with ?team=<post>; its people become members. */
+const teamPost = ref(0);
+function adoptTeam() {
+  const id = Number(route.query.team);
+  if (!(id > 0)) return;
+  startPublishing();
+  if (showEditor.value) teamPost.value = id;
+  syncAddress();
+}
+
 function resetDraft() {
+  teamPost.value = 0;
   Object.assign(draft, { title: '', intro: '', url: '', tags: [] });
   linkError.value = '';
   uploadedImages.value = [];
@@ -366,6 +378,7 @@ async function submitProject() {
       url,
       images: orderedImages,
       tags,
+      ...(teamPost.value > 0 && { team_post_id: teamPost.value }),
     });
     if (revision !== editorRevision) return;
     window.$message.success(t('project.publishSuccess'));
@@ -398,6 +411,7 @@ onBeforeUnmount(() => {
   resetDraft();
 });
 onMounted(() => {
+  adoptTeam();
   adoptAddress();
   const last = projectListSnapshot.value;
   if (last && last.keyword === keyword.value && last.tag === tagFilter.value && last.page === page.value) {
