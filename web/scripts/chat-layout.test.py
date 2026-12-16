@@ -83,14 +83,14 @@ def exercise(context, base, width):
     page = context.new_page()
     page.set_default_timeout(7000)
     page.goto(f"{base}/#/messages")
-    chat = page.locator("vue-advanced-chat")
+    chat = page.locator(".chat")
     chat.get_by_text(READONLY_CONTACT, exact=True).click()
     alert = page.locator(".chat-tip")
     expect(alert).to_have_text(TIP)
     expect(chat.locator("textarea")).to_be_hidden()
-    latest = chat.get_by_text(LATEST, exact=True)
+    latest = chat.locator(".say-plane", has_text=LATEST)
     expect(latest).to_be_visible()
-    scroller = chat.locator(".vac-container-scroll")
+    scroller = chat.locator(".thread-scroll")
     assert scroller.evaluate("(el) => el.scrollHeight > el.clientHeight"), "fixture must require scrolling"
     scroller.evaluate("(el) => { el.scrollTop = el.scrollHeight; }")
     alert_box = alert.bounding_box()
@@ -104,7 +104,7 @@ def exercise(context, base, width):
     assert alert_box["y"] + alert_box["height"] <= page.evaluate("innerHeight") + 1, f"warning is outside viewport: {alert_box}, scroller: {scroll_box}, window: {page.evaluate('innerHeight')}"
 
     if width <= 821:
-        chat.locator(".vac-toggle-button").click()
+        chat.locator(".thread-back").click()
     chat.get_by_text(SENDING_CONTACT, exact=True).click()
     expect(alert).to_have_count(0)
     expect(chat.locator("textarea")).to_be_visible()
@@ -114,9 +114,10 @@ def exercise(context, base, width):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chromium", help="Optional path to system Chromium")
+    parser.add_argument("--dist", type=Path, default=DIST, help="Built web bundle to serve")
     args = parser.parse_args()
-    assert (DIST / "index.html").is_file(), "Build the web bundle first"
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=DIST)) as server:
+    assert (args.dist / "index.html").is_file(), "Build the web bundle first"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=args.dist)) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}"
         with sync_playwright() as playwright:

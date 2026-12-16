@@ -132,6 +132,7 @@ jobs:
           yarn test:columns
           yarn test:projects
           yarn test:external-link
+          yarn test:markdown
 
       - name: Syntax check (build)
         run: npm run build

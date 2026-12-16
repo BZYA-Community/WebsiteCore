@@ -39,14 +39,18 @@ def fixtures(route, base):
         "/v1/identity": {"permissions": ["post.view", "course.view", "course.catalog"]},
         "/v1/post": {"id": 1, "user_id": 1, "user": USER, "tags": "项目" if project else "",
                      "contents": [{"type": 1, "content": TITLE, "id": 1}]},
-        "/v1/column": {"item": {"id": 1, "kind": "article", "user": USER, "title": "Fixture column",
+        "/v1/column": {"item": {"id": 1, "kind": "article", "user": USER, "title": TITLE,
                                 "summary": WORD, "body": FORMULA, "attachments": []}},
+        "/v1/column/entries": {"items": [], "total": 0},
         "/v1/course": {"course": {"id": 1, "title": TITLE, "teacher": USER}},
         "/v1/course/lessons": {"lessons": [{"id": 2, "title": TITLE, "attachments": []}]},
         "/v1/post/comments": PAGE,
         "/v1/column/comments": {"items": [COMMENT], "total": 1},
         "/v1/course/comments": PAGE,
-    }.get(path, {"list": [], "topics": [], "extral_topics": [], "count": 0})
+        # A collection introduces itself with its summary; an article opens with its body.
+        "/v1/column#2": {"item": {"id": 2, "kind": "collection", "user": USER, "title": TITLE,
+                                  "summary": WORD, "body": "", "attachments": []}},
+    }.get(path + ("#2" if path == "/v1/column" and parse_qs(url.query).get("id") == ["2"] else ""), {"list": [], "topics": [], "extral_topics": [], "count": 0})
     return route.fulfill(json={"code": 0, "data": data})
 
 
@@ -60,19 +64,20 @@ def text_fits(loc):
 
 
 def check_reply(page):
-    ellipsis = page.locator("#reply-2 .n-ellipsis")
+    ellipsis = page.locator("#reply-2 :is(.cm-text, .cq-text)")
+    fold = page.locator("#reply-2 :is(.cm-fold, .cq-fold)")
     expect(ellipsis).to_have_text(WORD)
     page.evaluate("document.fonts.ready.then(() => true)")
     collapsed = ellipsis.evaluate("(el) => el.offsetHeight")
-    ellipsis.click()
-    page.wait_for_function("(h) => document.querySelector('#reply-2 .n-ellipsis').offsetHeight > h", arg=collapsed)
+    fold.click()
+    page.wait_for_function("(h) => document.querySelector('#reply-2 :is(.cm-text, .cq-text)').offsetHeight > h", arg=collapsed)
     no_page_overflow(page)
-    ellipsis.click(position={"x": 3, "y": 3})
-    page.wait_for_function("(h) => document.querySelector('#reply-2 .n-ellipsis').offsetHeight === h", arg=collapsed)
+    fold.click()
+    page.wait_for_function("(h) => document.querySelector('#reply-2 :is(.cm-text, .cq-text)').offsetHeight === h", arg=collapsed)
 
 
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=WEB / "dist"))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=Path(os.environ.get("PLAYWRIGHT_WEB_DIST") or WEB / "dist")))
     Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
     try:
@@ -82,12 +87,15 @@ def main():
                 page = browser.new_page(viewport={"width": width, "height": 900})
                 page.route("**/*", lambda route: fixtures(route, base))
                 page.goto(base + "/#/post?id=1")
-                text_fits(page.locator(".project-summary h1"))
+                text_fits(page.locator(".pd-project h2"))
                 check_reply(page)
                 page.goto(base + "/#/post?id=2")
                 check_reply(page)
-                page.goto(base + "/#/columns?view=read&id=1")
+                page.goto(base + "/#/columns?view=read&id=2")
                 text_fits(page.locator(".column-summary"))
+                no_page_overflow(page)
+                page.goto(base + "/#/columns?view=read&id=1")
+                text_fits(page.get_by_role("heading", level=1))
                 formula = page.locator(".column-content .katex-display")
                 expect(formula).to_be_visible()
                 assert formula.evaluate("(el) => el.scrollWidth > el.clientWidth")
@@ -96,8 +104,8 @@ def main():
                 check_reply(page)
                 page.goto(base + "/#/course?id=1&lesson=2")
                 text_fits(page.locator(".course-name"))
-                text_fits(page.locator(".watch-heading h1"))
-                page.locator("#course-tab-questions").click()
+                text_fits(page.get_by_role("heading", level=1))
+                page.locator(".watch-sections").get_by_role("button").last.click()
                 check_reply(page)
                 print(f"PASS {width}px overflow and nested-reply interactions", flush=True)
                 page.close()

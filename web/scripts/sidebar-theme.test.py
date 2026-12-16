@@ -1,4 +1,6 @@
-"""Check sidebar theme transitions and community links on desktop and mobile.
+"""Check the signed-in site navigation, its unread badge and the community links on desktop and mobile.
+
+The interface is light only, so a dark system setting must leave it unchanged.
 
 After building the frontend, run with Python Playwright and Chromium:
     python scripts/sidebar-theme.test.py
@@ -41,16 +43,16 @@ def fixture(route, base):
     route.fulfill(json={"code": 0, "data": data})
 
 
-def check_community_links(page, chinese=False):
+def check_community_links(owner, chinese=False):
     links = (
         ("Report a bug", "BUG反馈", os.environ.get("SIDEBAR_TEST_ISSUES_URL", "https://github.com/BZYA-Community/WebsiteCore/issues")),
         ("Service status", "服务状态", os.environ.get("SIDEBAR_TEST_STATUS_URL", "https://status.aiyf.org.cn/")),
-        ("IRC channel", "IRC 频道", os.environ.get("SIDEBAR_TEST_IRC_URL", "https://web.libera.chat/#starisle")),
     )
-    community = page.get_by_role("navigation", name="社区链接" if chinese else "Community links", exact=True)
-    owner = page.locator(".sidebar-wrap" if chinese else ".rightbar-wrap")
-    expect(owner.get_by_role("navigation", name="社区链接" if chinese else "Community links", exact=True)).to_have_count(1)
-    expect(community.get_by_role("link")).to_have_count(3)
+    # The phone index lies over the home page, which carries the same links.
+    community = owner.get_by_role("navigation", name="社区链接" if chinese else "Community links", exact=True)
+    expect(community).to_have_count(1)
+    community.scroll_into_view_if_needed()
+    expect(community.get_by_role("link")).to_have_count(2)
     expect(community.locator("svg")).to_have_count(0)
     for english, chinese_name, destination in links:
         link = community.get_by_role("link", name=chinese_name if chinese else english, exact=True)
@@ -67,39 +69,25 @@ def check_community_links(page, chinese=False):
             assert parse_qs(warning)["url"] == [destination]
 
 
-def check_icon(page, item, mode):
-    item.evaluate("""item => {
-        const icon = item.querySelector('.n-menu-item-content__icon svg');
-        const wrapper = item.querySelector('.n-menu-item-content__icon');
-        window.sidebarThemeSamples = [];
-        window.sidebarThemeSamplingDone = false;
-        const start = performance.now();
-        const sample = () => {
-            const s = getComputedStyle(icon);
-            window.sidebarThemeSamples.push({
-                icon: s.color, wrapper: getComputedStyle(wrapper).color,
-                visibility: s.visibility, opacity: s.opacity, connected: icon.isConnected
-            });
-            if (performance.now() - start < 650) requestAnimationFrame(sample);
-            else window.sidebarThemeSamplingDone = true;
-        };
-        sample();
-    }""")
+def check_light_only(page, item, mode):
+    """Samples the shell while the system theme flips: nothing may recolour, hide or detach."""
+    read = """item => {
+        const icon = item.querySelector('svg');
+        const s = getComputedStyle(icon);
+        return { icon: s.color, label: getComputedStyle(item).color, visibility: s.visibility, opacity: s.opacity,
+                 connected: icon.isConnected, body: getComputedStyle(document.body).color,
+                 shell: getComputedStyle(document.querySelector('.app')).backgroundColor };
+    }"""
+    before = item.evaluate(read)
     page.emulate_media(color_scheme=mode)
-    expect(page.locator(".app-container")).to_have_class(
-        re.compile(r"\bdark\b") if mode == "dark" else re.compile(r"^(?!.*\bdark\b).*$")
-    )
-    expect(page.locator("html")).to_have_css("color-scheme", mode)
-    if mode == "dark":
-        expect(page.locator("body")).to_have_css("background-color", "rgb(23, 23, 23)")
-    page.wait_for_function("window.sidebarThemeSamplingDone")
-    samples = page.evaluate("window.sidebarThemeSamples")
-    assert all(s["connected"] and s["visibility"] == "visible" and s["opacity"] == "1" for s in samples)
-    assert len({s["wrapper"] for s in samples}) >= 3, f"{mode}: expected intermediate menu colours"
-    for sample in samples:
-        assert sample["icon"] == sample["wrapper"], (
-            f"{mode}: Messages icon skipped the menu's colour transition: {sample}"
-        )
+    expect(page.locator("html")).to_have_css("color-scheme", "light")
+    expect(page.locator("html")).to_have_css("background-color", "rgb(255, 255, 255)")
+    expect(page.locator(".dark")).to_have_count(0)
+    page.wait_for_timeout(400)
+    after = item.evaluate(read)
+    assert after == before, f"{mode}: the shell changed with the system theme: {before} -> {after}"
+    assert after["connected"] and after["visibility"] == "visible" and after["opacity"] == "1"
+    assert after["icon"] == after["label"], f"{mode}: the Messages icon and label have different colours"
 
 
 def run_case(browser, base, count, selected):
@@ -118,17 +106,35 @@ def run_case(browser, base, count, selected):
     page = context.new_page()
     page.goto(base + ("/#/messages" if selected else "/#/"))
     if not selected and not count:
-        check_community_links(page)
-    expect(page.locator(".app-container")).to_have_class(re.compile(r"^(?!.*\bdark\b).*$"))
-    expect(page.locator(".nav-title-card").get_by_role("switch")).to_have_count(0)
-    item = page.locator(".sidebar-wrap .n-menu-item").filter(has_text="Messages").first
+        check_community_links(page.locator(".app-main"))
+    nav = page.locator(".nav")
+    expect(page.locator(".tabs")).to_have_count(0)
+    expect(nav.get_by_role("switch")).to_have_count(0)
+    item = nav.get_by_role("link", name=re.compile("^Messages")).first
     expect(item).to_be_visible()
-    expect(item.locator(".n-badge-sup")).to_have_count(int(count > 0))
-    active_item = item.locator(".n-menu-item-content--selected")
-    expect(active_item).to_have_count(int(selected))
+    badge = item.locator("b")
+    expect(badge).to_have_count(int(count > 0))
+    if count:
+        expect(badge).to_have_text(str(count))
+        expect(item).to_have_accessible_name(f"Messages {count}")
+    expect(nav.locator("[aria-current=page]")).to_have_count(1)
+    if selected:
+        expect(item).to_have_attribute("aria-current", "page")
+        # No section of the main navigation is current, so its line is out of sight.
+        expect(nav.locator(".nav-line")).to_have_css("opacity", "0")
+    else:
+        expect(item).not_to_have_attribute("aria-current", "page")
+        # The line settles under the current section.
+        page.wait_for_function("""() => {
+            const line = document.querySelector('.nav-line').getBoundingClientRect();
+            const item = document.querySelector('.nav-main [aria-current=page]').getBoundingClientRect();
+            return Math.abs(line.left - item.left) < 1 && Math.abs(line.width - item.width) < 1;
+        }""")
+    page.mouse.move(700, 500)
+    page.wait_for_timeout(700)
     for mode in ("dark", "light"):
-        check_icon(page, item, mode)
-        expect(item.locator(".n-badge-sup")).to_have_count(int(count > 0))
+        check_light_only(page, item, mode)
+        expect(badge).to_have_count(int(count > 0))
     context.close()
 
 
@@ -139,10 +145,12 @@ def run_guest_mobile(browser, base):
         context.route("**/*", lambda route: fixture(route, base))
         page = context.new_page()
         page.goto(base + "/#/")
-        page.get_by_role("button", name="打开导航菜单", exact=True).click()
-        expect(page.locator(".sidebar-wrap").get_by_role("button", name="登录", exact=True)).to_be_visible()
-        check_community_links(page, chinese=True)
-        last_link = page.get_by_role("link", name="IRC 频道", exact=True)
+        expect(page.locator(".nav")).to_have_count(0)
+        page.locator(".tabs").get_by_role("button", name="更多", exact=True).click()
+        sheet = page.get_by_role("dialog")
+        expect(sheet.get_by_role("button", name="登录", exact=True)).to_be_visible()
+        check_community_links(sheet, chinese=True)
+        last_link = sheet.get_by_role("link", name="服务状态", exact=True)
         last_link.scroll_into_view_if_needed()
         expect(last_link).to_be_in_viewport()
     finally:
@@ -160,6 +168,6 @@ if __name__ == "__main__":
                 for count in (0, 3):
                     run_case(browser, f"http://127.0.0.1:{server.server_port}", count, selected)
             run_guest_mobile(browser, f"http://127.0.0.1:{server.server_port}")
-            print("PASS sidebar theme transitions and community links for signed-in desktop and guest mobile.")
+            print("PASS light-only navigation, unread badge and community links for signed-in desktop and guest mobile.")
     finally:
         server.shutdown()

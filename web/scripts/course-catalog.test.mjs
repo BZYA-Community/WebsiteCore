@@ -17,7 +17,7 @@ const route = vue.reactive({ query: { category: '2', manage: '1' } });
 const context = {
   ...vue,
   module: { exports: {} },
-  window: { $message: { success: (message) => successMessages.push(message) } },
+  window: { scrollTo() {}, $message: { success: (message) => successMessages.push(message) } },
   useI18n: () => ({ t: (key) => key }),
   useRoute: () => route,
   useRouter: () => ({}),

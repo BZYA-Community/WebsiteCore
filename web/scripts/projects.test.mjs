@@ -71,6 +71,7 @@ assert.equal(
 
 const projectsView = read('src/views/Projects.vue');
 const projectDetailView = read('src/views/ProjectDetail.vue');
+const projectForm = read('src/components/project/project-form.vue');
 const projectCard = read('src/components/project-card.vue');
 const collectionView = read('src/views/Collection.vue');
 const projectApi = read('src/api/project.ts');
@@ -93,9 +94,9 @@ assert.match(
   'shared card action buttons must wrap instead of clipping inside narrow grid columns',
 );
 assert.match(
-  projectCardCss,
-  /\.dark \.project-card\s*\{/,
-  'shared project cards must receive a dark background in every host view',
+  projectCard,
+  /<article class="project-card s-card/,
+  'shared project cards must sit on the design-system surface in every host view',
 );
 assert.match(
   projectsView,
@@ -133,10 +134,13 @@ assert.match(
   'project listing must support project tag search',
 );
 assert.match(
-  projectsView,
-  /MdEditor/,
+  projectForm,
+  /<md-editor[^>]*v-model="intro"[^>]*no-html/,
   'project introductions must use the Markdown editor',
 );
+for (const [name, view] of [['publish', projectsView], ['edit', projectDetailView]]) {
+  assert.match(view, /<project-form[\s\S]*?v-model:intro=/, `the ${name} sheet must use the shared project form`);
+}
 assert.match(
   projectsView,
   /<project-card/,
@@ -189,7 +193,10 @@ const projectEditorContext = {
   useStoreMain: () => ({ theme: 'light', triggerAuth() {}, triggerAuthKey() {} }),
   useStoreUser: () => ({ userLogined: true, userInfo: { id: 1 }, hasPermission: () => true }),
   useMediaUpload: () => ({ beforeUpload() {} }),
-  mdTheme: () => 'light',
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ push() {}, replace() {} }),
+  defineAsyncComponent: (loader) => loader,
+  projectListSnapshot: { value: null },
   parseProjectRepository, ...textInputModule.exports,
   getProjects: async () => ({ list: [], pager: { total_rows: 0 } }),
   createProject: async (data) => projectCreateCalls.push(data),
@@ -236,7 +243,7 @@ assert.equal(projectCreateCalls[0].images.length, 0, 'images from a cancelled dr
 
 assert.match(
   projectDetailView,
-  /v-else-if="loadFailed"[^>]*status="error"[\s\S]{0,160}@click="loadProject"/,
+  /<SEmpty v-else-if="loadFailed"[^>]*>[\s\S]{0,160}@click="loadProject"/,
   'project detail request failures must offer a retry action',
 );
 
@@ -274,8 +281,12 @@ const projectDetailModule = { exports: {} };
 const projectDetailContext = {
   ...vue,
   onBeforeUnmount() {},
+  onMounted() {},
+  defineAsyncComponent: (loader) => loader,
+  takeSharedProject: () => null,
+  useStoreProfile: () => ({ profile: { trustedExternalDomains: [] } }),
   module: projectDetailModule,
-  window: { $message: { warning() {}, info() {} } },
+  window: { history: {}, $message: { warning() {}, info() {} } },
   useI18n: () => ({ t: (key) => key }),
   useRoute: () => detailRoute,
   useRouter: () => ({ push() {} }),
@@ -383,7 +394,7 @@ assert.match(
 );
 assert.match(
   collectionView,
-  /name="posts"[\s\S]{0,220}name="projects"/,
+  /value: 'posts'[\s\S]{0,220}value: 'projects'/,
   'favorites must expose separate saved-post and followed-project tabs',
 );
 assert.match(
@@ -463,19 +474,19 @@ for (const relativePath of [
 }
 
 const router = read('src/router/index.ts');
-const sidebar = read('src/components/sidebar.vue');
+const navigation = read('src/composables/useNavigation.ts');
 assert.match(
   router,
   /\['projects', 'project'\][^\n]+projectsEnabled/,
   'the project list and detail routes must be disabled by the profile flag',
 );
 assert.match(
-  sidebar,
+  navigation,
   /option\.key !== 'projects'[^\n]+projectsEnabled/,
   'the Projects navigation item must be disabled by the profile flag',
 );
 assert.match(
-  sidebar,
+  navigation,
   /route\.name === 'project'[^\n]+return 'projects'/,
   'the project detail route must keep the Projects navigation item selected',
 );

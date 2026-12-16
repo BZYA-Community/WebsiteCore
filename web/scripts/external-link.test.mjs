@@ -122,11 +122,12 @@ assert.match(
 );
 
 const app = read('src/App.vue');
-assert.match(app, /desktopModelShow\s*&&\s*!route\.meta\.hideSidebar/);
-assert.match(app, /rightbar v-if="route\.name !== 'course' && !route\.meta\.hideSidebar"/);
-assert.match(app, /sidebarless:\s*route\.meta\.hideSidebar/);
-const mainNav = read('src/components/main-nav.vue');
-assert.match(mainNav, /drawerModelShow\s*&&\s*!route\.meta\.hideSidebar/);
+assert.match(app, /<site-nav v-if="desktopModelShow && !route\.meta\.hideSidebar"/);
+assert.match(app, /<tab-bar v-if="!desktopModelShow && !route\.meta\.hideSidebar"/);
+for (const shell of ['site-nav', 'tab-bar']) {
+  assert.equal(app.match(new RegExp(`<${shell}\\b`, 'g'))?.length, 1, `${shell} must have no second, unguarded mount`);
+}
+assert.match(app, /'is-bare':\s*route\.meta\.hideSidebar/);
 assert.match(app, /['"]click['"][\s\S]{0,120}addEventListener\(event,\s*protectEventAnchor,\s*true\)/);
 assert.match(app, /removeEventListener\(event,\s*protectEventAnchor,\s*true\)/);
 assert.match(
@@ -137,7 +138,10 @@ assert.match(
 assert.match(app, /event\.composedPath\(\)/, 'Shadow DOM links must be discovered from the composed event path');
 assert.match(app, /new MutationObserver\(/, 'ordinary anchors must expose the warning route as their real href');
 assert.match(app, /anchor\.href\s*=\s*warningHref/, 'untrusted anchors must be rewritten to the local warning route');
-assert.doesNotMatch(app, /event\.(?:preventDefault|stopImmediatePropagation)\(/, 'native target and modifier-key behavior must be preserved');
+// The search shortcut is the one handler allowed to consume an event.
+const anchorHandling = app.replace(/function shortcut\(event: KeyboardEvent\) \{[\s\S]*?\n\}\n/, '');
+assert.notEqual(anchorHandling, app);
+assert.doesNotMatch(anchorHandling, /event\.(?:preventDefault|stopImmediatePropagation)\(/, 'native target and modifier-key behavior must be preserved');
 
 const profileStore = read('src/store/profile.ts');
 assert.match(profileStore, /trustedExternalDomains:\s*\['github\.com'\]/);
@@ -145,7 +149,7 @@ assert.match(profileStore, /data\.trusted_external_domains/);
 
 const adminSettings = read('src/views/AdminSettings.vue');
 assert.match(adminSettings, /type === ['"]string_list['"]/);
-assert.match(adminSettings, /n-dynamic-tags/);
+assert.match(adminSettings, /<STagInput v-else-if="entry\.schema\.type === 'string_list'"/);
 
 const warningView = read('src/views/ExternalLink.vue');
 assert.match(warningView, /externalLink\.warning/);

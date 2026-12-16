@@ -56,18 +56,20 @@ function editorHarness(edit) {
   const module = { exports: {} };
   const scope = vue.effectScope();
   scope.run(() => vm.runInNewContext(code, {
-    ...vue, module, URL, Date: class extends Date { static now() { return 1; } },
+    ...vue, module, URL, setTimeout, clearTimeout, Date: class extends Date { static now() { return 1; } },
     TOKEN_KEY: 'token', localStorage: { getItem: () => '' },
+    defineAsyncComponent: (loader) => loader, takeSharedProject: () => null, projectListSnapshot: { value: null },
+    useStoreProfile: () => ({ profile: { trustedExternalDomains: [] } }),
     onMounted() {}, onBeforeUnmount: (callback) => unmount.push(callback),
     window: {
-      scrollTo() {},
+      scrollTo() {}, history: {}, removeEventListener() {},
       $message: Object.fromEntries(['warning', 'error', 'success'].map((level) => [level, (text) => messages.push({ level, text })])),
     },
     useI18n: () => ({ t: (key) => key }),
     useStoreMain: () => ({ theme: 'light', triggerAuth() {}, triggerAuthKey() {} }),
     useStoreUser: () => user,
     useMediaUpload: () => ({ beforeUpload: () => true }),
-    useRoute: () => route, useRouter: () => ({ push() {} }),
+    useRoute: () => route, useRouter: () => ({ push() {}, replace() {} }),
     mdTheme: () => 'light', prepareMdRender: (value) => value, parseProjectRepository, ...textInputModule.exports,
     getProject: async (id) => ({ project: fixture(id) }),
     getProjects: async () => ({ list: [], pager: { total_rows: 0 } }),
@@ -87,7 +89,7 @@ function addURL(editor, url) {
 }
 function remove(editor, file) {
   assert.equal(editor.removeUpload({ file }), true);
-  // Naive UI updates its controlled queue after the remove callback accepts it.
+  // SUpload updates its controlled queue after the remove callback accepts it.
   editor.fileQueue.value = editor.fileQueue.value.filter((item) => item.id !== file.id);
 }
 function validDraft(editor) {

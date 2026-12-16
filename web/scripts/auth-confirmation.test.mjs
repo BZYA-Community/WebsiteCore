@@ -1,13 +1,25 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { createRequire } from 'node:module';
 import { parse } from '@vue/compiler-sfc';
 import ts from 'typescript';
 import * as vue from 'vue';
 
-const require = createRequire(import.meta.url);
-const Schema = require('async-validator').default;
+// The form's own validator, run against the rules the dialog passes to it.
+const formSource = parse(fs.readFileSync(new URL('../src/ui/SForm.vue', import.meta.url), 'utf8'))
+  .descriptor.scriptSetup.content.replace(/^import .*;\r?$/gm, '');
+const formCode = ts.transpileModule(formSource, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText;
+function mountForm(model, rules) {
+  let form;
+  vm.runInNewContext(formCode, {
+    ...vue, provide() {}, formKey: Symbol('form'), withDefaults: (value) => value,
+    defineProps: () => ({ get model() { return model; }, get rules() { return rules(); } }),
+    defineExpose: (api) => { form = api; },
+  });
+  return form;
+}
 const source = fs.readFileSync(new URL('../src/components/auth.vue', import.meta.url), 'utf8');
 const script = parse(source).descriptor.scriptSetup.content.replace(/^import .*;\r?$/gm, '');
 const code = ts.transpileModule(`${script}\nmodule.exports = { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, handleTwoFactor, twoFactorTicket, twoFactorCode, handleOAuth, loading };`, {
@@ -91,14 +103,17 @@ vm.runInNewContext(code, {
   window: { $message: { success: (message) => messages.push(message) } },
 });
 const { registerForm, registerRule, registerRef, handleRegister, loginForm, loginRef, handleLogin, handleTwoFactor, twoFactorTicket, twoFactorCode, handleOAuth, loading } = module.exports;
-// Naive UI submits all rules through async-validator, independently of input triggers.
-registerRef.value = {
-  validate() { return new Schema(registerRule.value).validate(registerForm); },
-};
+// Submitting checks every rule, independently of which inputs were touched.
+registerRef.value = mountForm(registerForm, () => registerRule.value);
 loginRef.value = { validate: async () => {} };
 const event = { preventDefault() {}, stopPropagation() {} };
 const registration = { username: 'normaluser', password: 'LocalTest42', repassword: 'LocalTest42' };
 
+for (const invalid of [{ username: 'ab' }, { username: 'has space' }, { password: 'short', repassword: 'short' }]) {
+  Object.assign(registerForm, registration, invalid);
+  await handleRegister(event);
+  assert.equal(actions.length, 0, 'values the server would refuse are caught before a challenge');
+}
 for (const confirmation of ['', 'L', 'LocalTest4', 'Different42']) {
   Object.assign(registerForm, { ...registration, repassword: confirmation });
   await handleRegister(event);

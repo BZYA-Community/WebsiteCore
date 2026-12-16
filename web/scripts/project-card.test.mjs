@@ -19,17 +19,15 @@ function walk(node, predicate, results = []) {
 for (const count of [0, 1, 2, 4, 6]) {
   const images = Array.from({ length: count }, (_, i) => 'https://example.test/' + i + '.png');
   const tree = render({
-    project: { images, title: 'Cover title', creator: {}, tags: [], intro: '' },
-    t: (key) => key, prepareMdRender: (value) => value,
+    project: { id: 7, images, title: 'Cover title', creator: {}, tags: [], intro: '' },
+    titleSize: () => ({}), t: (key) => key, prepareMdRender: (value) => value,
   }, []);
-  const gallery = walk(tree, (node) => node.props?.class === 'project-gallery')[0];
-  const covers = walk(gallery, (node) => node.type === 'n-image');
-  assert.equal(covers.length, count ? 1 : 0);
-  if (count) {
-    assert.equal(covers[0].props.src, images[0]);
-    assert.equal(covers[0].props.alt, 'Cover title');
-    assert.equal(covers[0].props['object-fit'], 'cover');
-  }
+  const covers = walk(tree, (node) => node.type === 'project-cover');
+  assert.equal(covers.length, 1, 'every card has exactly one cover');
+  assert.match(String(covers[0].props.class), /\bproject-gallery\b/);
+  // Without a picture, src stays empty and the cover sets the name's first character instead.
+  assert.equal(covers[0].props.src, images[0]);
+  assert.equal(covers[0].props.alt, 'Cover title');
 }
 console.log('Project card cover rendering passed for 0, 1, 2, 4 and 6 images.');
 
@@ -37,7 +35,13 @@ const repository = { owner: 'example', name: 'site', url: 'https://github.com/ex
 const githubTree = render({
   project: { images: [], title: 'site', creator: {}, tags: [], intro: '', url: repository.url },
   repository,
-  t: (key) => key,
+  titleSize: () => ({}), t: (key) => key,
 }, []);
 assert.equal(walk(githubTree, (node) => node.type === 'github-repository-card').length, 1);
-assert.equal(walk(githubTree, (node) => node.props?.class === 'project-gallery').length, 0);
+assert.equal(walk(githubTree, (node) => node.type === 'github-repository-card')[0].props.repository, repository);
+
+// The cover component itself: a picture fills the card, and a missing one becomes decorative type.
+const coverSource = fs.readFileSync(new URL('../src/components/project/project-cover.vue', import.meta.url), 'utf8');
+assert.match(coverSource, /<SImage v-if="src && !broken"[^>]*:src="src"[^>]*:alt="alt"[^>]*@error="broken = true"/);
+assert.match(coverSource, /<span v-else class="project-art" aria-hidden="true"><b>\{\{ initial \}\}/);
+assert.match(coverSource, /initial = computed\(\(\) => \[\.\.\.props\.alt/, 'the typographic cover must come from the project name');
