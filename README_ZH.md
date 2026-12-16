@@ -53,7 +53,7 @@ WebsiteCore 是一个自托管的微社区/论坛系统：Go 后端（Gin + GORM
 | 层 | 技术 |
 | --- | --- |
 | 后端 | Go · Gin · GORM · Redis(rueidis) · go-mir(接口代码生成) · golang-migrate(数据库迁移) |
-| 前端 | Vue 3 · Vite · Naive UI · Pinia · vue-i18n(国际化) · vue-advanced-chat(私信) · md-editor-v3(长文) · Artplayer |
+| 前端 | Vue 3 · Vite · Reka UI · Pinia · vue-i18n(国际化) · md-editor-v3(长文) · Artplayer |
 | 依赖服务 | PostgreSQL · Redis · Meilisearch(可选) |
 
 ## 快速开始
@@ -161,6 +161,8 @@ cd web && npm run i18n:check   # 语言包校验(缺失/未使用/中英结构�
 ## 开源协议
 
 [MIT](LICENSE)
+
+Design by [jmr](https://github.com/jiangmuran)
 
 <br>
 

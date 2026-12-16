@@ -53,7 +53,7 @@ WebsiteCore is a self-hosted micro-community / forum system: a Go backend (Gin +
 | Layer | Technology |
 | --- | --- |
 | Backend | Go · Gin · GORM · Redis (rueidis) · go-mir (API codegen) · golang-migrate |
-| Frontend | Vue 3 · Vite · Naive UI · Pinia · vue-i18n (i18n) · vue-advanced-chat · md-editor-v3 · Artplayer |
+| Frontend | Vue 3 · Vite · Reka UI · Pinia · vue-i18n (i18n) · md-editor-v3 · Artplayer |
 | Infrastructure | PostgreSQL · Redis · Meilisearch (optional) |
 
 ## Quick start
@@ -151,6 +151,8 @@ Full index: [docs/README.md](docs/README.md).
 ## License
 
 [MIT](LICENSE)
+
+Design by [jmr](https://github.com/jiangmuran)
 
 <br>
 
