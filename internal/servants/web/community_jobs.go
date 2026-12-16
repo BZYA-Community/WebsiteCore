@@ -23,6 +23,16 @@ const (
 
 // scheduleCommunityJobs adds to the manager that StopReviewJobs stops.
 func scheduleCommunityJobs(manager *cron.Cron) {
+	manager.Schedule(cron.Every(time.Minute), cron.FuncJob(func() {
+		if err := _ds.RemindEvents(); err != nil {
+			logrus.WithError(err).Error("event reminders could not be sent")
+		}
+	}))
+	manager.Schedule(cron.Every(time.Hour), cron.FuncJob(func() {
+		if _, err := _ds.DraftDigest(lastWeek(time.Now())); err != nil {
+			logrus.WithError(err).Error("the weekly digest could not be drafted")
+		}
+	}))
 	if !conf.ProjectsEnabled() {
 		return
 	}

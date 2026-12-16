@@ -47,6 +47,8 @@ func RouteWeb(e *gin.Engine) {
 		e.PUT("/v1/course/upload/:id", putLocalCourseUpload)
 	}
 	api.RegisterCommunityServant(e, &communitySrv{DaoServant: ds})
+	api.RegisterEventsServant(e, &eventsSrv{DaoServant: ds, oss: _oss})
+	registerEventCalendar(e, _ds)
 	api.RegisterChatServant(e, newChatSrv(ds, _ac))
 	registerMessageStream(e, _ds)
 	registerWriteCaptcha(e)

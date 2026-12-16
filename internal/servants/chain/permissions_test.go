@@ -111,6 +111,7 @@ func TestEveryProtectedRouteHasPolicy(t *testing.T) {
 		}
 	}
 	found["GET /v1/user/ui-config/shared"] = true
+	found["GET /v1/event/calendar"] = true
 	for _, route := range []string{"GET /v1/admin/ops", "POST /v1/admin/ops/cache/refresh", "POST /v1/admin/ops/sql"} {
 		found[route] = true
 		if rule := routeRules[route]; !rule.Login || !rule.OperatorOnly {

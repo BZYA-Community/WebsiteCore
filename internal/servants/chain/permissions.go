@@ -65,6 +65,9 @@ var routeRules = func() map[string]routeRule {
 	for _, path := range []string{"POST /v1/post/panel/answer", "POST /v1/post/panel/close"} {
 		rules[path] = routeRule{Any: []string{authz.CommunityInteract, authz.ContentManage}, Login: true}
 	}
+	add(authz.PostView, false, "GET /v1/events", "GET /v1/event", "GET /v1/event/calendar", "GET /v1/digests", "GET /v1/digest")
+	add(authz.CommunityInteract, true, "POST /v1/event/signup")
+	add(authz.ContentManage, true, "POST /v1/admin/event", "POST /v1/admin/event/action", "POST /v1/admin/digest", "POST /v1/admin/digest/draft")
 	add(authz.CourseCatalog, false, "GET /v1/course/groups", "GET /v1/course/list")
 	add(authz.CourseView, false, "GET /v1/course", "GET /v1/course/comments", "GET /v1/course/video", "POST /v1/course/play", "GET /v1/course/lessons", "GET /v1/course/attachment")
 	for _, path := range []string{"POST /v1/course/comment", "POST /v1/course/comment/reply"} {

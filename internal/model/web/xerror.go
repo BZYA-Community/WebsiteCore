@@ -158,5 +158,11 @@ var (
 	ErrCommunityNotFound = xerror.NewError(91005, "内容不存在或已被删除")
 	ErrTeamProjectLinked = xerror.NewError(91006, "这支队伍不能关联到新项目")
 
+	ErrEventInvalid  = xerror.NewError(92001, "活动信息填写有误")
+	ErrEventClosed   = xerror.NewError(92002, "活动已经不接受报名")
+	ErrEventFull     = xerror.NewError(92003, "名额已满")
+	ErrDigestInvalid = xerror.NewError(92004, "精选内容填写有误")
+	ErrDigestEmpty   = xerror.NewError(92005, "上一周没有可以整理的内容")
+
 	ErrNotImplemented = xerror.NewError(10501, "功能未实现")
 )
