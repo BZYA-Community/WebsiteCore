@@ -8,8 +8,6 @@
 package statick
 
 import (
-	"net/http"
-
 	"github.com/BZYA-Community/WebsiteCore/web"
 	"github.com/gin-gonic/gin"
 )
@@ -20,7 +18,7 @@ func RegisterWebStatick(e *gin.Engine) {
 }
 
 func routeWebStatic(e *gin.Engine, paths ...string) {
-	staticHandler := http.FileServer(web.NewFileSystem())
+	staticHandler := &assetHandler{files: web.NewFileSystem()}
 	handler := func(c *gin.Context) {
 		staticHandler.ServeHTTP(c.Writer, c.Request)
 	}

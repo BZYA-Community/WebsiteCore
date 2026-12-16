@@ -117,6 +117,11 @@ func serveLocalOSSObject(c *gin.Context, savePath string) {
 	c.Header("Content-Type", contentType)
 	privateDownload := privateObject && !strings.HasPrefix(contentType, "video/")
 	activeContent := !strings.HasPrefix(contentType, "image/") && !strings.HasPrefix(contentType, "video/") && !strings.HasPrefix(contentType, "audio/")
+	if !privateObject && strings.HasPrefix(contentType, "image/") {
+		// Object names are random and never reused. Browsers may keep a picture;
+		// shared caches may not, so a removed one does not linger outside.
+		c.Header("Cache-Control", "private, max-age=2592000, immutable")
+	}
 	if filename != "" || privateDownload || activeContent {
 		if filename == "" {
 			filename = info.Name()

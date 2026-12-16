@@ -218,6 +218,11 @@ server {
     listen 80;
     server_name your-domain.example.com;
 
+    # The app already serves its own files compressed and cacheable; this covers API responses.
+    gzip on;
+    gzip_proxied any;
+    gzip_types application/json;
+
     client_max_body_size 100m;          # video/attachment uploads
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
