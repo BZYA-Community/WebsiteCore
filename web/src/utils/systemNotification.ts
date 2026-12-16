@@ -6,6 +6,7 @@ export interface SystemNotification {
   profilePath?: string;
   postPath?: string;
   columnPath?: string;
+  linkPath?: string;
   brief: string;
   content: string;
   timestamp: number;
@@ -30,6 +31,8 @@ export function toSystemNotification(
     message.column_id && message.column_id > 0
       ? `#/columns?view=${message.column_returned ? 'returned' : message.type === 99 && !message.sender_id && !message.comment_id ? 'edit' : 'read'}&id=${message.column_id}${comment}`
       : undefined;
+  // Only the pages notices are known to lead to; anything else is not a link.
+  const linkPath = /^\/(?:project|event|digest)\?id=\d+$/.test(message.link ?? '') ? `#${message.link}` : undefined;
   return {
     kind: kindOf(message),
     senderName: message.sender_name || message.sender_username || '',
@@ -40,9 +43,10 @@ export function toSystemNotification(
     // Audit/comment notifications carry post_id; column notices use columnPath instead.
     postPath:
       !columnPath && message.post_id && message.post_id > 0
-        ? `#/post?id=${message.post_id}`
+        ? `#/post?id=${message.post_id}${comment}`
         : undefined,
     columnPath,
+    linkPath,
     brief: message.brief || '',
     content: message.content,
     timestamp: message.timestamp,

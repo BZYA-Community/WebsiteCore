@@ -8,6 +8,7 @@
       <p v-else-if="group.item.type === 2" class="rv-words" :class="scale(group.item.content)"><template v-for="(part, n) in parts(group.item.content)" :key="n"><span v-if="n % 2" class="rv-hash">{{ part }}</span><template v-else>{{ part }}</template></template></p>
       <video-player v-else-if="group.item.type === 4 && safeUrl(group.item.content)" :src="safeUrl(group.item.content)" />
       <audio v-else-if="group.item.type === 5 && safeUrl(group.item.content)" :src="safeUrl(group.item.content)" controls preload="metadata" />
+      <div v-else-if="panelIn(group.item)" class="rv-panel"><b>{{ t(`panel.kind.${panelIn(group.item)!.kind}`) }}</b><ul><li v-for="word in panelWords(panelIn(group.item)!)" :key="word">{{ word }}</li></ul></div>
       <a v-else-if="safeUrl(group.item.content)" class="rv-file" :href="safeUrl(group.item.content)" target="_blank" rel="noopener noreferrer" @click="download($event, group.item)">
         <span><b>{{ group.item.type === 6 ? host(group.item.content) : t(group.item.type === 8 ? 'adminAudit.contentType.paidAttachment' : 'adminAudit.contentType.attachment') }}</b><small>{{ group.item.type === 6 ? group.item.content : fileName(group.item.content) }}</small></span>
         <i-ph-arrow-up-right v-if="group.item.type === 6" /><i-ph-download-simple v-else />
@@ -22,10 +23,12 @@
 import { defineAsyncComponent, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import VideoPlayer from '@/components/video-player.vue';
+import { PANEL_CONTENT, panelWords, parsePanel } from '@/composables/usePanels';
 import { useStoreMain } from '@/store/main';
 import { mdTheme, prepareMdRender } from '@/utils/md-text';
 import { Api } from '@/utils/request';
 
+const panelIn = (item: { type: number; content: string }) => (item.type === PANEL_CONTENT ? parsePanel(item.content) : undefined);
 const MdPreview = defineAsyncComponent(() => import('@/utils/md-render'));
 type Content = Api.Admin.NetReq.AuditPostItem['contents'][number];
 const props = defineProps<{ contents: Content[]; /** Post attachments need a short-lived signed address. */ signed?: boolean }>();
@@ -72,4 +75,5 @@ async function download(event: MouseEvent, item: Content) {
 .rv-images { columns: 2; column-gap: 8px; } .rv-images .s-image { break-inside: avoid; min-height: 96px; margin-bottom: 8px; } .rv-images .s-image img { height: auto; } .rv-images .s-image:is(:first-child, :nth-child(2):last-child) { column-span: all; } .rv-images .s-image:only-child { width: fit-content; max-width: 100%; } .rv-images .s-image:only-child img { width: auto; max-height: min(78dvh, 900px); }
 .rv-file { display: flex; align-items: center; gap: 20px; padding: 18px 0; border-top: 1px solid var(--label); border-bottom: 1px solid var(--line); color: var(--label); background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0% no-repeat; transition: background-size 420ms var(--ease-out), padding 420ms var(--ease-out); } .rv-file > span { flex: 1; min-width: 0; } .rv-file b, .rv-file small { display: block; overflow-wrap: anywhere; } .rv-file b { font: var(--text-title-2); letter-spacing: -0.02em; } .rv-file small { margin-top: 2px; color: var(--label-2); font: var(--text-subhead); } .rv-file > svg { flex: none; font-size: 28px; } @media (hover: hover) { .rv-file:hover { padding-inline: 18px; background-size: 100% 100%; } .rv-file:hover small { color: var(--label); } }
 @media (max-width: 821px) { .rv-content { gap: 22px; } .rv-images { column-gap: 4px; } .rv-images .s-image { margin-bottom: 4px; } }
+.rv-panel { padding-top: 12px; border-top: 1px solid var(--label); } .rv-panel b { font: var(--text-title-3); } .rv-panel ul { margin: 0; padding: 0; list-style: none; } .rv-panel li { padding: 10px 0; border-bottom: 1px solid var(--line); font: 500 1.0625rem / 1.5 var(--font); overflow-wrap: anywhere; }
 </style>

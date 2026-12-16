@@ -167,6 +167,12 @@
     "E90101": "Failed to like comment",
     "E90102": "Failed to dislike comment",
     "E90103": "Failed to like comment reply",
-    "E90104": "Failed to dislike comment reply"
+    "E90104": "Failed to dislike comment reply",
+    "E91001": "Something in the poll or team-up is not valid.",
+    "E91002": "This has already closed.",
+    "E91003": "You have already taken part.",
+    "E91004": "Every seat for this role is taken.",
+    "E91005": "This no longer exists.",
+    "E91006": "This team cannot start a new project."
   }
 }

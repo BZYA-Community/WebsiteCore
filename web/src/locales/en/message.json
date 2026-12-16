@@ -52,6 +52,7 @@
     "waiting": "new messages",
     "sayHello": "Say hello",
     "writeTo": "Write to {name}",
-    "newShort": "{n} new"
+    "newShort": "{n} new",
+    "open": "Open"
   }
 }

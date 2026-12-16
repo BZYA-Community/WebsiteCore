@@ -17,6 +17,7 @@
       <post-attachment v-if="post.attachments.length > 0" :attachments="post.attachments" />
       <post-attachment v-if="post.charge_attachments.length > 0" :attachments="post.charge_attachments" />
       <post-link v-if="!isProject && post.links.length > 0" :links="post.links" />
+      <post-panel v-if="panel" :post-id="post.id" :owner-id="post.user_id" :spec="panel" />
     </div>
 
     <footer class="post-foot">
@@ -30,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, defineAsyncComponent, nextTick } from 'vue';
 import { useStoreMain } from '@/store/main';
 import { useStoreUser } from '@/store/user';
 import { useRouter } from 'vue-router';
@@ -50,8 +51,10 @@ import copy from 'copy-to-clipboard';
 import { useStoreProfile } from '@/store/profile';
 import { storeToRefs } from 'pinia';
 import UserAction, { canWhisperUser } from '@/composables/useUserAction';
+import { panelOf } from '@/composables/usePanels';
 import { isProjectPost, usePostContent } from '@/composables/usePostContent';
 
+const PostPanel = defineAsyncComponent(() => import('@/components/post-panel.vue'));
 const { t } = useI18n();
 const router = useRouter();
 
@@ -140,6 +143,7 @@ const handleTweetAction = async (
 
 // 使用 usePostContent composable
 const post = usePostContent(props.post);
+const panel = computed(() => panelOf(props.post));
 const isProject = computed(() => isProjectPost(post.value, profile.value.projectsEnabled));
 const projectTitle = computed(() => post.value.titles[0]?.content || t('project.untitled'));
 const projectID = computed(() => {

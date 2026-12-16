@@ -4,7 +4,7 @@
       <SMenu v-if="toc.length" :options="tocOptions" :title="t('post.postDetail.toc')" @select="(key) => goHeading(Number(key))"><SButton class="post-toc-btn" icon size="lg" variant="plain" :aria-label="t('post.postDetail.toc')"><i-ph-list-bullets-bold /></SButton></SMenu>
     </template>
 
-    <post-detail v-if="post.id > 0" :key="post.id" ref="detailRef" :post="post" @reload="reloadPost" @comment="writeComment" @catalog="headings = $event">
+    <post-detail v-if="post.id > 0" :key="post.id" ref="detailRef" :post="post" @reload="reloadPost" @comment="writeComment" @catalog="headings = $event" @answer="goAnswer">
       <template #side>
         <nav v-if="toc.length" class="post-toc" :aria-label="t('post.postDetail.toc')">
           <span class="post-toc-thumb" :style="tocThumb" aria-hidden="true" />
@@ -63,10 +63,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { getPost, getPostComments } from '@/api/post';
+import { acceptAnswer } from '@/api/community';
+import { keepStates, panelOf, panelStates, questionKey } from '@/composables/usePanels';
 import { isProjectPost } from '@/composables/usePostContent';
 import { takeSharedPost } from '@/composables/useSharedPost';
 import { useStoreProfile } from '@/store/profile';
@@ -228,6 +230,23 @@ const refreshDiscussion = () => {
   reloadPost(post.value.id);
 };
 
+/* ---------- 求助: 采纳一条回答 ---------- */
+const isQuestion = computed(() => post.value.id > 0 && panelOf(post.value)?.kind === 'question');
+provide(questionKey, {
+  answerId: computed(() => (isQuestion.value ? panelStates.get(post.value.id)?.answer_id ?? 0 : 0)),
+  canAccept: computed(() => isQuestion.value && post.value.audit_status === 1 && (storeUser.userInfo.id === post.value.user_id || storeUser.hasPermission('content.manage'))),
+  accept: async (commentId) => {
+    keepStates((await acceptAnswer(post.value.id, commentId)).items);
+    if (commentId) window.$message.success(t('panel.acceptedToast'));
+  },
+});
+const goAnswer = (id: number) => {
+  wanted = id;
+  pendingLocate = true;
+  tryLocateAuditComment();
+};
+let wanted = 0;
+
 const spotlight = (el: HTMLElement) => {
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   el.classList.add('audit-highlight');
@@ -237,12 +256,12 @@ const spotlight = (el: HTMLElement) => {
 // 评论加载完成后滚动至目标评论并高亮 未命中且还有下一页时自动续载
 let pendingLocate = true;
 const tryLocateAuditComment = () => {
-  const commentId = route.query.comment_id as string | undefined;
+  const commentId = wanted ? String(wanted) : route.query.comment_id as string | undefined;
   if (!commentId || !pendingLocate) {
     return;
   }
   nextTick(() => {
-    const anchorId = route.query.reply_id
+    const anchorId = !wanted && route.query.reply_id
       ? `reply-${route.query.reply_id}`
       : `comment-${commentId}`;
     const el =

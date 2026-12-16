@@ -92,4 +92,6 @@ function start(event: PointerEvent) {
 @keyframes pen-away { from { clip-path: inset(0); } to { clip-path: inset(0 0 100% 0); transform: translateY(-120px); } }
 .pen-close { position: absolute; top: 22px; right: calc(var(--gutter) - 12px); display: grid; place-items: center; width: 48px; height: 48px; font-size: 24px; transition: transform 420ms var(--ease-out); } @media (hover: hover) { .pen-close:hover { transform: rotate(90deg); } }
 @media (max-width: 821px) { .pen, .pen:has(.has-tray) { top: var(--pen-y, 0); bottom: auto; height: var(--pen-h, 100dvh); transition: translate 420ms var(--ease-out); } .pen-close { top: calc(8px + var(--safe-t)); } }
+.pen:has(.cpanel) { height: clamp(480px, 72dvh, 720px); }
+@media (max-width: 821px) { .pen:has(.cpanel) { height: var(--pen-h, 100dvh); } }
 </style>

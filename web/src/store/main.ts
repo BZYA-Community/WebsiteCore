@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
+export interface ComposeStart { kind: 'poll' | 'question' | 'team' | 'update'; project?: { id: number; title: string } }
+
 export const useStoreMain = defineStore('main', () => {
   const refresh = ref(Date.now());
   const refreshTopicFollow = ref(Date.now());
@@ -13,6 +15,7 @@ export const useStoreMain = defineStore('main', () => {
   const authModalShow = ref(false);
   const authModelTab = ref('signin');
   const composeShow = ref(false);
+  const composeStart = ref<ComposeStart>();
   const searchShow = ref(false);
   const unreadMsgCount = ref(0);
   const unreadWhisperCount = ref(0);
@@ -38,7 +41,9 @@ export const useStoreMain = defineStore('main', () => {
     authModelTab.value = key;
   }
 
-  function triggerCompose(status: boolean) {
+  /** `start` opens the panel with a poll, question, team-up or project update already begun. */
+  function triggerCompose(status: boolean, start?: ComposeStart) {
+    composeStart.value = start;
     composeShow.value = status;
   }
 
@@ -65,6 +70,7 @@ export const useStoreMain = defineStore('main', () => {
     authModalShow,
     authModelTab,
     composeShow,
+    composeStart,
     searchShow,
     unreadMsgCount,
     unreadWhisperCount,

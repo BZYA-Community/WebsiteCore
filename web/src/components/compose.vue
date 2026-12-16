@@ -11,16 +11,16 @@
         <button type="button" class="compose-long" :aria-label="t('compose.enterMarkdownEditor')" @click.stop="goMarkdownEditor"><span class="roll"><span :data-text="t('compose.writeLong')">{{ t('compose.writeLong') }}</span></span><i-ph-arrow-up-right-bold /></button>
       </header>
 
-      <div ref="scrollRef" class="compose-page" :class="{ 'has-tray': fileQueue.length > 0 || processingVideo }">
+      <div ref="scrollRef" class="compose-page" :class="{ 'has-tray': fileQueue.length > 0 || processingVideo || panel }">
         <div class="compose-words">
           <div ref="sheetRef" class="compose-sheet" :style="type">
-            <SMention ref="inputRef" class="compose-text" :value="content" :loading="loading" :prefix="['@', '#']" :options="optionsRef" :min-rows="1" :max-rows="999" :placeholder="t('compose.placeholder')" :aria-label="t('compose.placeholder')" @search="handleSearch" @update:value="changeContent" />
+            <SMention ref="inputRef" class="compose-text" :value="content" :loading="loading" :prefix="['@', '#']" :options="optionsRef" :min-rows="1" :max-rows="999" :placeholder="hint" :aria-label="hint" @search="handleSearch" @update:value="changeContent" />
           </div>
           <Transition name="expand">
             <div v-if="showLinkSet" class="compose-links"><div class="composer-links"><SDynamicInput v-model:value="links" :placeholder="t('compose.linkPlaceholder')" :min="0" :max="3" :add-label="t('compose.createLink')" /></div></div>
           </Transition>
         </div>
-        <compose-tray :files="fileQueue" :processing="processingVideo" :progress="videoProgress" :busy="uploading || processingVideo" @remove="(file) => uploadRef?.remove(file)" @retry="retryFailed" @cancel="cancelVideo" />
+        <div class="compose-side"><compose-panel v-if="panel" v-model:draft="panel" @remove="panel = undefined" /><compose-tray :files="fileQueue" :processing="processingVideo" :progress="videoProgress" :busy="uploading || processingVideo" @remove="(file) => uploadRef?.remove(file)" @retry="retryFailed" @cancel="cancelVideo" /></div>
       </div>
 
       <footer class="compose-bar">
@@ -38,6 +38,7 @@
                 <SButton icon variant="plain" :aria-label="t('compose.addLink')" :aria-expanded="showLinkSet" @click.stop="switchLink"><i-ph-link-simple /></SButton>
               </STooltip>
             </template>
+            <SMenu align="start" :title="t('panel.add')" :options="panelMenu" @select="(key) => startPanel(key as PanelKind)"><SButton icon variant="plain" :aria-label="t('panel.add')" :aria-expanded="!!panel"><i-ph-hand-waving /></SButton></SMenu>
           </template>
         </SUpload>
         <Transition name="pop"><span v-if="remaining <= 100" class="composer-count num" :class="{ 'is-full': remaining <= 0 }">{{ remaining }}</span></Transition>
@@ -70,6 +71,7 @@ interface Draft {
   images: Item.CommentItemProps[];
   videos: Item.CommentItemProps[];
   attachments: Item.AttachmentProps[];
+  panel?: import('@/utils/panel').PanelDraft;
 }
 let draft: Draft | undefined;
 </script>
@@ -90,6 +92,13 @@ import { parsePostTag, redirectPostEasterEgg } from '@/utils/content';
 import { openExternalLink } from '@/utils/external-link';
 import { textInputError } from '@/utils/text-input';
 import type { MentionOption, UploadFileInfo, UploadInst } from '@/ui';
+import ComposePanel from '@/components/compose-panel.vue';
+import { buildPanel, newPanelDraft, type PanelDraft } from '@/utils/panel';
+import type { PanelKind } from '@/api/community';
+import { PANEL_CONTENT } from '@/composables/usePanels';
+import PollIcon from '~icons/ph/chart-bar-horizontal';
+import AskIcon from '~icons/ph/question';
+import TeamIcon from '~icons/ph/users-three';
 import { videoPoster } from '@/utils/videoPoster';
 import ImageIcon from '~icons/ph/image';
 import VideoIcon from '~icons/ph/video-camera';
@@ -143,6 +152,14 @@ const uploadGateway = import.meta.env.VITE_HOST + '/v1/attachment';
 const uploadToken = computed(() => {
   return storeUser.userInfo.id ? 'Bearer ' + localStorage.getItem(TOKEN_KEY) : '';
 });
+
+/* ---------- 投票 / 求助 / 招募 / 项目进展 ---------- */
+const panel = ref<PanelDraft>();
+const hint = computed(() => t(panel.value ? `panel.placeholder.${panel.value.kind}` : 'compose.placeholder'));
+const panelMenu = computed(() => [{ kind: 'poll', icon: PollIcon }, { kind: 'question', icon: AskIcon }, { kind: 'team', icon: TeamIcon }].map(({ kind, icon }) => ({ key: kind, label: t(`panel.kind.${kind}`), icon, checked: panel.value?.kind === kind })));
+const startPanel = (kind: PanelKind, project?: { id: number; title: string }) => {
+  if (panel.value?.kind !== kind || project) panel.value = newPanelDraft(kind, project);
+};
 
 const visibilities = computed(() => {
   let res = [
@@ -406,6 +423,9 @@ const submitPost = () => {
     return window.$message.warning(t('compose.linkInvalid'));
   }
 
+  const spec = panel.value && buildPanel(panel.value);
+  if (typeof spec === 'string') return window.$message.warning(t(spec));
+
   // 解析用户at及tag
   let { tags, users } = parsePostTag(content.value);
 
@@ -453,6 +473,8 @@ const submitPost = () => {
     });
   }
 
+  if (spec) contents.push({ content: JSON.stringify(spec), type: PANEL_CONTENT, sort: ++sort });
+
   submitting.value = true;
   createPost({
     contents,
@@ -475,6 +497,7 @@ const submitPost = () => {
       fileQueue.value = [];
       content.value = '';
       links.value = [];
+      panel.value = undefined;
       imageContents.value = [];
       videoContents.value = [];
       attachmentContents.value = [];
@@ -544,10 +567,10 @@ const onPaste = (event: ClipboardEvent) => {
 const keepDraft = () => {
   const files = fileQueue.value.filter((file) => file.status === 'finished');
   const filledLinks = links.value.filter((link) => link.trim());
-  if (!content.value && !files.length && !filledLinks.length) { draft = undefined; return; }
+  if (!content.value && !files.length && !filledLinks.length && !panel.value) { draft = undefined; return; }
   draft = {
     userId: userInfo.value.id, content: content.value, links: filledLinks, visibility: visitType.value, uploadType: uploadType.value, files,
-    images: [...imageContents.value], videos: [...videoContents.value], attachments: [...attachmentContents.value],
+    images: [...imageContents.value], videos: [...videoContents.value], attachments: [...attachmentContents.value], panel: panel.value,
   };
 };
 const restoreDraft = () => {
@@ -561,6 +584,7 @@ const restoreDraft = () => {
   imageContents.value = draft.images;
   videoContents.value = draft.videos;
   attachmentContents.value = draft.attachments;
+  panel.value = draft.panel;
 };
 const triggerAuth = (key: string) => {
   storeMain.triggerAuth(true);
@@ -577,6 +601,8 @@ onMounted(() => {
   }
   visitType.value = defaultVisitType.value;
   restoreDraft();
+  const begin = storeMain.composeStart;
+  if (begin) startPanel(begin.kind, begin.project);
   // Phones keep the keyboard down until the writer asks for it.
   if (window.matchMedia('(pointer: fine)').matches) void nextTick(() => inputRef.value?.focus());
 });
@@ -592,7 +618,7 @@ onBeforeUnmount(keepDraft);
 /* The type settles; the box it sits in never moves. */
 .compose-sheet textarea.compose-text { height: 100% !important; overflow: auto; overscroll-behavior: contain; font-family: var(--font-display); font-size: var(--fs, 1.75rem); font-weight: var(--fw, 600); line-height: var(--lh, 1.45); letter-spacing: var(--ls, -0.015em); transition: font-size 420ms var(--ease-out), line-height 420ms var(--ease-out), letter-spacing 420ms var(--ease-out); caret-color: var(--label); scrollbar-width: none; } .compose-sheet textarea.compose-text::placeholder { color: color-mix(in srgb, var(--label) 66%, var(--accent)); }
 .compose .s-mention-pop { max-height: 236px; letter-spacing: 0; } .compose-links { flex: none; max-width: 640px; } .compose .s-input { border-color: color-mix(in srgb, var(--label) 45%, transparent); } .compose ::placeholder { color: color-mix(in srgb, var(--label) 72%, var(--accent)); }
-.compose-page > .tray { align-content: start; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.compose-side { display: grid; align-content: start; gap: 24px; grid-template-columns: minmax(0, 1fr); min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .compose-bar { position: relative; display: flex; flex: none; align-items: center; gap: 20px; margin: 0 var(--gutter); padding: 16px 0 calc(26px + var(--safe-b)); border-top: 1px solid var(--label); transform-origin: 0 50%; } .compose-bar .composer-line { right: calc(var(--gutter) * -1); left: calc(var(--gutter) * -1); width: auto; }
 /* On green, the flood is white. */
 .compose .s-btn.is-prominent, .compose-gate .s-btn.is-tinted { background-image: linear-gradient(#fff, #fff); } .compose .s-btn.is-tinted { background: none; padding: 0; } .compose-gate .s-btn.is-gray { box-shadow: inset 0 0 0 1.5px var(--label); }
@@ -600,7 +626,7 @@ onBeforeUnmount(keepDraft);
 .compose-gate { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 20px; padding: 92px var(--gutter) var(--gutter); } .compose-gate h2 { font: var(--text-title-1); } .compose-gate .verify-hint { align-items: flex-end; border: 0; flex-wrap: wrap; gap: 28px; padding: 0; background: none; } .compose-gate .verify-hint-icon { display: none; } .compose-gate .verify-hint-text { flex: 1 1 320px; } .compose-gate .verify-hint-text p { max-width: 26em; color: var(--label); font: var(--text-title-2); letter-spacing: -0.02em; } .compose-gate .verify-hint .s-btn { --h: var(--control-lg); margin: 0; padding: 0 24px; color: #fff; background-color: var(--label); } .compose-gate .verify-hint .s-btn:hover { color: var(--label); }
 @media (max-width: 821px) {
   .compose-head { min-height: calc(64px + var(--safe-t)); padding-top: var(--safe-t); gap: 10px; touch-action: none; } .compose-head > b { display: none; }
-  .compose-page.has-tray { display: flex; flex-direction: column; gap: 16px; } .compose-page.has-tray .compose-words { flex: 1 1 0; min-height: 96px; } .compose-page > .tray { flex: 0 1 auto; max-height: 58%; margin: 0 calc(var(--gutter) * -1); } .compose-page { padding-bottom: 16px; }
+  .compose-page.has-tray { display: flex; flex-direction: column; gap: 16px; } .compose-page.has-tray .compose-words { flex: 1 1 0; min-height: 96px; } .compose-side:empty { display: none; } .compose-side { flex: 0 1 auto; max-height: 62%; margin: 0 calc(var(--gutter) * -1); } .compose-side > .cpanel { margin: 0 var(--gutter); } .compose-page { padding-bottom: 16px; }
   .compose-bar { gap: 14px; padding: 10px 0 calc(18px + var(--safe-b)); }
 }
 </style>

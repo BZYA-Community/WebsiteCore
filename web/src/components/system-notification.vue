@@ -23,6 +23,7 @@ const headline = computed(() => (named.value && props.notice.brief.startsWith(se
   ? props.notice.brief.slice(senderName.value.length).trimStart() : props.notice.brief));
 const links = computed(() => [
   { href: props.notice.columnPath, label: t('message.chat.viewColumn') },
+  { href: props.notice.linkPath, label: t('message.chat.open') },
   { href: props.notice.postPath, label: t('message.chat.viewPost') },
   { href: props.notice.profilePath, label: t('message.chat.viewProfile') },
 ].filter((link): link is { href: string; label: string } => !!link.href));

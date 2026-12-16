@@ -1,16 +1,18 @@
 <template>
-  <div :id="`comment-${comment.id}`" class="comment-item" :class="{ 'comment-pending': comment.audit_status === AuditStatusEnum.PENDING }">
+  <div :id="`comment-${comment.id}`" class="comment-item" :class="{ 'comment-pending': comment.audit_status === AuditStatusEnum.PENDING, 'is-answer': isAnswer }">
     <router-link :to="{ name: 'user', query: { s: comment.user.username } }" tabindex="-1" aria-hidden="true" @click.stop><SAvatar :src="comment.user.avatar" :name="comment.user.nickname" :size="48" /></router-link>
     <div class="cm-body">
       <header class="cm-head">
         <p class="cm-who">
           <router-link class="username-link" :to="{ name: 'user', query: { s: comment.user.username } }" @click.stop>{{ comment.user.nickname }}</router-link>
           <span class="cm-handle truncate">@{{ comment.user.username }}</span>
+          <STag v-if="isAnswer" class="cm-answer"><template #icon><i-ph-check-bold /></template>{{ t('panel.accepted') }}</STag>
           <STag v-if="comment.is_essence == YesNoEnum.YES" tone="accent"><template #icon><i-ph-star-fill /></template>{{ t('comment.tag.featured') }}</STag>
           <STag v-if="comment.audit_status === AuditStatusEnum.PENDING" tone="orange">{{ t('comment.tag.pending') }}</STag>
           <STag v-else-if="comment.audit_status === AuditStatusEnum.REJECTED" tone="red">{{ t('comment.tag.rejected') }}</STag>
           <span class="cm-time">{{ formatPrettyTime(comment.created_on) }}<template v-if="comment.ip_loc"> · {{ comment.ip_loc }}</template></span>
         </p>
+        <SButton v-if="canAccept && !isAnswer" class="cm-accept" size="sm" variant="tinted" :loading="accepting" @click="accept(comment.id)"><i-ph-check-bold />{{ t('panel.acceptAnswer') }}</SButton>
         <SMenu v-if="manageOptions.length" :options="manageOptions" @select="onManage"><SButton class="cm-more" icon size="sm" variant="plain" tone="neutral" :aria-label="t('common.more')"><i-ph-dots-three-bold /></SButton></SMenu>
       </header>
       <!-- eslint-disable-next-line vue/no-v-html -- parsePostTag escapes the text and only adds its own links -->
@@ -28,13 +30,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, inject } from 'vue';
+import { questionKey } from '@/composables/usePanels';
 import { useStoreMain } from '@/store/main';
 import { useStoreUser } from '@/store/user';
 import { useRouter } from 'vue-router';
 import { formatPrettyTime } from '@/utils/formatTime';
 import { parsePostTag } from '@/utils/content';
 import Trash from '~icons/ph/trash';
+import Undo from '~icons/ph/arrow-counter-clockwise';
 import Star from '~icons/ph/star';
 import Unstar from '~icons/ph/star-fill';
 import { useDialog, type MenuOption } from '@/ui';
@@ -89,8 +93,19 @@ const comment = computed(() => {
   return comment;
 });
 
+// 求助: 提问者可以采纳一条已过审的评论
+const question = inject(questionKey, undefined);
+const isAnswer = computed(() => !!question?.answerId.value && question.answerId.value === comment.value.id);
+const canAccept = computed(() => !!question?.canAccept.value && comment.value.audit_status === AuditStatusEnum.APPROVED);
+const accepting = ref(false);
+const accept = async (id: number) => {
+  accepting.value = true;
+  try { await question?.accept(id); } catch { /* 请求层已提示 */ } finally { accepting.value = false; }
+};
+
 const manageOptions = computed(() => {
   const options: MenuOption[] = [];
+  if (isAnswer.value && canAccept.value) options.push({ key: 'unaccept', label: t('panel.unaccept'), icon: Undo });
   // 动态评论只有动态作者能精选(服务端限制); 专栏评论管理员也可以
   const isAuthor = userInfo.value.id === props.postUserId;
   const manager = storeUser.hasPermission('content.manage');
@@ -104,6 +119,7 @@ const manageOptions = computed(() => {
   return options;
 });
 const onManage = (key: string) => {
+  if (key === 'unaccept') { void accept(0); return; }
   if (key === 'delete') {
     dialog.warning({
       title: t('comment.confirm.deleteComment'),
@@ -192,4 +208,6 @@ const execHightlightAction = () =>
 .cm-burst { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); max-width: none; overflow: visible; pointer-events: none; } .cm-burst line { stroke: var(--label); stroke-width: 2; stroke-dasharray: 1; animation: cm-burst 560ms var(--ease-out) both; } @keyframes cm-burst { from { stroke-dashoffset: 1; } 55% { stroke-dashoffset: 0; } to { stroke-dashoffset: -1; } }
 .reply-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 16px; }
 @media (max-width: 821px) { .comment-item { gap: 12px; padding: 22px 0 12px; } .comment-item > a .s-avatar { --size: 40px !important; } .cm-text { font-size: 1.125rem; } .cm-handle { display: none; } }
+/* The accepted answer stands on green. */
+.comment-item.is-answer { position: relative; isolation: isolate; } .comment-item.is-answer::before { content: ''; position: absolute; z-index: -1; inset: 0 calc(var(--gutter) * -0.5); background: var(--accent); animation: answer 760ms var(--tide); } @keyframes answer { from { clip-path: inset(100% 0 0); } to { clip-path: inset(0); } } .cm-answer.s-tag { color: #fff; background: var(--label); } .cm-accept { flex: none; }
 </style>

@@ -23,7 +23,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import { getPanelPosts } from '@/api/community';
 import { getPosts, getTags } from '@/api/post';
+import { keepStates } from '@/composables/usePanels';
 import HomeOpening from '@/components/home/home-opening.vue';
 import SiteFooter from '@/components/home/site-footer.vue';
 import { useNavigation } from '@/composables/useNavigation';
@@ -31,7 +33,7 @@ import { useChatJump } from '@/composables/useUserAction';
 import { useStoreMain } from '@/store/main';
 import { useStoreUser } from '@/store/user';
 
-type FeedStyle = 'newest' | 'hots' | 'following';
+type FeedStyle = 'newest' | 'hots' | 'question' | 'following';
 const { t } = useI18n();
 const route = useRoute();
 const storeMain = useStoreMain();
@@ -53,6 +55,7 @@ const greeting = computed(() => {
 const filters = computed(() => [
   { value: 'newest', label: t('post.home.latest') },
   { value: 'hots', label: t('post.home.filterHot') },
+  { value: 'question', label: t('post.home.filterQuestion') },
   ...(userLogined.value ? [{ value: 'following', label: t('post.home.filterFollowing') }] : []),
 ]);
 const hotTags = ref<Item.TagProps[]>([]);
@@ -73,12 +76,18 @@ const noMore = ref(false);
 const failed = ref(false);
 const feedKey = ref(0);
 let turn = 0;
+/** Questions come with their state, so nothing is asked twice. */
+async function questions() {
+  const res = await getPanelPosts({ kind: 'question', page: page.value, page_size: pageSize });
+  keepStates(res.states);
+  return { list: res.items, pager: { total_rows: res.total } };
+}
 async function loadPosts() {
   const mine = ++turn;
   loading.value = true;
   failed.value = false;
   try {
-    const rsp = await getPosts({ query: query.value || null, type: queryType.value, style: style.value, page: page.value, page_size: pageSize });
+    const rsp = style.value === 'question' && !query.value ? await questions() : await getPosts({ query: query.value || null, type: queryType.value, style: style.value === 'question' ? 'newest' : style.value, page: page.value, page_size: pageSize });
     if (mine !== turn) return;
     const rows = rsp.list || [];
     const known = new Set(page.value > 1 ? list.value.map((post) => post.id) : []);

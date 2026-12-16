@@ -70,7 +70,8 @@
     "loadError": "加载出错",
     "loadMore": "加载更多",
     "squareTitle": "星屿广场",
-    "searchPrefix": "搜索: "
+    "searchPrefix": "搜索: ",
+    "filterQuestion": "求助"
   },
   "topic": {
     "title": "话题",

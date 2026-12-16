@@ -48,6 +48,7 @@
         <div v-if="isLong" class="pd-md" @click="handleMdClick">
           <md-preview v-for="md in markdowns" :key="md.id" :model-value="prepareMdRender(md.content)" :theme="editorTheme" no-mermaid no-echarts no-html no-img-zoom-in @on-html-changed="collectHeadings" />
         </div>
+        <post-panel v-if="panel" full class="pd-panel" :post-id="post.id" :owner-id="post.user_id" :spec="panel" @answer="(id) => emit('answer', id)" />
         <div v-if="hasFiles" class="pd-files">
           <post-attachment v-if="post.attachments.length > 0" :attachments="post.attachments" />
           <post-attachment v-if="post.charge_attachments.length > 0" :attachments="post.charge_attachments" />
@@ -110,9 +111,11 @@ import { storeToRefs } from 'pinia';
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
 import UserAction, { canWhisperUser, useChatJump } from '@/composables/useUserAction';
+import { panelOf } from '@/composables/usePanels';
 import { isProjectPost, usePostContent } from '@/composables/usePostContent';
 
 const MdPreview = defineAsyncComponent(() => import('@/utils/md-render'));
+const PostPanel = defineAsyncComponent(() => import('@/components/post-panel.vue'));
 
 export interface PostHeading { el: HTMLElement; text: string; level: number }
 
@@ -143,11 +146,13 @@ const { goWhisper: onSendWhisper } = useChatJump();
 const emit = defineEmits<{
   (e: 'reload', post_id: number): void;
   (e: 'comment'): void;
+  (e: 'answer', comment_id: number): void;
   (e: 'catalog', headings: PostHeading[]): void;
 }>();
 
 // 使用 usePostContent composable (包含额外字段)
 const post = usePostContent(props.post, true);
+const panel = computed(() => panelOf(props.post));
 const isProject = computed(() => isProjectPost(post.value, profile.value.projectsEnabled));
 const projectTitle = computed(() => post.value.titles[0]?.content || t('project.untitled'));
 const projectID = computed(() => {
@@ -717,4 +722,5 @@ defineExpose({ hasStarred, burst, handlePostStar, actsVisible, isLong, headline,
   .pd-acts { justify-content: space-between; gap: 0; }
   .pd-plates { gap: 14px; padding-top: 40px; margin: 0 calc(50% - 50vw); } .pd-plate:is(.at-a, .at-c, .at-e) { grid-column: 1 / -1; margin: 0; } .pd-plate.at-b { grid-column: 5 / -1; margin: 0; } .pd-plate.at-d { grid-column: 1 / 9; margin: 0; } .pd-plate > .s-image { animation: none !important; }
 }
+.pd-panel { margin: 8px 0 28px; }
 </style>

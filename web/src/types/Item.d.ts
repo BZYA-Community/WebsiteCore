@@ -335,6 +335,7 @@ declare namespace Item {
   interface ChatHistoryItem {
     column_id?: number;
     column_returned?: boolean;
+    link?: string;
     id: number;
     sender_id: number;
     sender_name?: string;

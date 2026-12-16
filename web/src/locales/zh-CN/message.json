@@ -52,6 +52,7 @@
     "waiting": "条新消息",
     "sayHello": "先说句你好",
     "writeTo": "写给 {name}",
-    "newShort": "{n} 条新消息"
+    "newShort": "{n} 条新消息",
+    "open": "去看看"
   }
 }

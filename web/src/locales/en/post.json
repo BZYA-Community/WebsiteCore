@@ -70,7 +70,8 @@
     "loadError": "Loading error",
     "loadMore": "Load more",
     "squareTitle": "Starisle Square",
-    "searchPrefix": "Search: "
+    "searchPrefix": "Search: ",
+    "filterQuestion": "Questions"
   },
   "topic": {
     "title": "Topics",

@@ -133,6 +133,7 @@ jobs:
           yarn test:projects
           yarn test:external-link
           yarn test:markdown
+          yarn test:panels
 
       - name: Syntax check (build)
         run: npm run build
