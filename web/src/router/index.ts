@@ -45,6 +45,24 @@ const routes = [
     component: () => import('@/views/Teams.vue'),
   },
   {
+    path: '/events',
+    name: 'events',
+    meta: { titleKey: 'nav.events' },
+    component: () => import('@/views/Events.vue'),
+  },
+  {
+    path: '/event',
+    name: 'event',
+    meta: { titleKey: 'nav.events' },
+    component: () => import('@/views/EventDetail.vue'),
+  },
+  {
+    path: '/digest',
+    name: 'digest',
+    meta: { titleKey: 'nav.digest' },
+    component: () => import('@/views/Digest.vue'),
+  },
+  {
     path: '/projects',
     name: 'projects',
     meta: {
@@ -207,7 +225,8 @@ const router = createRouter({
 
 export const routePermissions: Record<string, string[]> = {
   home: ['post.view'], post: ['post.view'], topic: ['post.view'], user: ['post.view'],
-  projects: ['post.view'], teams: ['post.view'], project: ['post.view'],
+  projects: ['post.view'], teams: ['post.view'],
+  events: ['post.view'], event: ['post.view'], digest: ['post.view'], project: ['post.view'],
   'image-host': ['image_host.upload'],
   'compose-md': ['post.create'], courses: ['course.catalog'], course: ['course.view'],
   collection: ['community.interact'], following: ['community.interact'],

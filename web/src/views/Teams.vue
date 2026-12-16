@@ -1,7 +1,7 @@
 <!-- Calls for teammates. The plane says what this is; below it every call is one line of a directory. -->
 <template>
   <SPage class="teams" :title="t('teams.title')" :large="false">
-    <section class="teams-open" data-plane>
+    <section class="teams-open" data-plane="solid">
       <h1 class="lift"><span>{{ t('teams.title') }}</span></h1>
       <p>{{ t('teams.lead') }}</p>
       <SButton variant="prominent" size="lg" @click="start"><template #icon><i-ph-plus-bold /></template>{{ t('teams.start') }}</SButton>

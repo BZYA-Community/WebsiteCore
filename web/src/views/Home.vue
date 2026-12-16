@@ -6,6 +6,7 @@
       <div v-if="!query" class="home-head">
         <SSegmented class="home-tabs" :value="style" :options="filters" :label="t('post.home.squareTitle')" @update:value="(next) => changeStyle(next as FeedStyle)" />
       </div>
+      <router-link v-if="!query && issue" class="home-issue" :to="{ name: 'digest', query: { id: issue.id } }"><b class="num">{{ weekNumber(issue.week_on) }}</b><span><small>{{ t('digest.title') }}</small>{{ issue.title || t('digest.issue', { n: weekNumber(issue.week_on) }) }}</span><i-ph-arrow-right-bold /></router-link>
       <p v-if="!query && followTags.length" class="home-follow"><span>{{ t('home.followed') }}</span><router-link v-for="tag in followTags" :key="tag.id" class="tide-link" :to="{ name: 'home', query: { q: tag.tag, t: 'tag' } }">#{{ tag.tag }}</router-link></p>
 
       <post-skeleton v-if="loading && !list.length" :num="6" />
@@ -26,6 +27,8 @@ import { useRoute } from 'vue-router';
 import { getPanelPosts } from '@/api/community';
 import { getPosts, getTags } from '@/api/post';
 import { keepStates } from '@/composables/usePanels';
+import { getDigests, type DigestIssue } from '@/api/events';
+import { weekNumber } from '@/utils/event-time';
 import HomeOpening from '@/components/home/home-opening.vue';
 import SiteFooter from '@/components/home/site-footer.vue';
 import { useNavigation } from '@/composables/useNavigation';
@@ -65,6 +68,10 @@ function loadTags() {
     .then((res) => { hotTags.value = res.topics ?? []; followTags.value = userLogined.value ? res.extral_topics ?? [] : []; })
     .catch(() => {});
 }
+
+/* ---------- the latest digest, while it is news ---------- */
+const issue = ref<DigestIssue>();
+const loadIssue = () => getDigests(1, 5).then((res) => { issue.value = res.items.find((item) => item.published_on && Date.now() / 1000 - item.published_on < 7 * 86400); }).catch(() => {});
 
 /* ---------- feed ---------- */
 const pageSize = 20;
@@ -130,7 +137,7 @@ function syncQuery() {
   queryType.value = type;
   return true;
 }
-onMounted(() => { syncQuery(); loadTags(); void loadPosts(); });
+onMounted(() => { syncQuery(); loadTags(); void loadPosts(); void loadIssue(); });
 watch(() => [route.path, route.query.q, route.query.t], () => {
   // The page is kept alive; changes made while another page is open are not ours.
   if (route.path === '/' && syncQuery()) { style.value = 'newest'; reload(); window.scrollTo(0, 0); }
@@ -144,6 +151,7 @@ watch([refreshTopicFollow, () => userInfo.value.id], ([, id], [, last]) => { loa
 /* White slides over the green plane, which stays put. */
 .home-sheet { position: relative; z-index: 1; background: var(--surface); } .home-sheet.is-over { margin: 0 calc(50% - 50vw); padding: 0 max(var(--gutter), calc(50vw - var(--page-w) / 2)); }
 .home-head { position: sticky; z-index: 30; top: var(--nav-h); display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 18px 0 14px; background: var(--surface); } .home-tabs.s-seg { gap: clamp(18px, 2.4vw, 36px); } .home-tabs.s-seg button { min-height: 52px; font: 700 clamp(1.25rem, 1rem + 0.9vw, 1.75rem) / 1.2 var(--font-display); letter-spacing: -0.025em; }
+.home-issue { display: flex; align-items: center; gap: 22px; margin: 4px 0 18px; padding: 14px 20px; color: var(--label); background: linear-gradient(var(--accent-strong), var(--accent-strong)) 0 100% / 100% 0% no-repeat var(--accent); transition: background-size 520ms var(--tide); } .home-issue b { font: 800 3.25rem / 0.9 var(--font-display); letter-spacing: -0.06em; } .home-issue span { flex: 1; min-width: 0; font: 700 1.25rem / 1.35 var(--font-display); letter-spacing: -0.02em; } .home-issue small { display: block; font: 500 0.9375rem / 1.4 var(--font); letter-spacing: 0; } .home-issue svg { font-size: 22px; transition: transform 420ms var(--ease-out); } @media (hover: hover) { .home-issue:hover { background-size: 100% 100%; } .home-issue:hover svg { transform: translateX(6px); } }
 .home-follow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; padding-bottom: 14px; font: 500 1rem / 1.6 var(--font); } .home-follow > span { color: var(--label-3); } .home-sheet .feed, .home-sheet .post-skeletons { padding-top: 18px; }
 .home-bar { position: absolute; z-index: 2; top: calc(14px + var(--safe-t)); right: var(--gutter); left: var(--gutter); display: flex; align-items: center; justify-content: space-between; } .home-logo { display: flex; align-items: center; gap: 9px; } .home-logo .mark { font-size: 34px; } .home-logo .word { height: 22px; } .home-bar button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; font-size: 25px; }
 @media (max-width: 821px) { .home.s-page { padding-bottom: var(--tabbar-h); } .home-head { top: 0; padding: calc(8px + var(--safe-t)) 0 6px; } }

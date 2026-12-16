@@ -173,6 +173,11 @@
     "E91003": "You have already taken part.",
     "E91004": "Every seat for this role is taken.",
     "E91005": "This no longer exists.",
-    "E91006": "This team cannot start a new project."
+    "E91006": "This team cannot start a new project.",
+    "E92001": "Something in the event is not valid.",
+    "E92002": "Signup for this event has closed.",
+    "E92003": "Every place is taken.",
+    "E92004": "Something in this issue is not valid.",
+    "E92005": "There is nothing to gather from last week."
   }
 }

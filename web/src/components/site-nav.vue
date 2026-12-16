@@ -1,6 +1,6 @@
 <!-- Site navigation. Lies directly on the page; over the green opening plane it has no background at all. -->
 <template>
-  <header class="nav" :class="{ 'is-clear': clear, 'is-scrolled': scrolled }">
+  <header class="nav" :class="{ 'is-clear': clear, 'is-solid': solid, 'is-scrolled': scrolled }">
     <button type="button" class="nav-logo" :aria-label="t('nav.home')" @click="goHome"><brand-mark /><brand-word /></button>
     <nav ref="navEl" class="nav-main" :aria-label="t('shell.mainNav')">
       <router-link v-for="option in discover" :key="option.key" :to="option.href" class="nav-link" :aria-current="selectedPath === option.key ? 'page' : undefined" :data-key="option.key" @click="option.key === 'home' && route.path === '/' && storeMain.doRefresh()"><span class="roll"><span :data-text="option.label">{{ option.label }}</span></span></router-link>
@@ -35,7 +35,8 @@ const { unreadMsgCount } = storeToRefs(storeMain);
 const { userInfo } = storeToRefs(storeUser);
 const { groups, menuOptions, selectedPath, hasUnreadMsg, accountMenu, onAccount, goHome, openCompose, triggerAuth } = useNavigation();
 
-const discover = computed(() => groups.value.find((group) => group.key === 'discover')?.items ?? []);
+// The digest is announced on the home page; on this line it would be one link too many.
+const discover = computed(() => (groups.value.find((group) => group.key === 'discover')?.items ?? []).filter((item) => item.key !== 'digest'));
 const canMessage = computed(() => menuOptions.value.some((option) => option.key === 'messages'));
 const menu = computed<MenuOption[]>(() => {
   const list: MenuOption[] = [];
@@ -50,11 +51,14 @@ const menu = computed<MenuOption[]>(() => {
 const select = (key: string) => { if (key === 'logout') void onAccount(key); else void router.push({ name: key }); };
 
 const clear = ref(false);
+const solid = ref(false);
 const scrolled = ref(false);
 function measure() {
   scrolled.value = window.scrollY > 8;
   // The opening plane on Home announces itself with data-plane.
   const plane = document.querySelector<HTMLElement>('[data-plane]');
+  // A plane that scrolls away with its words must not show them through the navigation.
+  solid.value = plane?.dataset.plane === 'solid' && scrolled.value;
   clear.value = !!plane && (document.querySelector('[data-plane-cover]')?.getBoundingClientRect().top ?? 0) > 72;
 }
 
@@ -75,7 +79,7 @@ onBeforeUnmount(() => { stop(); sized?.disconnect(); window.removeEventListener(
 </script>
 
 <style>
-.nav { position: fixed; z-index: var(--z-nav); top: 0; right: 0; left: 0; display: flex; align-items: center; gap: clamp(20px, 4vw, 64px); height: var(--nav-h); padding: 0 max(var(--gutter), calc(50vw - var(--content-max) / 2)); background: var(--surface); transition: background-color 260ms ease; view-transition-name: nav; } .nav.is-clear { background: transparent; }
+.nav { position: fixed; z-index: var(--z-nav); top: 0; right: 0; left: 0; display: flex; align-items: center; gap: clamp(20px, 4vw, 64px); height: var(--nav-h); padding: 0 max(var(--gutter), calc(50vw - var(--content-max) / 2)); background: var(--surface); transition: background-color 260ms ease; view-transition-name: nav; } .nav.is-clear { background: transparent; } .nav.is-clear.is-solid { background: var(--accent); }
 .nav-logo { display: inline-flex; flex: none; align-items: center; gap: 10px; min-height: 44px; } .nav-logo .mark { font-size: 38px; } .nav-logo .word { height: 25px; }
 .nav-main { position: relative; display: flex; align-items: stretch; align-self: stretch; gap: clamp(16px, 2.2vw, 34px); } .nav-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--label); font: 600 1rem / 1.3 var(--font); } .nav-line { position: absolute; bottom: 14px; left: 0; height: 3px; background: currentColor; transition: transform 620ms var(--tide), width 620ms var(--tide), opacity 160ms ease; pointer-events: none; }
 .nav-side { display: flex; align-items: center; gap: clamp(8px, 1.4vw, 20px); margin-left: auto; } .nav-search svg, .nav-mail svg { font-size: 22px; } .nav-mail { position: relative; justify-content: center; min-width: 44px; } .nav-mail b { position: absolute; top: 3px; left: 23px; min-width: 19px; padding: 3px 5px; border-radius: 20px; color: #fff; background: var(--label); font: 700 0.6875rem / 1.2 var(--font); text-align: center; } .nav-user { display: grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 50%; } .nav-user .s-avatar { transition: transform 420ms var(--ease-out); } .nav-user:hover .s-avatar { transform: scale(1.08); }

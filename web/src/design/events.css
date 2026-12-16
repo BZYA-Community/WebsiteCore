@@ -1,0 +1,5 @@
+/* Shared by the calendar, an event and the weekly digest; each can be the first page opened. */
+@keyframes ev-rise { from { clip-path: inset(100% 0 0); transform: translateY(0.12em); } to { clip-path: inset(-0.2em -0.2em -0.2em -0.2em); transform: none; } }
+.ev-when b { margin-right: 14px; padding: 3px 9px; color: #fff; background: var(--label); font-weight: 650; }
+.ev-quiet { padding: 40px 0; color: var(--label-2); font: var(--text-title-3); }
+.evd-wait { display: grid; gap: 20px; padding: 60px 0; }

@@ -1,0 +1,29 @@
+{
+  "title": "每周精选",
+  "issue": "第 {n} 周",
+  "draft": "草稿",
+  "kind": {
+    "post": "动态",
+    "project": "项目",
+    "column": "专栏"
+  },
+  "picture": "一张照片",
+  "earlier": "往期",
+  "empty": "第一期还在路上",
+  "emptyHint": "每周一整理上一周的好动态、新项目和新专栏。",
+  "gather": "整理上一周",
+  "nothingLeft": "这一期的内容已经不可见",
+  "titlePlaceholder": "给这一期起个标题",
+  "introPlaceholder": "写几句开场白",
+  "notePlaceholder": "为什么推荐",
+  "up": "上移",
+  "down": "下移",
+  "edit": "编辑这一期",
+  "editHint": "调整顺序、写推荐语，第一条会作为头条。",
+  "publish": "发布",
+  "published": "已发布，首页会出现入口",
+  "withdraw": "撤回",
+  "isDraft": "草稿，只有管理员看得到",
+  "isPublic": "已发布",
+  "read": "读这一期"
+}
