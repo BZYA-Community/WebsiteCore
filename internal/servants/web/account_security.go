@@ -58,12 +58,11 @@ type securityUser struct {
 }
 
 type securityTicket struct {
-	UID        int64                 `json:"uid,omitempty"`
-	Salt       string                `json:"salt,omitempty"`
-	IRCAccount string                `json:"irc_account,omitempty"`
-	Session    *webauthn.SessionData `json:"session,omitempty"`
-	Label      string                `json:"label,omitempty"`
-	Seed       []byte                `json:"seed,omitempty"`
+	UID     int64                 `json:"uid,omitempty"`
+	Salt    string                `json:"salt,omitempty"`
+	Session *webauthn.SessionData `json:"session,omitempty"`
+	Label   string                `json:"label,omitempty"`
+	Seed    []byte                `json:"seed,omitempty"`
 }
 
 type securityProof struct {
@@ -300,11 +299,6 @@ func (s *accountSecurity) finishTOTPLogin(c *gin.Context) (any, error) {
 		user, err := lockSecurityUser(tx, data.UID, &data.Salt)
 		if err != nil {
 			return err
-		}
-		if data.IRCAccount != "" {
-			if err := verifyIRCLink(tx, user.ID, data.IRCAccount); err != nil {
-				return err
-			}
 		}
 		factor, err := findTOTP(tx, user.ID)
 		if err != nil {

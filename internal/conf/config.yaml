@@ -271,13 +271,6 @@ codeberg_oauth:
   callback_url: ""
   client_secret_file: ""
 
-irc_login:
-  enabled: false
-  nickname: ""
-  account: ""
-  password_file: ""
-  realname: ""
-
 github_network:
   dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
   public_proxies: ['https://gh-proxy.org']

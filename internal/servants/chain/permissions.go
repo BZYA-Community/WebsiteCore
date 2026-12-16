@@ -41,8 +41,7 @@ var routeRules = func() map[string]routeRule {
 		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
 		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove",
 		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink",
-		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink",
-		"GET /v1/user/irc", "POST /v1/user/irc/start", "POST /v1/user/irc/finish", "POST /v1/user/irc/unlink"} {
+		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink"} {
 		rules[route] = routeRule{Login: true}
 	}
 	for _, route := range []string{

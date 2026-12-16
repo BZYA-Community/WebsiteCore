@@ -19,8 +19,6 @@ type VersionResp struct {
 type SiteProfileResp struct {
 	GitHubOAuthAvailable         bool                      `json:"github_oauth_available"`
 	CodebergOAuthAvailable       bool                      `json:"codeberg_oauth_available"`
-	IRCLoginConfigured           bool                      `json:"irc_login_configured"`
-	IRCLoginAvailable            bool                      `json:"irc_login_available"`
 	PasskeyAvailable             bool                      `json:"passkey_available"`
 	TOTPAvailable                bool                      `json:"totp_available"`
 	WriteCaptcha                 *postcaptcha.PublicConfig `json:"write_captcha"`

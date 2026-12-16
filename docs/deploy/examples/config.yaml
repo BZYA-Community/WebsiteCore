@@ -87,13 +87,6 @@ codeberg_oauth:
   callback_url: "" # http://127.0.0.1:8008/v1/auth/codeberg/callback
   client_secret_file: "" # filesystem path, e.g. custom/codeberg-oauth.secret
 
-irc_login:
-  enabled: false
-  nickname: ""
-  account: ""
-  password_file: ""
-  realname: ""
-
 github_network:
   dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
   public_proxies: ['https://gh-proxy.org']

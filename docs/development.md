@@ -112,9 +112,8 @@ Set these environment variables before building the frontend, or put them in `we
 | --- | --- | --- |
 | `VITE_ISSUES_URL` | Report a bug | [WebsiteCore Issues](https://github.com/BZYA-Community/WebsiteCore/issues) |
 | `VITE_STATUS_URL` | Service status | [Starisle service status](https://status.aiyf.org.cn/) |
-| `VITE_IRC_URL` | IRC channel | [「#starisle」 on Libera.Chat](https://web.libera.chat/#starisle) |
 
-The links appear as text in the desktop right rail, with a navigation drawer fallback on mobile. Use absolute HTTP or HTTPS URLs without embedded credentials. An unset, blank, or invalid value uses the default destination. Quote URLs with a fragment in dotenv files, for example `VITE_IRC_URL="https://web.libera.chat/#starisle"`. For an embedded deployment, rebuild the binary after rebuilding the frontend.
+The links appear as text in the desktop right rail, with a navigation drawer fallback on mobile. Use absolute HTTP or HTTPS URLs without embedded credentials. An unset, blank, or invalid value uses the default destination. For an embedded deployment, rebuild the binary after rebuilding the frontend.
 
 ## Testing
 

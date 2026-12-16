@@ -54,8 +54,6 @@ func RouteWeb(e *gin.Engine) {
 	registerAccountOAuth(e, githubAuth)
 	codebergAuth := newCodebergOAuth(security)
 	registerAccountOAuth(e, codebergAuth)
-	ircAuth := newIRCLogin(security)
-	registerIRCLogin(e, ircAuth)
 	registerPublicMedia(e, _oss)
 	registerCustomUI(e, conf.MustGormDB())
 	registerUIBundle(e, conf.MustGormDB(), conf.WebServerSetting.MessageStreamOrigins)
@@ -66,7 +64,7 @@ func RouteWeb(e *gin.Engine) {
 	api.RegisterPubServant(e, newPubSrv(ds, security))
 	api.RegisterTrendsServant(e, newTrendsSrv(ds))
 	api.RegisterFollowshipServant(e, newFollowshipSrv(ds))
-	api.RegisterSiteServant(e, newSiteSrv(_siteSettings, security, githubAuth, codebergAuth, ircAuth))
+	api.RegisterSiteServant(e, newSiteSrv(_siteSettings, security, githubAuth, codebergAuth))
 	// shedule jobs if need
 	scheduleJobs()
 	scheduleReviewJobs()
