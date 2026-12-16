@@ -23,5 +23,7 @@
   ],
   "start_url": "/",
   "scope": "/",
-  "display": "standalone"
+  "display": "standalone",
+  "theme_color": "#bff09d",
+  "background_color": "#ffffff"
 }
