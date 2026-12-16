@@ -1,102 +1,74 @@
 <template>
-    <n-card :title="t('opsTools.title')" size="small" class="ops-card">
-        <div class="ops-row">
-            <div>
-                <div class="ops-name">{{ t('opsTools.cache.title') }}</div>
-                <div class="ops-description">{{ t('opsTools.cache.description') }}</div>
-            </div>
-            <n-button secondary :loading="refreshing" :disabled="refreshing" @click="refreshCache">
-                {{ t('opsTools.cache.action') }}
-            </n-button>
-        </div>
-        <div class="ops-row">
-            <div>
-                <div class="ops-name">{{ t('opsTools.sql.title') }}</div>
-                <div class="ops-description">
-                    {{ t(sqlEnabled ? 'opsTools.sql.description' : 'opsTools.sql.disabled') }}
+    <div class="ops">
+        <h2 class="ops-title lift"><span>{{ t('opsTools.title') }}</span></h2>
+        <div class="ops-rows">
+            <div class="ops-row">
+                <div class="ops-text">
+                    <h3>{{ t('opsTools.cache.title') }}</h3>
+                    <p>{{ t('opsTools.cache.description') }}</p>
                 </div>
+                <SButton size="lg" :loading="refreshing" @click="askRefreshCache">{{ t('opsTools.cache.action') }}</SButton>
             </div>
-            <n-button secondary :disabled="!sqlEnabled" @click="sqlOpen = true">
-                {{ t('opsTools.sql.open') }}
-            </n-button>
+            <div class="ops-row">
+                <div class="ops-text">
+                    <h3>{{ t('opsTools.sql.title') }}</h3>
+                    <p>{{ t(sqlEnabled ? 'opsTools.sql.description' : 'opsTools.sql.disabled') }}</p>
+                </div>
+                <SButton size="lg" variant="prominent" :disabled="!sqlEnabled" @click="sqlOpen = true">{{ t('opsTools.sql.open') }}</SButton>
+            </div>
         </div>
-    </n-card>
+    </div>
 
-    <n-modal
-        v-model:show="sqlOpen"
-        preset="card"
-        :title="t('opsTools.sql.title')"
-        :mask-closable="false"
-        :closable="!running"
-        :close-on-esc="!running"
-        class="sql-dialog"
-    >
-        <n-space vertical :size="12">
-            <n-radio-group v-model:value="mode" name="ops-sql-mode" :disabled="running">
-                <n-radio-button value="read">{{ t('opsTools.sql.read') }}</n-radio-button>
-                <n-radio-button value="write">{{ t('opsTools.sql.write') }}</n-radio-button>
-            </n-radio-group>
-            <sql-workbench-editor v-if="sqlOpen" v-model="statement" :label="t('opsTools.sql.statement')" />
-            <n-space justify="end">
-                <n-popconfirm v-if="mode === 'write'" @positive-click="execute('write')">
-                    <template #trigger>
-                        <n-button type="warning" :loading="running" :disabled="!statement.trim() || running">
-                            {{ t('opsTools.sql.execute') }}
-                        </n-button>
-                    </template>
-                    {{ t('opsTools.sql.confirm') }}
-                </n-popconfirm>
-                <n-button
-                    v-else
-                    type="primary"
-                    :loading="running"
-                    :disabled="!statement.trim() || running"
-                    @click="execute('read')"
-                >
-                    {{ t('opsTools.sql.execute') }}
-                </n-button>
-            </n-space>
-            <n-alert v-if="failure" type="error" role="alert">
-                {{ failure }}
-            </n-alert>
+    <SSheet v-model:show="sqlOpen" :title="t('opsTools.sql.title')" :width="1120" :closable="!running" :mask-closable="false">
+        <div class="stack">
+            <div class="row between wrap">
+                <SSegmented :value="mode" :options="modes" :disabled="running" :label="t('opsTools.sql.modeLabel')" @update:value="mode = $event as SQLMode" />
+                <span v-if="mode === 'read'" class="footnote ops-keys">{{ t('opsTools.sql.hint') }}</span>
+            </div>
+            <Transition name="expand"><div v-if="mode === 'write'"><div><SNotice tone="orange">{{ t('opsTools.sql.writeWarning') }}</SNotice></div></div></Transition>
+            <sql-workbench-editor
+                v-if="sqlOpen" v-model="statement" :label="t('opsTools.sql.statement')"
+                @keydown.capture.ctrl.enter.stop.prevent="mode === 'read' && execute('read')"
+                @keydown.capture.meta.enter.stop.prevent="mode === 'read' && execute('read')"
+            />
+            <SNotice v-if="failure" tone="red">{{ failure }}</SNotice>
             <template v-if="result">
-                <div role="status" class="ops-description">
+                <p role="status" class="ops-status">
                     {{ t('opsTools.sql.result', { returned: result.rows.length, affected: result.rows_affected }) }}
                     <span v-if="result.truncated">{{ t('opsTools.sql.truncated') }}</span>
-                </div>
-                <div v-if="result.columns.length" class="sql-table" tabindex="0">
-                    <n-table size="small" :single-line="false">
-                        <thead>
-                            <tr>
-                                <th v-for="(column, index) in result.columns" :key="index" scope="col">
-                                    {{ column }}
-                                </th>
-                            </tr>
-                        </thead>
+                </p>
+                <div v-if="result.columns.length" class="ops-result" tabindex="0" role="region" :aria-label="t('opsTools.sql.title')">
+                    <table>
+                        <thead><tr><th v-for="(column, index) in result.columns" :key="index" scope="col">{{ column }}</th></tr></thead>
                         <tbody>
                             <tr v-for="(row, index) in result.rows" :key="index">
-                                <td v-for="(cell, column) in row" :key="column">
-                                    <i v-if="cell === null">NULL</i>
-                                    <span v-else>{{ cell }}</span>
-                                </td>
+                                <td v-for="(cell, column) in row" :key="column"><i v-if="cell === null" :aria-label="t('opsTools.sql.null')">NULL</i><template v-else>{{ cell }}</template></td>
                             </tr>
                         </tbody>
-                    </n-table>
+                    </table>
                 </div>
             </template>
-        </n-space>
-    </n-modal>
+        </div>
+        <template #footer>
+            <SConfirm v-if="mode === 'write'" :positive-text="t('opsTools.sql.execute')" @positive-click="execute('write')">
+                <template #trigger><SButton variant="prominent" tone="danger" :loading="running" :disabled="!statement.trim()">{{ t('opsTools.sql.execute') }}</SButton></template>
+                {{ t('opsTools.sql.confirm') }}
+            </SConfirm>
+            <SButton v-else variant="prominent" :loading="running" :disabled="!statement.trim()" @click="execute('read')">{{ t('opsTools.sql.execute') }}</SButton>
+        </template>
+    </SSheet>
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useMessage } from 'naive-ui';
+import { useDialog, useMessage } from '@/ui';
 import { request } from '@/utils/request';
 
 const SqlWorkbenchEditor = defineAsyncComponent(() => import('./sql-workbench-editor.vue'));
 const { t } = useI18n();
 const message = useMessage();
+const dialog = useDialog();
 
 type SQLMode = 'read' | 'write';
 type SQLInput = { mode: SQLMode; statement: string; confirmed: boolean };
@@ -111,6 +83,10 @@ const statement = ref('');
 const running = ref(false);
 const result = ref<SQLResult>();
 const failure = ref('');
+const modes = computed(() => [
+    { value: 'read', label: t('opsTools.sql.read') },
+    { value: 'write', label: t('opsTools.sql.write') },
+]);
 
 onMounted(async () => {
     try {
@@ -120,6 +96,17 @@ onMounted(async () => {
         // The request wrapper displays the error.
     }
 });
+
+function askRefreshCache() {
+    dialog.warning({
+        title: t('opsTools.cache.action'),
+        content: t('opsTools.cache.confirm'),
+        positiveText: t('opsTools.cache.action'),
+        negativeText: t('common.cancel'),
+        danger: false,
+        onPositiveClick: () => { void refreshCache(); },
+    });
+}
 
 async function refreshCache() {
     if (refreshing.value) return;
@@ -168,45 +155,14 @@ async function execute(commandMode: SQLMode) {
 }
 </script>
 
-<style scoped>
-.ops-card {
-    margin-block-end: 16px;
-}
-
-.ops-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding-block: 10px;
-}
-
-.ops-row + .ops-row {
-    border-block-start: 1px solid var(--n-border-color);
-}
-
-.ops-name {
-    font-weight: 600;
-}
-
-.ops-description {
-    opacity: 0.8;
-    font-size: 0.9em;
-}
-
-.sql-dialog {
-    width: min(840px, calc(100vw - 28px));
-}
-
-.sql-table {
-    max-height: 260px;
-    overflow: auto;
-}
-
-.sql-table td {
-    min-width: 5rem;
-    max-width: 32rem;
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-}
+<style>
+.ops-title { padding-bottom: 18px; border-bottom: 1px solid var(--label); margin: 12px 0 0; font: var(--text-title-1); letter-spacing: -0.035em; }
+.ops-row { display: flex; align-items: center; gap: clamp(24px, 4vw, 72px); padding: 36px 0; border-bottom: 1px solid var(--line); } .ops-row .s-btn { flex: none; }
+.ops-text { flex: 1; min-width: 0; } .ops-text h3 { font: 750 clamp(1.5rem, 1.2rem + 1vw, 2.125rem) / 1.2 var(--font-display); letter-spacing: -0.03em; } .ops-text p { max-width: 34em; margin-top: 8px; color: var(--label-2); font: var(--text-body); }
+.ops-status { font: 600 1.0625rem / 1.5 var(--font); }
+.ops-result { max-height: min(380px, 40dvh); overflow: auto; border-top: 1px solid var(--label); border-bottom: 1px solid var(--line); }
+.ops-result table { min-width: 100%; font: 0.875rem / 1.5 var(--font-mono); } .ops-result th { position: sticky; top: 0; padding: 12px 28px 12px 0; background: var(--surface); box-shadow: 0 1px var(--line-strong); text-align: start; white-space: nowrap; font-weight: 700; }
+.ops-result td { min-width: 5rem; max-width: 32rem; padding: 10px 28px 10px 0; border-top: 1px solid var(--line); vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; } .ops-result tbody tr:hover { background: var(--accent); } .ops-result td i { color: var(--label-3); font-style: normal; } .ops-result tr:hover td i { color: var(--label); }
+@media (max-width: 700px) { .ops-row { flex-direction: column; align-items: flex-start; gap: 18px; padding: 26px 0; } .ops-title { margin-top: 0; } }
+@media (pointer: coarse) { .ops-keys { display: none; } }
 </style>
