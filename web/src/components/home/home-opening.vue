@@ -49,8 +49,9 @@ const toStory = (post: Item.PostProps): Story | undefined => {
   const image = post.contents.find((item) => Number(item.type) === 3);
   if (!image) return undefined;
   const text = post.contents.filter((item) => [1, 2].includes(Number(item.type))).map((item) => item.content).join(' ').replace(/[#＃][^\s#＃]+/g, '').trim();
-  // A rendition large enough for the stage, not the camera original.
-  const size = import.meta.env.VITE_TWEET_IMAGE_THUMBNAIL.replace('w_300,h_300', 'w_1600,h_1200');
+  // A rendition large enough for the stage on this screen, not the camera original.
+  const wide = window.innerWidth * Math.min(window.devicePixelRatio || 1, 2);
+  const size = import.meta.env.VITE_TWEET_IMAGE_THUMBNAIL.replace('w_300,h_300', wide <= 900 ? 'w_800,h_600' : wide <= 1300 ? 'w_1200,h_900' : 'w_1600,h_1200');
   return { id: post.id, src: image.content + size, text: text || post.user.nickname, name: post.user.nickname, avatar: post.user.avatar };
 };
 // A picture is shown only once it is decoded, so the curtain never opens on nothing.

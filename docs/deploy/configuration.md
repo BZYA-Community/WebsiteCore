@@ -152,7 +152,7 @@ The operator can update the same list live from the admin settings page. HTTP li
 | `LocalOSS` | `SavePath`, `Secure`, `Bucket`, `Domain` |
 | `AliOSS` | `Endpoint`, `AccessKeyID`, `AccessKeySecret`, `Bucket`, `Domain` |
 
-All of these are also manageable from the admin UI (storage group). `LocalOSS.SavePath` defaults to `custom/data/paopao-ce/oss` relative to the working directory — back this directory up. When no storage feature is enabled, `LocalOSS` is used automatically. Full setup guide — including AliOSS bucket/CORS preparation and browser-direct uploads — is in [object-storage.md](object-storage.md).
+All of these are also manageable from the admin UI (storage group). `LocalOSS.SavePath` defaults to `custom/data/paopao-ce/oss` relative to the working directory — back this directory up. With `LocalOSS` the server makes the smaller picture sizes the frontend asks for and keeps them in `SavePath/.thumbnails`; that folder can be deleted at any time and needs no backup. When no storage feature is enabled, `LocalOSS` is used automatically. Full setup guide — including AliOSS bucket/CORS preparation and browser-direct uploads — is in [object-storage.md](object-storage.md).
 
 ### SMS (`SmsAliyun`)
 

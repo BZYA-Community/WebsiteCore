@@ -5,9 +5,11 @@
 package localoss
 
 import (
+	"errors"
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -90,6 +92,9 @@ func serveLocalOSSObject(c *gin.Context, savePath string) {
 	}
 	f, err := storage.OpenLocalObject(savePath, strings.TrimPrefix(objectPath, "/"))
 	if err != nil {
+		if !privateObject && errors.Is(err, os.ErrNotExist) {
+			dropThumbnails(savePath, objectPath)
+		}
 		c.String(http.StatusNotFound, "not found")
 		return
 	}
@@ -121,6 +126,22 @@ func serveLocalOSSObject(c *gin.Context, savePath string) {
 		// Object names are random and never reused. Browsers may keep a picture;
 		// shared caches may not, so a removed one does not linger outside.
 		c.Header("Cache-Control", "private, max-age=2592000, immutable")
+	}
+	if spec, wanted := parseThumbnail(c.Query("x-oss-process")); wanted && !privateObject && strings.HasPrefix(contentType, "image/") {
+		if small, ok := openThumbnail(savePath, objectPath, f, info.Size(), spec); ok {
+			defer small.Close()
+			c.Header("Content-Type", "image/jpeg")
+			if !strings.HasPrefix(contentType, "image/jpeg") {
+				// Pictures with transparency stay PNG; let the bytes decide.
+				c.Writer.Header().Del("Content-Type")
+			}
+			http.ServeContent(c.Writer, c.Request, "", info.ModTime(), small)
+			return
+		}
+		if _, err = f.Seek(0, io.SeekStart); err != nil {
+			c.String(http.StatusInternalServerError, "read failed")
+			return
+		}
 	}
 	if filename != "" || privateDownload || activeContent {
 		if filename == "" {
