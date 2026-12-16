@@ -1,17 +1,20 @@
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
-import { getCustomUI, updateCustomUI, type CustomUIPreference } from '@/api/custom-ui';
+import { getCustomUI, updateCustomUI, type CustomUIConfig, type CustomUIPreference } from '@/api/custom-ui';
 import { useStoreUser } from '@/store/user';
 
 export const useStoreCustomUI = defineStore('custom-ui', () => {
   const user = useStoreUser();
   const preference = ref<CustomUIPreference>({ config: null, shared: false });
+  /** Unsaved draft shown live while editing; undefined when nobody is editing. */
+  const preview = ref<CustomUIConfig | null>();
   const loading = ref(false);
   let generation = 0;
 
   watch([() => user.userInfo.id, () => user.needsPhoneVerification], async ([uid, needsPhone]) => {
     const request = ++generation;
     preference.value = { config: null, shared: false };
+    preview.value = undefined;
     loading.value = Boolean(uid && !needsPhone);
     if (!uid || needsPhone) return;
     try {
@@ -28,5 +31,5 @@ export const useStoreCustomUI = defineStore('custom-ui', () => {
     if (request === generation) preference.value = current;
   }
 
-  return { preference, loading, save };
+  return { preference, preview, loading, save };
 });

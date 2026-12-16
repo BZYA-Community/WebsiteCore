@@ -1,5 +1,5 @@
 import { useRouter } from 'vue-router';
-import { useDialog } from "naive-ui";
+import { useDialog } from '@/ui';
 import { Api } from "../utils/request";
 import { useStoreUser } from '@/store/user';
 import i18n from '@/locales';

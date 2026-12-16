@@ -2,7 +2,6 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import { useStoreUser } from '@/store/user';
 import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
-import { useStoreUIBundle } from '@/store/uiBundle';
 
 const routes = [
   { path: '/columns', name: 'columns', meta: { titleKey: 'nav.columns' }, component: () => import('@/views/Columns.vue') },
@@ -126,12 +125,6 @@ const routes = [
     component: () => import('@/views/Setting.vue'),
   },
   {
-    path: '/personal-frontend',
-    name: 'personal-frontend',
-    meta: { titleKey: 'uiBundle.pageTitle', hideSidebar: true },
-    component: () => import('@/views/PersonalFrontend.vue'),
-  },
-  {
     path: '/admin/settings',
     name: 'admin-settings',
     meta: {
@@ -191,20 +184,24 @@ const routes = [
   },
 ];
 
+const loadHome = () => import('@/views/Home.vue');
+// Most visits begin here; ask for the page before the session check that precedes it.
+if (/^#?\/?(\?|$)/.test(window.location.hash)) void loadHome().catch(() => {});
+
 const router = createRouter({
   history: createWebHashHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
-    if (['courses', 'course', 'projects', 'project'].includes(String(to.name)) || ['courses', 'course', 'projects', 'project'].includes(String(from.name))) {
-      return savedPosition || { top: 0 };
-    }
+    if (savedPosition) return savedPosition;
+    // Filters and tabs kept in the query string leave the reader where they are.
+    if (to.path === from.path && to.query.id === from.query.id) return;
+    return { top: 0 };
   },
 });
 
 export const routePermissions: Record<string, string[]> = {
   home: ['post.view'], post: ['post.view'], topic: ['post.view'], user: ['post.view'],
   projects: ['post.view'], project: ['post.view'],
-  'personal-frontend': ['post.view'],
   'image-host': ['image_host.upload'],
   'compose-md': ['post.create'], courses: ['course.catalog'], course: ['course.view'],
   collection: ['community.interact'], following: ['community.interact'],
@@ -227,21 +224,17 @@ router.beforeEach(async (to) => {
   if (to.name === 'course' && !user.hasPermission('course.view') && user.hasPermission('course.catalog')) {
     return { name: 'courses', query: { course: to.query.id } };
   }
-  if ((String(to.name).startsWith('admin-') || ['profile', 'setting', 'personal-frontend', 'messages', 'collection', 'following', 'compose-md', 'image-host'].includes(String(to.name))) && !user.userLogined) {
+  if ((String(to.name).startsWith('admin-') || ['profile', 'setting', 'messages', 'collection', 'following', 'compose-md', 'image-host'].includes(String(to.name))) && !user.userLogined) {
     useStoreMain().triggerAuth(true);
     useStoreMain().triggerAuthKey('signin');
     return { name: 'home' };
   }
   const required = routePermissions[String(to.name)];
   const forbidden = required && !user.hasAnyPermission(required);
-  if (user.needsPhoneVerification && (forbidden || to.name === 'personal-frontend')) {
+  if (user.needsPhoneVerification && forbidden) {
     return { name: 'setting', query: { onboarding: 'phone' } };
   }
   if (forbidden) return { name: '404' };
-  if (user.userLogined && !user.needsPhoneVerification && to.name === 'home' && !to.hash && Object.keys(to.query).length === 0) {
-    const bundle = await useStoreUIBundle().ensureLoaded();
-    if (bundle?.default_home) return { name: 'personal-frontend' };
-  }
   return true;
 });
 
