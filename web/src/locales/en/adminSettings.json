@@ -1,12 +1,11 @@
 {
-  "title": "System Settings",
+  "title": "System settings",
   "alert": {
-    "pendingRestart": "Some settings have been saved but require a service restart to take effect. Settings marked with 「Pending Restart」 are still using their previous values."
+    "pendingRestart": "{count} saved settings take effect after a service restart. The old values are still in use.",
+    "review": "Review"
   },
   "empty": "No settings to display",
-  "itemCount": "{count} settings",
-  "sectionCount": "{count} items",
-  "inactiveTitle": "Inactive Settings ({count})",
+  "inactiveTitle": "Inactive",
   "tag": {
     "smsConfigured": "SMS configured",
     "secret": "Secret",
@@ -15,9 +14,13 @@
     "inactive": "Inactive"
   },
   "label": {
-    "currentStatus": "Current Status: ",
-    "bootstrapBaseline": "Bootstrap Baseline: ",
-    "currentEffective": "Currently Effective: "
+    "currentStatus": "Saved value",
+    "bootstrapBaseline": "Startup value",
+    "currentEffective": "In effect now",
+    "key": "Key",
+    "mode": "Takes effect",
+    "source": "Source",
+    "details": "Details for {label}"
   },
   "group": {
     "web": "Web Site",
@@ -25,7 +28,8 @@
     "search": "Search Capabilities",
     "storage": "Object Storage",
     "notifications": "Notification Services",
-    "payments": "Payment Services"
+    "payments": "Payment Services",
+    "audit": "Content review"
   },
   "section": {
     "profile": "Site Profile",
@@ -64,8 +68,9 @@
     "disabled": "Disabled"
   },
   "placeholder": {
-    "secretInput": "Leave empty to keep current value, enter to replace",
-    "inputValue": "Enter configuration value"
+    "secretInput": "Leave empty to keep",
+    "inputValue": "Enter configuration value",
+    "listInput": "Type and press Enter to add"
   },
   "hint": {
     "smsInactive": "Fill in all four Alibaba Cloud SMS fields, save, and restart the backend. The status does not verify delivery.",
@@ -76,15 +81,262 @@
     "pendingRestart": "New settings have been saved, but the service is still using the old values. A restart will apply the saved configuration.",
     "restartRequired": "Changes will be written to admin override values but require a service restart to take effect.",
     "live": "Changes will immediately refresh the configuration state in the current service.",
-    "inactiveSection": "This feature or capability is not enabled, so this setting does not participate in current runtime behavior."
+    "clamp": "Above the limit. It will be saved as {limit}.",
+    "numberRequired": "Enter a number.",
+    "inactivePane": "These features are off, so their settings are view only. Enable them in the server configuration and restart to edit them here."
   },
   "action": {
-    "resetUnsaved": "Reset Unsaved Changes",
-    "saveConfig": "Save Configuration"
+    "resetUnsaved": "Undo all",
+    "saveConfig": "Save"
   },
   "msg": {
     "invalidNumber": "{label}: Please enter a valid value",
     "noChanges": "No changes to save",
-    "saveSuccess": "Saved {count} settings"
+    "saveSuccess": "Saved {count} settings",
+    "reverted": "All changes undone"
+  },
+  "emptyHint": "The server returned no settings. Check its version, then reload.",
+  "loadFailed": "Settings could not be loaded",
+  "loadFailedHint": "The network may be down or the service may be restarting. Try again shortly.",
+  "nav": {
+    "label": "Setting groups",
+    "pending": "Pending restart",
+    "ops": "Operations"
+  },
+  "search": {
+    "placeholder": "Search settings",
+    "result": "{count} found",
+    "empty": "No results for “{query}”",
+    "emptyHint": "Try a shorter word, or search by key, such as app.max_page_size.",
+    "clear": "Clear search"
+  },
+  "option": {
+    "public": "Public",
+    "following": "Followers",
+    "private": "Only me"
+  },
+  "bar": {
+    "changes": "{count} unsaved changes",
+    "restart": "{count} need a restart",
+    "review": "Review changes",
+    "secretChanged": "Will be replaced",
+    "revertOne": "Undo change to {label}",
+    "region": "Unsaved changes"
+  },
+  "leave": {
+    "title": "Discard unsaved changes?",
+    "content": "{count} changes have not been saved and will be lost if you leave.",
+    "discard": "Discard",
+    "stay": "Keep editing"
+  },
+  "field": {
+    "web_profile": {
+      "enable_trends_bar": {
+        "label": "Trends bar",
+        "desc": "Only affects older frontends; the new home page no longer uses it."
+      },
+      "allow_tweet_attachment": {
+        "label": "Allow attachments",
+        "desc": "Let members attach files to posts."
+      },
+      "allow_tweet_video": {
+        "label": "Allow videos",
+        "desc": "Let members upload videos to posts."
+      },
+      "allow_user_register": {
+        "label": "Open registration",
+        "desc": "Controlled by the server YAML; view only."
+      },
+      "allow_phone_bind": {
+        "label": "Phone binding",
+        "desc": "Controlled by the server YAML; view only."
+      },
+      "default_tweet_max_length": {
+        "label": "Post length limit",
+        "desc": "Maximum characters in one post."
+      },
+      "tweet_web_ellipsis_size": {
+        "label": "Web fold length",
+        "desc": "Feed posts longer than this are folded on the web. Cannot exceed the post length limit."
+      },
+      "tweet_mobile_ellipsis_size": {
+        "label": "Mobile fold length",
+        "desc": "Feed posts longer than this are folded on phones. Cannot exceed the post length limit."
+      },
+      "default_tweet_visibility": {
+        "label": "Default visibility",
+        "desc": "Who sees new posts by default. Authors can still change it."
+      },
+      "default_msg_loop_interval": {
+        "label": "Message polling interval",
+        "desc": "How often to check for unread messages, in milliseconds."
+      },
+      "copyright_top": {
+        "label": "Copyright text",
+        "desc": "Copyright line in the footer."
+      },
+      "copyright_left": {
+        "label": "Footer left text",
+        "desc": "Text or link label on the left of the footer."
+      },
+      "copyright_left_link": {
+        "label": "Footer left link",
+        "desc": "Leave empty to show plain text."
+      },
+      "copyright_right": {
+        "label": "Footer right text",
+        "desc": "Text or link label on the right of the footer."
+      },
+      "copyright_right_link": {
+        "label": "Footer right link",
+        "desc": "Leave empty to show plain text."
+      },
+      "trusted_external_domains": {
+        "label": "Trusted external domains",
+        "desc": "HTTPS links to these domains and their subdomains skip the leaving-site warning."
+      }
+    },
+    "github_oauth": {
+      "enabled": {
+        "label": "GitHub sign-in",
+        "desc": "Allow sign-in, registration and account linking through GitHub."
+      },
+      "client_id": {
+        "label": "Client ID",
+        "desc": "Client ID of your GitHub OAuth App."
+      },
+      "callback_url": {
+        "label": "Callback URL",
+        "desc": "Must match the OAuth App exactly, including /v1/auth/github/callback."
+      },
+      "client_secret_file": {
+        "label": "Client Secret file",
+        "desc": "Set github_oauth.client_secret_file in the server YAML. Its contents stay on the server."
+      },
+      "available": {
+        "label": "GitHub sign-in availability",
+        "desc": "Whether the running server has loaded a complete OAuth configuration."
+      }
+    },
+    "app": {
+      "max_comment_count": {
+        "label": "Comments per post",
+        "desc": "Maximum comments allowed on one post."
+      },
+      "default_page_size": {
+        "label": "Default page size",
+        "desc": "Items loaded per page by default. Cannot exceed the page size limit."
+      },
+      "max_page_size": {
+        "label": "Page size limit",
+        "desc": "Most items a single request can return."
+      },
+      "max_captcha_times": {
+        "label": "Verification code limit",
+        "desc": "How many verification codes can be requested."
+      }
+    },
+    "tweet_search": {
+      "max_update_qps": {
+        "label": "Index update rate",
+        "desc": "Maximum search index updates per second."
+      },
+      "min_worker": {
+        "label": "Index workers",
+        "desc": "Background workers that update the search index."
+      }
+    },
+    "meili": {
+      "host": {
+        "label": "Host",
+        "desc": "Meilisearch host and port."
+      },
+      "index": {
+        "label": "Index name",
+        "desc": "Index that stores post data."
+      },
+      "api_key": {
+        "label": "API key",
+        "desc": "Key used to access Meilisearch."
+      },
+      "secure": {
+        "label": "Use HTTPS",
+        "desc": "Connect to Meilisearch over HTTPS."
+      }
+    },
+    "object_storage": {
+      "retain_in_days": {
+        "label": "Temporary file retention",
+        "desc": "Days before temporary files are removed."
+      },
+      "temp_dir": {
+        "label": "Temporary directory",
+        "desc": "Directory or prefix for temporary files."
+      }
+    },
+    "local_oss": {
+      "save_path": {
+        "label": "Storage path",
+        "desc": "Where files are kept on the server."
+      },
+      "secure": {
+        "label": "Use HTTPS",
+        "desc": "Generate HTTPS file URLs."
+      },
+      "bucket": {
+        "label": "Bucket",
+        "desc": "Folder name used for local storage."
+      },
+      "domain": {
+        "label": "Public domain",
+        "desc": "Domain used to serve files."
+      }
+    },
+    "alioss": {
+      "endpoint": {
+        "label": "Endpoint",
+        "desc": "AliOSS region endpoint."
+      },
+      "access_key_id": {
+        "label": "AccessKey ID",
+        "desc": "AliOSS AccessKey ID."
+      },
+      "access_key_secret": {
+        "label": "AccessKey Secret",
+        "desc": "AliOSS AccessKey Secret."
+      },
+      "bucket": {
+        "label": "Bucket",
+        "desc": "AliOSS bucket name."
+      },
+      "domain": {
+        "label": "Public domain",
+        "desc": "Domain used to serve files."
+      }
+    },
+    "sms_aliyun": {
+      "access_key_id": {
+        "label": "AccessKey ID",
+        "desc": "AccessKey ID of a RAM user that can only send SMS."
+      },
+      "access_key_secret": {
+        "label": "AccessKey Secret",
+        "desc": "AccessKey Secret of the RAM user. Stored encrypted."
+      },
+      "sign_name": {
+        "label": "SMS signature",
+        "desc": "An approved signature, exactly as shown in the SMS console."
+      },
+      "template_code": {
+        "label": "SMS template code",
+        "desc": "An approved template starting with SMS_, using the variable named code."
+      }
+    },
+    "audit": {
+      "enabled": {
+        "label": "Review before publishing",
+        "desc": "Posts from regular members go public only after approval. Mentors and managers are exempt."
+      }
+    }
   }
 }

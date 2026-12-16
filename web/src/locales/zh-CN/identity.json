@@ -1,12 +1,10 @@
 {
-  "title": "身份组与权限",
-  "help": "身份组权限合并生效，组配置受操作者自身权限约束。管理员可以为其他用户分配默认审核员身份，并通过审核查看权限监督队列。审核任务只分配给具有审核权限的非管理账号。运维账号独立于身份组。",
-  "groupCount": "共 {count} 个身份组",
+  "help": "一位用户可以同时属于多个身份组，权限会合并生效。你只能授予自己拥有的权限，运维账号不属于任何身份组。",
   "create": "创建身份组",
   "edit": "编辑身份组",
-  "builtin": "默认身份组",
+  "builtin": "系统默认",
   "permissionCount": "{count} 项权限",
-  "deleteConfirm": "确定删除「{name}」？仍有成员的身份组无法删除，请先调整成员。",
+  "deleteConfirm": "删除后不能恢复。仍有成员的身份组无法删除，请先调整成员。",
   "name": "身份组名称",
   "key": "身份组标识",
   "keyHint": "小写字母开头，可包含数字和下划线",
@@ -24,7 +22,6 @@
   "membershipHelp": "游客或道友基础身份由系统自动确定。可在此选择额外的身份组，权限按各组的并集生效。",
   "operatorSeparate": "运维账号不属于任何身份组，无法在此页面分配或撤销运维身份。",
   "selfReadonly": "为避免丢失管理权限，不能在此修改自己的身份组。",
-  "selectGroups": "选择身份组",
   "accessDenied": "当前身份没有执行此操作的权限。",
   "guestHint": "你的账号尚未完成验证，当前为游客身份。完成邮箱/手机验证后即可获得发帖与评论权限。",
   "guestVerifyAction": "前往验证",
@@ -59,6 +56,33 @@
     "groupDelete": "删除身份组",
     "membership": "调整用户身份组",
     "status": "调整用户状态",
-    "userDelete": "删除用户"
-  }
+    "userDelete": "删除用户",
+    "bootstrap": "初始化运维账号"
+  },
+  "empty": "还没有身份组",
+  "builtinDesc": {
+    "guest": "未登录或未验证的访客自动获得",
+    "member": "完成联系方式验证后自动获得",
+    "admin": "负责社区管理，发布内容仍需审核",
+    "reviewer": "审核分配到的内容，不能管理用户和身份组"
+  },
+  "cannotManage": "包含你没有的权限，不能修改",
+  "deleteTitle": "删除「{name}」？",
+  "permissionLocked": "你没有的权限不能授予，已置灰。",
+  "catalogFailed": "权限列表没有加载出来，重试后才能保存。",
+  "sensitive": "高权限",
+  "selectedOf": "{count} / {total}",
+  "domain": {
+    "community": "社区互动",
+    "content": "内容发布与管理",
+    "course": "课程",
+    "message": "私信与资料",
+    "admin": "站点管理",
+    "other": "其他"
+  },
+  "logsEmpty": "还没有权限操作记录",
+  "logsFailed": "操作记录没有加载出来",
+  "logDetail": "变更详情",
+  "logUser": "用户 #{id}",
+  "logGroup": "身份组 #{id}"
 }

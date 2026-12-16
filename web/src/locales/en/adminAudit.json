@@ -1,12 +1,12 @@
 {
-  "pageTitle": "Audit Queue",
-  "cardTitle": "Content Audit",
+  "pageTitle": "Review",
   "tab": {
     "post": "Posts",
     "comment": "Comments",
     "nickname": "Nicknames",
-    "logs": "Audit Logs",
-    "avatar": "Avatars"
+    "logs": "History",
+    "avatar": "Avatars",
+    "columns": "Columns"
   },
   "status": {
     "pending": "Pending",
@@ -14,9 +14,8 @@
     "rejected": "Rejected"
   },
   "action": {
-    "viewPost": "View Post",
-    "viewType": "View {type}",
-    "viewHome": "View Profile",
+    "viewPost": "Post",
+    "viewHome": "Profile",
     "approve": "Approve",
     "reject": "Reject",
     "approveAction": "Approve",
@@ -34,7 +33,9 @@
     "courseReplyReject": "Course Reply Rejected",
     "courseDelete": "Course Deleted",
     "avatarApprove": "Avatar Approved",
-    "avatarReject": "Avatar Rejected"
+    "avatarReject": "Avatar Rejected",
+    "viewCourse": "Course",
+    "viewColumn": "Published page"
   },
   "contentType": {
     "title": "Title",
@@ -54,14 +55,6 @@
     "followOnly": "Followers Only",
     "public": "Public"
   },
-  "table": {
-    "postId": "Post ID",
-    "operator": "Operator",
-    "action": "Action",
-    "statusChange": "Status Change",
-    "reason": "Reason",
-    "time": "Time"
-  },
   "commentType": {
     "reply": "Reply",
     "courseComment": "Course question",
@@ -70,12 +63,11 @@
   },
   "rejectTitle": "Rejection Reason",
   "confirmReject": "Confirm Rejection",
-  "rejectPlaceholder": "Enter rejection reason (required)",
+  "rejectPlaceholder": "Say why. The author will see this.",
   "emptyText": "(empty)",
   "noTextContent": "(no text content)",
   "noContent": "(no content)",
   "mediaCount": "({count} {kinds} items)",
-  "paginationPrefix": "{count} total",
   "nicknameChangeRequest": "Nickname Change Request",
   "msg": {
     "approved": "Approved successfully",
@@ -86,21 +78,99 @@
   },
   "avatarChangeRequest": "Avatar Change Request",
   "project": {
-    "fullContent": "Complete project content"
+    "address": "Project address",
+    "badge": "Project"
   },
   "task": {
     "assignee": "Reviewer",
     "deadline": "Due",
-    "revision": "Revision {revision}",
+    "revision": "Version {revision}",
     "history": "Task history",
     "unassigned": "Awaiting assignment",
-    "event": "Event",
-    "transfer": "Reviewer change",
-    "reason": "Reason",
-    "timeouts": "Missed deadlines",
+    "timeouts": "Timed out",
     "statistics": "Review statistics",
-    "fullContent": "Complete review content",
+    "fullContent": "Submitted content",
     "refresh": "Refresh tasks",
-    "assignmentHelp": "Reviewers handle assigned tasks. Overdue tasks transfer to another reviewer. Administrators with audit access can oversee the queues. Operators can intervene manually, with an audit record."
+    "assignmentHelp": "Reviewers handle assigned tasks. Overdue tasks transfer to another reviewer. Administrators with audit access can oversee the queues. Operators can intervene manually, with an audit record.",
+    "revisionLabel": "Submission",
+    "overdue": "Overdue",
+    "dueIn": "Due {time}",
+    "me": "Me",
+    "system": "System",
+    "transferText": "{from} → {to}",
+    "toPerson": "to {name}",
+    "historyFailed": "The history couldn’t be loaded."
+  },
+  "help": "How review works",
+  "categories": "Review categories",
+  "statusFilter": "Review status",
+  "inbox": {
+    "loadFailed": "Couldn’t load this",
+    "loadFailedHint": "Check your connection and try again.",
+    "previous": "Previous item",
+    "next": "Next item",
+    "backToList": "Back to list",
+    "keyMove": "Move",
+    "clear": "All caught up",
+    "clearHint": "New submissions will appear here. Come back and refresh later.",
+    "elsewhere": "Nothing is waiting here, but other categories still have items.",
+    "goTo": "Go to {name} ({count})",
+    "nothing": "Nothing here yet",
+    "nothingHint": "Reviewed items will be listed here.",
+    "commonReasons": "Common reasons",
+    "decideFailed": "This wasn’t saved. The item may have been resubmitted or handled by someone else. Refresh and try again."
+  },
+  "note": {
+    "done": "This item has already been reviewed.",
+    "noPermission": "You can view the queue but can’t make decisions.",
+    "own": "You submitted this, so someone else has to review it.",
+    "assigned": "Reviewer #{id} is handling this. You can view it.",
+    "unassigned": "No reviewer is assigned yet. You can view it."
+  },
+  "phrase": {
+    "ads": "Contains advertising",
+    "attack": "Hostile or personal attack",
+    "minors": "Not suitable for minors",
+    "privacy": "Exposes private information",
+    "offTopic": "Off topic for this community",
+    "broken": "Image or link can’t be opened",
+    "nameWords": "Nickname uses inappropriate words",
+    "impersonate": "Impersonates someone or staff",
+    "nameAds": "Nickname contains ads or contacts",
+    "avatarUnfit": "Avatar isn’t suitable for public display",
+    "avatarCode": "Avatar contains a QR code or ad",
+    "incomplete": "Article is incomplete",
+    "layout": "Formatting makes it hard to read",
+    "source": "Quotes are missing sources"
+  },
+  "change": {
+    "current": "Current",
+    "next": "Requested"
+  },
+  "column": {
+    "compare": "Compare versions",
+    "task": "Task #{id}",
+    "revision": "Revision",
+    "first": "First submission"
+  },
+  "log": {
+    "empty": "No review history yet",
+    "emptyHint": "Handled items will be listed here by date.",
+    "post": "Post #{id}",
+    "noTimeouts": "No timeouts. Every task was handled on time."
+  },
+  "event": {
+    "submitted": "Submitted",
+    "superseded": "Replaced by newer content",
+    "assigned": "Reviewer assigned",
+    "timeout": "Timed out",
+    "ineligible": "Reviewer no longer eligible",
+    "override": "Operator stepped in",
+    "cancelled": "Withdrawn, no review needed",
+    "aiTakeover": "Handed to automatic review",
+    "approve": "Approved",
+    "reject": "Rejected",
+    "aiApprove": "Approved automatically",
+    "aiReject": "Rejected automatically"
   }
 }

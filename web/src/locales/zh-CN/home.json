@@ -1,0 +1,25 @@
+{
+  "greeting": {
+    "dawn": "凌晨好",
+    "morning": "早上好",
+    "noon": "中午好",
+    "afternoon": "下午好",
+    "evening": "晚上好"
+  },
+  "hello": "{greeting}，{name}",
+  "helloGuest": "{greeting}，欢迎来到星屿",
+  "subtitle": "大家正在聊",
+  "islandLabel": "话题 {tag}，{count} 条内容",
+  "mapLabel": "热门话题",
+  "compose": "发布动态",
+  "composeHint": "说说你的新鲜事…",
+  "emptyTitle": "这里还很安静",
+  "emptyText": "来发第一条动态吧。",
+  "emptySearchTitle": "没有找到相关内容",
+  "emptySearchText": "换个关键词，或者回到广场看看。",
+  "backToFeed": "回到广场",
+  "followed": "我关注的话题",
+  "loadFailed": "加载失败，请检查网络后重试。",
+  "pause": "暂停轮播",
+  "play": "继续轮播"
+}

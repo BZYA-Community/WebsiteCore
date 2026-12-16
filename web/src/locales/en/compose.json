@@ -1,11 +1,11 @@
 {
   "placeholder": "What's on your mind...",
-  "enterMarkdownEditor": "Open Markdown Editor",
+  "enterMarkdownEditor": "Write an article in Markdown",
   "charCount": "{count} characters entered",
   "publish": "Post",
-  "linkPlaceholder": "Enter a link starting with http(s)://",
-  "createLink": "Create Link",
-  "loginBanner": "Log in for more content",
+  "linkPlaceholder": "Link starting with https://",
+  "createLink": "Add another link",
+  "loginBanner": "Log in to post",
   "login": "Log In",
   "register": "Sign Up",
   "visibilityPublic": "Public",
@@ -21,10 +21,23 @@
   "publishSuccessAudit": "Posted successfully. It will be visible to others after review",
   "publishSuccess": "Posted successfully",
   "md": {
-    "pageTitle": "Write Article",
-    "editorPlaceholder": "Markdown supported: Use # followed by space for headings, #tag# or #tag followed by space for hashtags",
-    "draftTip": "Drafts are auto-saved, keeping only the latest unpublished content",
-    "draftRecovered": "Your previous unpublished draft has been restored"
+    "pageTitle": "Article",
+    "titlePlaceholder": "Title",
+    "editorPlaceholder": "Your text. Markdown works, and #tag followed by a space adds a topic",
+    "draftTip": "Drafts save automatically. Only the latest is kept.",
+    "draftRecovered": "Your previous unpublished draft has been restored",
+    "modeLabel": "Editor view",
+    "modeEdit": "Edit",
+    "modeSplit": "Split",
+    "modePreview": "Preview",
+    "draftSaving": "Saving draft…",
+    "draftSavedState": "Draft saved in this browser",
+    "draftSaved": "Draft saved",
+    "length": "{count} chars",
+    "leaveTitle": "Leave this article?",
+    "leaveContent": "Your text stays in the draft, but added images, attachments and links will not be saved.",
+    "leaveConfirm": "Leave",
+    "leaveStay": "Keep writing"
   },
   "emptyFileError": "Empty files cannot be uploaded.",
   "compressionUnsupported": "This browser cannot compress video. Try a desktop browser with media recording support. The original video will not be uploaded.",
@@ -34,5 +47,17 @@
   "compressionProgress": "Compressing locally, taking roughly the video duration. Keep this page open.",
   "addImage": "Add images",
   "addVideo": "Add video",
-  "addAttachment": "Add attachment"
+  "addAttachment": "Add attachment",
+  "loginHint": "Share photos, links, or what is on your mind today.",
+  "writeLong": "Article",
+  "addLink": "Add link",
+  "visibilityTitle": "Who can see this",
+  "linkInvalid": "Links must start with http:// or https://. Check them and post again.",
+  "uploadFailedHint": "Files not uploaded: {count}. Retry, or remove them to post.",
+  "dropImages": "Drop",
+  "crop": {
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "rotate": "Rotate 90 degrees clockwise"
+  }
 }

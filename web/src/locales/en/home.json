@@ -1,0 +1,25 @@
+{
+  "greeting": {
+    "dawn": "Up late",
+    "morning": "Good morning",
+    "noon": "Good day",
+    "afternoon": "Good afternoon",
+    "evening": "Good evening"
+  },
+  "hello": "{greeting}, {name}",
+  "helloGuest": "{greeting}, welcome to Starisle",
+  "subtitle": "People are talking about",
+  "islandLabel": "Topic {tag}, {count} posts",
+  "mapLabel": "Popular topics",
+  "compose": "New post",
+  "composeHint": "Share something new…",
+  "emptyTitle": "It is quiet here",
+  "emptyText": "Write the first post.",
+  "emptySearchTitle": "Nothing found",
+  "emptySearchText": "Try another word, or head back to the square.",
+  "backToFeed": "Back to the square",
+  "followed": "Topics you follow",
+  "loadFailed": "Could not load. Check your connection and try again.",
+  "pause": "Pause slideshow",
+  "play": "Resume slideshow"
+}

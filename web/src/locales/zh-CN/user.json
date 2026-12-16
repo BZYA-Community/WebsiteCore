@@ -1,6 +1,5 @@
 {
   "followed": "已关注",
-  "joined": "加入",
   "actionFollow": "关注 {'@'}{username}",
   "actionUnfollow": "取消关注 {'@'}{username}",
   "actionWhisper": "私信 {'@'}{username}",
@@ -9,12 +8,11 @@
   "hotTopics": "热门话题",
   "siteInfo": "{registered} 注册用户，{online} 人在线，最高在线 {maxOnline} 人，站点运行 {uptime}",
   "userPage": {
-    "title": "用户详情",
     "joinedDate": "{date} 加入",
     "follows": "关注",
     "followers": "粉丝",
     "tweets": "动态",
-    "tabActivity": "发言与留言",
+    "tabActivity": "主页内容",
     "unavailable": "此用户主页不可用。",
     "tabPost": "动态",
     "tabComment": "评论",
@@ -22,53 +20,42 @@
     "tabMedia": "图文",
     "tabStar": "喜欢",
     "noMorePosts": "没有更多动态了",
-    "loadError": "加载出错",
-    "loadMore": "加载更多",
+    "loadError": "内容没有加载出来",
     "actionSetting": "设置",
     "actionWhisperLabel": "私信",
-    "actionBan": "禁言",
+    "actionBan": "封禁",
     "actionUnban": "解封",
     "follow": "关注",
-    "unfollow": "取消关注",
-    "dialogWarningTitle": "警告",
-    "dialogBanContent": "确定对该用户进行禁言处理吗？",
-    "dialogUnbanContent": "确定对该用户进行解封处理吗？",
-    "banSuccess": "禁言成功",
-    "unbanSuccess": "解封成功"
-  },
-  "profile": {
-    "title": "主页",
-    "joinedDate": "{date} 加入",
-    "follows": "关注",
-    "followers": "粉丝",
-    "tweets": "动态",
-    "tabPost": "动态",
-    "tabComment": "评论",
-    "tabHighlight": "亮点",
-    "tabMedia": "图文",
-    "tabStar": "喜欢",
-    "noMorePosts": "没有更多动态了",
-    "loadError": "加载出错",
-    "loadMore": "加载更多",
-    "actionSetting": "设置"
+    "dialogWarningTitle": "确认操作",
+    "dialogBanContent": "封禁后对方将无法登录。确定封禁该用户吗？",
+    "dialogUnbanContent": "解封后对方可以重新登录。确定解封吗？",
+    "banSuccess": "已封禁",
+    "unbanSuccess": "已解封"
   },
   "collection": {
     "title": "收藏",
-    "tabPosts": "帖子收藏",
-    "tabProjects": "关注的项目",
+    "tabPosts": "动态",
+    "tabProjects": "项目",
     "projectEmpty": "还没有关注任何项目",
     "noMore": "没有更多收藏了",
-    "loadError": "加载出错",
-    "loadMore": "加载更多"
+    "loadError": "收藏没有加载出来",
+    "postEmpty": "还没有收藏",
+    "postEmptyHint": "点动态下方的书签，想留着的内容就会放在这里。",
+    "browsePosts": "去广场逛逛",
+    "projectEmptyHint": "关注项目后，可以从这里随时回来看进展。",
+    "browseProjects": "浏览项目"
   },
   "following": {
-    "titleDefault": "粉丝详情",
+    "titleDefault": "关注与粉丝",
     "tabFollowing": "正在关注",
-    "tabFollowers": "我的粉丝",
+    "tabFollowers": "粉丝",
     "noMoreFollowing": "没有更多关注了",
     "noMoreFollowers": "没有更多粉丝了",
-    "loadError": "加载出错",
-    "loadMore": "加载更多"
+    "loadError": "列表没有加载出来",
+    "emptyFollowing": "还没有关注任何人",
+    "emptyFollowers": "还没有粉丝",
+    "emptyFollowingHint": "在广场遇到有意思的人，关注之后就能在这里找到。",
+    "emptyFollowersHint": "多发动态、多聊几句，大家就会认识你。"
   },
   "followAction": "关注",
   "unfollowAction": "取消关注",
@@ -81,5 +68,39 @@
     "mentor": "导师",
     "fellow": "道友",
     "guest": "游客"
+  },
+  "hero": {
+    "viewAvatar": "查看 {name} 的头像",
+    "toTop": "回到顶部",
+    "loadErrorHint": "可能是网络不太稳定，稍后再试一次。",
+    "unavailableHint": "账号可能不存在或已停用。如果是网络问题，重试一下就好。"
+  },
+  "empty": {
+    "browseColumns": "去专栏看看",
+    "own": {
+      "post": "你还没有发过动态",
+      "media": "还没有发过图文",
+      "highlight": "还没有亮点动态",
+      "comment": "你还没有评论过",
+      "star": "你还没有喜欢的动态",
+      "columns": "你还没有公开的专栏",
+      "collections": "你还没有公开的合集"
+    },
+    "other": {
+      "post": "还没有发过动态",
+      "media": "还没有图文",
+      "highlight": "还没有亮点动态",
+      "comment": "还没有评论",
+      "star": "还没有喜欢的动态",
+      "columns": "还没有公开的专栏",
+      "collections": "还没有公开的合集"
+    },
+    "hint": {
+      "post": "发一条，随便说点什么。",
+      "media": "发布带图片的动态，就会出现在这里。",
+      "highlight": "动态被设为亮点后会收进这里。",
+      "comment": "去广场找个感兴趣的话题聊聊。",
+      "star": "遇到喜欢的动态，点一下心形就会收进这里。"
+    }
   }
 }

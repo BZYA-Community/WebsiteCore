@@ -1,12 +1,11 @@
 {
   "title": "系统配置",
   "alert": {
-    "pendingRestart": "检测到部分配置已经保存，但需要重启服务后才会切换到新值。带有「待重启」标记的配置当前仍在使用旧的生效值。"
+    "pendingRestart": "有 {count} 项配置已保存，但要重启服务后才会生效，目前仍在使用旧值。",
+    "review": "查看"
   },
-  "empty": "暂无可显示的配置项",
-  "itemCount": "{count} 项配置",
-  "sectionCount": "{count} 项",
-  "inactiveTitle": "未激活配置 ({count})",
+  "empty": "没有可显示的配置项",
+  "inactiveTitle": "未启用",
   "tag": {
     "smsConfigured": "短信配置已生效",
     "secret": "机密",
@@ -15,9 +14,13 @@
     "inactive": "未激活"
   },
   "label": {
-    "currentStatus": "当前状态：",
-    "bootstrapBaseline": "启动基线：",
-    "currentEffective": "当前生效："
+    "currentStatus": "已保存的值",
+    "bootstrapBaseline": "启动基线",
+    "currentEffective": "当前生效",
+    "key": "配置键",
+    "mode": "生效方式",
+    "source": "来源",
+    "details": "{label} 的详细信息"
   },
   "group": {
     "web": "Web 站点",
@@ -25,7 +28,8 @@
     "search": "搜索能力",
     "storage": "对象存储",
     "notifications": "通知服务",
-    "payments": "支付服务"
+    "payments": "支付服务",
+    "audit": "内容审核"
   },
   "section": {
     "profile": "站点资料",
@@ -64,8 +68,9 @@
     "disabled": "已关闭"
   },
   "placeholder": {
-    "secretInput": "留空表示保持当前配置，输入后将替换",
-    "inputValue": "请输入配置值"
+    "secretInput": "留空则不更改",
+    "inputValue": "请输入配置值",
+    "listInput": "输入后按回车添加"
   },
   "hint": {
     "smsInactive": "填写四项阿里云短信配置，保存并重启后端。配置状态不代表短信已送达。",
@@ -76,15 +81,262 @@
     "pendingRestart": "新配置已保存，但当前服务仍在使用旧值；重启后会切换到已保存的配置。",
     "restartRequired": "保存后会写入管理覆盖值，但需要服务重启后才会切换。",
     "live": "保存后会立即刷新当前服务中的配置状态。",
-    "inactiveSection": "当前功能或能力未启用，所以该配置暂不参与当前运行时行为。"
+    "clamp": "超过了上限，保存时会调整为 {limit}。",
+    "numberRequired": "请输入数字。",
+    "inactivePane": "这些功能目前没有启用，配置只供查看。在服务器的配置文件中启用对应功能并重启后，才能在这里修改。"
   },
   "action": {
-    "resetUnsaved": "重置未保存更改",
-    "saveConfig": "保存配置"
+    "resetUnsaved": "全部撤销",
+    "saveConfig": "保存"
   },
   "msg": {
     "invalidNumber": "{label} 请输入有效数值",
     "noChanges": "没有需要保存的变更",
-    "saveSuccess": "已保存 {count} 项配置"
+    "saveSuccess": "已保存 {count} 项配置",
+    "reverted": "已撤销所有更改"
+  },
+  "emptyHint": "后端没有返回任何配置。确认服务版本后重新加载。",
+  "loadFailed": "配置没有加载出来",
+  "loadFailedHint": "可能是网络中断或服务正在重启，稍后再试一次。",
+  "nav": {
+    "label": "配置分组",
+    "pending": "待重启",
+    "ops": "运维工具"
+  },
+  "search": {
+    "placeholder": "搜索设置项",
+    "result": "找到 {count} 项",
+    "empty": "没有找到「{query}」",
+    "emptyHint": "试试更短的词，或者直接搜索配置键，例如 app.max_page_size。",
+    "clear": "清除搜索"
+  },
+  "option": {
+    "public": "公开",
+    "following": "关注者可见",
+    "private": "仅自己可见"
+  },
+  "bar": {
+    "changes": "{count} 项更改未保存",
+    "restart": "其中 {count} 项重启后生效",
+    "review": "查看更改",
+    "secretChanged": "将替换为新内容",
+    "revertOne": "撤销对 {label} 的更改",
+    "region": "未保存的更改"
+  },
+  "leave": {
+    "title": "放弃未保存的更改？",
+    "content": "有 {count} 项配置还没有保存，离开后会丢失。",
+    "discard": "放弃更改",
+    "stay": "继续编辑"
+  },
+  "field": {
+    "web_profile": {
+      "enable_trends_bar": {
+        "label": "显示趋势栏",
+        "desc": "只影响旧版前端，新版首页已不使用。"
+      },
+      "allow_tweet_attachment": {
+        "label": "允许附件",
+        "desc": "发帖时可以上传文件附件。"
+      },
+      "allow_tweet_video": {
+        "label": "允许视频",
+        "desc": "发帖时可以上传视频。"
+      },
+      "allow_user_register": {
+        "label": "开放注册",
+        "desc": "由服务器的 YAML 配置决定，这里只能查看。"
+      },
+      "allow_phone_bind": {
+        "label": "允许绑定手机",
+        "desc": "由服务器的 YAML 配置决定，这里只能查看。"
+      },
+      "default_tweet_max_length": {
+        "label": "帖子字数上限",
+        "desc": "单篇动态最多可以写多少字。"
+      },
+      "tweet_web_ellipsis_size": {
+        "label": "网页端折叠字数",
+        "desc": "信息流里超过这个字数会折叠，不能大于帖子字数上限。"
+      },
+      "tweet_mobile_ellipsis_size": {
+        "label": "手机端折叠字数",
+        "desc": "信息流里超过这个字数会折叠，不能大于帖子字数上限。"
+      },
+      "default_tweet_visibility": {
+        "label": "默认可见范围",
+        "desc": "新动态默认谁可以看到，发帖时仍可更改。"
+      },
+      "default_msg_loop_interval": {
+        "label": "消息轮询间隔",
+        "desc": "检查未读消息的间隔，单位毫秒。"
+      },
+      "copyright_top": {
+        "label": "版权文字",
+        "desc": "显示在页脚的版权信息。"
+      },
+      "copyright_left": {
+        "label": "页脚左侧文字",
+        "desc": "页脚左侧的短句或链接文字。"
+      },
+      "copyright_left_link": {
+        "label": "页脚左侧链接",
+        "desc": "留空则只显示文字。"
+      },
+      "copyright_right": {
+        "label": "页脚右侧文字",
+        "desc": "页脚右侧的短句或链接文字。"
+      },
+      "copyright_right_link": {
+        "label": "页脚右侧链接",
+        "desc": "留空则只显示文字。"
+      },
+      "trusted_external_domains": {
+        "label": "信任的外部域名",
+        "desc": "前往这些域名及其子域名的 HTTPS 链接不再弹出离站提醒。"
+      }
+    },
+    "github_oauth": {
+      "enabled": {
+        "label": "启用 GitHub 登录",
+        "desc": "允许用 GitHub 登录、注册和关联账号。"
+      },
+      "client_id": {
+        "label": "Client ID",
+        "desc": "GitHub OAuth App 的 Client ID。"
+      },
+      "callback_url": {
+        "label": "回调地址",
+        "desc": "须与 OAuth App 中登记的完全一致，以 /v1/auth/github/callback 结尾。"
+      },
+      "client_secret_file": {
+        "label": "Client Secret 文件",
+        "desc": "在服务器 YAML 的 github_oauth.client_secret_file 中设置，内容只留在服务器。"
+      },
+      "available": {
+        "label": "GitHub 登录可用状态",
+        "desc": "当前服务是否已加载完整的 OAuth 配置。"
+      }
+    },
+    "app": {
+      "max_comment_count": {
+        "label": "单帖评论上限",
+        "desc": "一篇动态最多允许多少条评论。"
+      },
+      "default_page_size": {
+        "label": "默认每页条数",
+        "desc": "列表默认一次加载多少条，不能大于每页条数上限。"
+      },
+      "max_page_size": {
+        "label": "每页条数上限",
+        "desc": "一次请求最多返回多少条。"
+      },
+      "max_captcha_times": {
+        "label": "验证码次数上限",
+        "desc": "获取验证码的次数上限。"
+      }
+    },
+    "tweet_search": {
+      "max_update_qps": {
+        "label": "索引更新速率",
+        "desc": "每秒最多写入搜索索引的次数。"
+      },
+      "min_worker": {
+        "label": "索引工作线程",
+        "desc": "后台负责更新搜索索引的线程数。"
+      }
+    },
+    "meili": {
+      "host": {
+        "label": "服务地址",
+        "desc": "Meilisearch 的主机和端口。"
+      },
+      "index": {
+        "label": "索引名称",
+        "desc": "存放帖子数据的索引。"
+      },
+      "api_key": {
+        "label": "API Key",
+        "desc": "访问 Meilisearch 使用的密钥。"
+      },
+      "secure": {
+        "label": "使用 HTTPS",
+        "desc": "通过 HTTPS 连接 Meilisearch。"
+      }
+    },
+    "object_storage": {
+      "retain_in_days": {
+        "label": "临时文件保留天数",
+        "desc": "超过这个天数的临时文件会被清理。"
+      },
+      "temp_dir": {
+        "label": "临时目录",
+        "desc": "存放临时文件的目录或前缀。"
+      }
+    },
+    "local_oss": {
+      "save_path": {
+        "label": "存储路径",
+        "desc": "文件在服务器上的保存位置。"
+      },
+      "secure": {
+        "label": "使用 HTTPS",
+        "desc": "生成 HTTPS 的文件访问地址。"
+      },
+      "bucket": {
+        "label": "存储桶",
+        "desc": "本地存储使用的文件夹名。"
+      },
+      "domain": {
+        "label": "访问域名",
+        "desc": "对外访问文件时使用的域名。"
+      }
+    },
+    "alioss": {
+      "endpoint": {
+        "label": "Endpoint",
+        "desc": "阿里云 OSS 的地域节点。"
+      },
+      "access_key_id": {
+        "label": "AccessKey ID",
+        "desc": "阿里云 OSS 的 AccessKey ID。"
+      },
+      "access_key_secret": {
+        "label": "AccessKey Secret",
+        "desc": "阿里云 OSS 的 AccessKey Secret。"
+      },
+      "bucket": {
+        "label": "存储桶",
+        "desc": "阿里云 OSS 的 Bucket 名称。"
+      },
+      "domain": {
+        "label": "访问域名",
+        "desc": "对外访问文件时使用的域名。"
+      }
+    },
+    "sms_aliyun": {
+      "access_key_id": {
+        "label": "AccessKey ID",
+        "desc": "阿里云 RAM 用户的 AccessKey ID，只需要短信发送权限。"
+      },
+      "access_key_secret": {
+        "label": "AccessKey Secret",
+        "desc": "阿里云 RAM 用户的 AccessKey Secret，加密保存。"
+      },
+      "sign_name": {
+        "label": "短信签名",
+        "desc": "已审核通过的签名，须与短信控制台一致。"
+      },
+      "template_code": {
+        "label": "短信模板 CODE",
+        "desc": "已审核通过的验证码模板，以 SMS_ 开头，变量固定为 code。"
+      }
+    },
+    "audit": {
+      "enabled": {
+        "label": "先审后发",
+        "desc": "普通用户的新动态审核通过后才公开，导师和管理人员不受影响。"
+      }
+    }
   }
 }

@@ -1,21 +1,19 @@
 {
   "pageTitle": "User Management",
   "table": {
-    "id": "ID",
-    "nickname": "Nickname",
-    "username": "Username",
     "phone": "Phone",
     "status": "Status",
     "createdOn": "Registered",
     "actions": "Actions",
-    "time": "Time"
+    "time": "Time",
+    "user": "User"
   },
   "searchPlaceholder": "Search ID / username / nickname / phone",
   "exportPhones": "Export all phone numbers",
   "registeredRange": "Registration date range",
   "registeredFrom": "Registered from",
   "registeredTo": "Registered through",
-  "selectedCount": "{count} users selected",
+  "selectedCount": "{count} selected",
   "batchIdentity": "Change groups in bulk",
   "batchTargets": "Change identity groups for these {count} users:",
   "batchHelp": "Selected groups replace these users' additional groups. Leave empty to remove additional groups; automatic base identities remain. If any user fails validation, the entire batch is rolled back.",
@@ -27,21 +25,41 @@
   "actionUnban": "Unban",
   "drawer": {
     "labelUid": "UID",
-    "labelNickname": "Nickname",
-    "labelUsername": "Username",
     "labelPhone": "Phone",
-    "labelIdentity": "Identity",
     "labelStatus": "Status",
     "labelCreatedOn": "Registered"
   },
-  "detailTitle": "User Details - {name}",
+  "detailTitle": "User details",
   "dialog": {
-    "banTitle": "Ban User",
-    "unbanTitle": "Unban User",
-    "banContent": "Are you sure you want to {action} {username}? {warning}",
-    "banWarning": "Banned users cannot log in.",
-    "deleteTitle": "Delete User",
-    "deleteContent": "Are you sure you want to delete user {username}? Deleted users cannot log in and will no longer appear in lists or the front-end. Historical data is retained (recoverable from the database).",
-    "deleted": "Deleted"
-  }
+    "banTitle": "Ban {name}?",
+    "unbanTitle": "Unban {name}?",
+    "banContent": "{account} will not be able to sign in. Published content stays. You can unban the account at any time.",
+    "deleteTitle": "Delete {name}?",
+    "deleteContent": "{account} will not be able to sign in and will disappear from lists and the site. Historical data is kept, but only an operator can restore it from the database.",
+    "deleted": "Deleted",
+    "unbanContent": "{account} will be able to sign in again.",
+    "deleteUser": "Delete user"
+  },
+  "tabs": {
+    "label": "User management views",
+    "users": "Users",
+    "groups": "Identity groups"
+  },
+  "phoneNone": "Not linked",
+  "moreActions": "More actions for {name}",
+  "clearSelection": "Clear selection",
+  "empty": "No matching users",
+  "emptyHint": "Try another keyword or a wider date range.",
+  "clearFilters": "Clear filters",
+  "loadFailed": "Users could not be loaded",
+  "loadFailedHint": "Check your connection and try again.",
+  "viewProfile": "View profile",
+  "accountActions": "Account",
+  "groupLocked": "Includes permissions you do not have",
+  "batchRemoveAll": "No groups selected. Saving removes all additional groups from these users.",
+  "groupsFailed": "Identity groups could not be loaded, so they cannot be changed right now.",
+  "noGroups": "There are no groups to assign yet. Create one under Identity groups.",
+  "unitUsers": "users",
+  "unitMatches": "matches",
+  "unitGroups": "identity groups"
 }
