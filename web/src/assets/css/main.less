@@ -33,16 +33,6 @@ html {
     }
 }
 
-@supports (content: "(・_・?)" / "") {
-    .n-dialog:has(.n-dialog__action > button:nth-of-type(2)) .n-dialog__title::after {
-        content: "(・_・?)" / "";
-        font-size: 0.82em;
-        margin-inline-start: 0.65em;
-        opacity: 0.65;
-        white-space: nowrap;
-    }
-}
-
 // 移动端原生即为覆盖式滚动条, 无需预留gutter, 避免浪费宽度
 @media screen and (max-width: 821px) {
     .app-container {

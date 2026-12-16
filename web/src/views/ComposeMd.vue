@@ -252,8 +252,7 @@ import { MdEditor } from 'md-editor-v3';
 import type { ToolbarNames } from 'md-editor-v3';
 import 'md-editor-v3/lib/style.css';
 import { createPost } from '@/api/post';
-import { parsePostTag, redirectPostEasterEgg } from '@/utils/content';
-import { openExternalLink } from '@/utils/external-link';
+import { parsePostTag } from '@/utils/content';
 import { textInputError } from '@/utils/text-input';
 import { MD_MAX_LENGTH, mdTheme } from '@/utils/markdown';
 import { userInfo as fetchUserInfo } from '@/api/auth';
@@ -347,11 +346,6 @@ const changeContent = (v: string) => {
     content.value = v;
   }
   saveDraft();
-  redirectPostEasterEgg(v, (url) => {
-    if (!openExternalLink(router, url, {
-      trustedDomains: profile.value.trustedExternalDomains,
-    })) window.location.assign(url);
-  });
 };
 
 const setUploadType = (type: string) => {

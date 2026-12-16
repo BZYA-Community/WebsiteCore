@@ -8,7 +8,6 @@
           <button type="button" class="settings-row" aria-haspopup="dialog" @click="emit('open', row.id)">
             <span class="settings-label">
               {{ row.title }}
-              <span v-if="row.expression" class="row-expression" aria-hidden="true">{{ row.expression }}</span>
             </span>
             <n-avatar v-if="row.id === 'avatar'" :size="30" :src="avatar" round />
             <n-text v-else-if="row.detail" depth="3" class="row-detail">{{ row.detail }}</n-text>
@@ -25,7 +24,7 @@ import { ChevronRight } from '@vicons/tabler';
 
 defineProps<{
   avatar?: string;
-  groups: { id: string; title: string; rows: { id: Key; title: string; detail?: string; expression?: string }[] }[];
+  groups: { id: string; title: string; rows: { id: Key; title: string; detail?: string }[] }[];
 }>();
 const emit = defineEmits<{ open: [id: Key] }>();
 </script>
@@ -83,12 +82,6 @@ const emit = defineEmits<{ open: [id: Key] }>();
 .settings-label, .row-detail {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.row-expression {
-  font-size: 0.82em;
-  margin-inline-start: 4px;
-  opacity: 0.65;
-  white-space: nowrap;
 }
 .row-detail {
   font-size: 0.85rem;
