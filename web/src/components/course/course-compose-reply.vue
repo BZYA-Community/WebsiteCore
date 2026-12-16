@@ -1,32 +1,18 @@
 <template>
-    <div class="reply-compose-wrap">
-        <div class="reply-switch">
-            <span class="time-item">
-                {{ formatPrettyTime(comment.created_on) }}
-            </span>
-            <div class="actions">
-                <span class="show reply-btn" v-if="storeUser.hasPermission('comment.create') && userLogined && !showReply" @click="switchReply(true)">
-                    {{ t('course.action.reply') }}
-                </span>
-                <span class="hide reply-btn" v-if="storeUser.hasPermission('comment.create') && userLogined && showReply" @click="switchReply(false)">
-                    {{ t('common.cancel') }}
-                </span>
-            </div>
-        </div>
-
-        <div class="reply-input-wrap" v-if="showReply && storeUser.hasPermission('comment.create')">
-            <n-input-group>
-                <n-input ref="inputInstRef" size="small" :placeholder="
-                    props.atUsername
-                        ? '@' + props.atUsername
-                        : t('course.reply.placeholder')
-                " :maxlength="defaultReplyMaxLength" v-model:value="replyContent" show-count clearable />
-                <n-button type="primary" size="small" ghost :loading="submitting" @click="submitReply">
-                    {{ t('course.action.reply') }}
-                </n-button>
-            </n-input-group>
-        </div>
+<div class="cq-compose">
+    <div class="cq-acts">
+      <span>{{ formatPrettyTime(comment.created_on) }}<template v-if="comment.ip_loc"> · {{ comment.ip_loc }}</template></span>
+      <SButton v-if="storeUser.hasPermission('comment.create') && userLogined" size="sm" variant="plain" tone="neutral" :aria-expanded="showReply" @click="switchReply(!showReply)">{{ showReply ? t('common.cancel') : t('course.action.reply') }}</SButton>
     </div>
+    <Transition name="expand">
+      <div v-if="showReply && storeUser.hasPermission('comment.create')">
+        <form class="cq-compose-row" @submit.prevent="submitReply">
+          <SInput ref="inputInstRef" v-model:value="replyContent" :placeholder="props.atUsername ? '@' + props.atUsername : t('course.reply.placeholder')" :aria-label="t('course.reply.placeholder')" :maxlength="defaultReplyMaxLength" show-count clearable />
+          <SButton type="submit" variant="tinted" size="lg" :loading="submitting">{{ t('course.action.reply') }}</SButton>
+        </form>
+      </div>
+    </Transition>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -35,7 +21,7 @@ import { useStoreUser } from '@/store/user';
 import { formatPrettyTime } from '@/utils/formatTime';
 import { textInputError } from '@/utils/text-input';
 import { createCourseCommentReply, type CourseComment } from '@/api/course';
-import { InputInst } from 'naive-ui';
+import type { Focusable } from '@/ui';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 
@@ -60,7 +46,7 @@ const emit = defineEmits<{
   (e: 'reload'): void;
   (e: 'reset'): void;
 }>();
-const inputInstRef = ref<InputInst>();
+const inputInstRef = ref<Focusable>();
 const showReply = ref(false);
 const replyContent = ref('');
 const submitting = ref(false);
@@ -83,6 +69,7 @@ const switchReply = (status: boolean) => {
   }
 };
 const submitReply = () => {
+  if (submitting.value) return;
   const error = textInputError(replyContent.value);
   if (error) return window.$message.warning(t(error));
   submitting.value = true;
@@ -107,49 +94,6 @@ const submitReply = () => {
 defineExpose({ switchReply });
 </script>
 
-<style lang="less" scoped>
-.reply-compose-wrap {
-    .reply-switch {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        text-align: right;
-        font-size: 12px;
-
-        .actions {
-            display: flex;
-            align-items: center;
-            text-align: right;
-            font-size: 12px;
-            margin: 10px 0;
-        }
-
-        .time-item {
-            font-size: 12px;
-            opacity: 0.65;
-            margin-right: 18px;
-        }
-
-        .reply-btn {
-            margin-left: 18px;
-        }
-
-        .show {
-            color: #18a058;
-            cursor: pointer;
-            opacity: 0.75;
-        }
-
-        .hide {
-            opacity: 0.75;
-            cursor: pointer;
-        }
-    }
-}
-
-.dark {
-    .reply-compose-wrap {
-        background-color: var(--dark-surface);
-    }
-}
+<style>
+.cq-compose-row { display: flex; align-items: center; gap: 14px; padding: 2px 0 14px; } .cq-compose-row .s-input { flex: 1; } .cq-compose-row .s-btn { flex: none; }
 </style>

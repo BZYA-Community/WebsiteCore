@@ -1,201 +1,129 @@
 <template>
-  <div>
-    <main-nav :title="t('project.detailPageTitle')" :back="true" />
-    <main class="project-detail main-content-wrap">
-      <n-spin :show="loading">
-        <n-result v-if="notFound" status="404" :title="t('project.notFound')" />
-        <n-result v-else-if="loadFailed" status="error" :title="t('project.loadFailed')">
-          <template #footer><n-button @click="loadProject">{{ t('project.retry') }}</n-button></template>
-        </n-result>
-        <template v-else-if="project">
-          <section class="detail-header">
-            <div class="detail-heading">
-              <div class="creator">
-                <n-avatar round :size="34" :src="project.creator.avatar" />
-                <router-link :to="{ name: 'user', query: { s: project.creator.username } }">{{ project.creator.nickname }}</router-link>
-              </div>
-              <h1>{{ project.title }}</h1>
-              <div class="detail-tags">
-                <n-tag v-for="tag in project.tags" :key="tag" round type="success">{{ tag }}</n-tag>
-              </div>
-            </div>
-            <div class="project-actions">
-              <n-button v-if="canEdit" :disabled="following" secondary @click="openEditor">
-                <template #icon><n-icon><create-outline /></n-icon></template>
-                {{ t('project.edit') }}
-              </n-button>
-              <n-button :type="project.followed ? 'default' : 'primary'" :loading="following" @click="toggleFollow">
-                <template #icon><n-icon><heart v-if="project.followed" /><heart-outline v-else /></n-icon></template>
-                {{ project.followed ? t('project.following') : t('project.follow') }} · {{ project.follow_count }}
-              </n-button>
-              <n-button secondary disabled>
-                <template #icon><n-icon><people-outline /></n-icon></template>
-                {{ t('project.joinComingSoon') }}
-              </n-button>
-            </div>
-          </section>
+  <SPage class="project-detail" :class="{ 'is-open': shown && !notFound && !loadFailed }" :title="shown?.title || t('project.detailPageTitle')" :large="!shown && !loading" back :back-to="backTo" :back-label="t('project.backToProjects')">
+    <template v-if="canEdit" #toolbar><SButton variant="prominent" :disabled="following" @click="openEditor"><template #icon><i-ph-pencil-simple-bold /></template>{{ t('project.edit') }}</SButton></template>
 
-          <github-repository-card v-if="repository" :repository="repository" class="repository-detail" />
-          <section class="detail-links" :aria-label="t('project.projectLinks')">
-            <n-button v-if="!repository && project.url" type="primary" tag="a" :href="project.url" target="_blank" rel="noopener noreferrer">
-              <template #icon><n-icon><open-outline /></n-icon></template>
-              {{ t('project.visitProject') }}
-            </n-button>
-            <n-button v-if="project.post_id" @click="openDiscussion">
-              <template #icon><n-icon><chatbox-outline /></n-icon></template>
-              {{ t('project.viewDiscussion') }}
-            </n-button>
-          </section>
-
-          <section v-if="project.images.length" class="detail-gallery" :class="{ single: project.images.length === 1 }">
-            <n-image v-for="(image, index) in project.images" :key="image + index" :src="image" :alt="project.title" object-fit="cover" lazy />
-          </section>
-
-          <div class="detail-columns" :class="{ 'without-intro': !project.intro }">
-            <article v-if="project.intro" class="project-readme">
-              <span class="section-kicker">{{ t('project.detailKicker') }}</span>
-              <md-preview :model-value="prepareMdRender(project.intro)" :theme="editorTheme" no-mermaid no-html />
-            </article>
-            <aside>
-              <section class="side-card">
-                <h2>{{ t('project.members') }}</h2>
-                <div v-for="member in project.members" :key="member.user.id" class="member-row">
-                  <n-avatar round :size="30" :src="member.user.avatar" />
-                  <span>{{ member.user.nickname }}</span>
-                  <n-tag size="small" :bordered="false">{{ member.role === 'owner' ? t('project.owner') : t('project.member') }}</n-tag>
-                </div>
-              </section>
-            </aside>
+    <template v-if="shown && !notFound && !loadFailed" #heading>
+      <div :key="shown.id" class="detail-launch" :class="{ 'is-plain': !shown.images.length }">
+        <div ref="plane" class="detail-header" :style="{ '--plane': `${planeHeight}px` }">
+          <div class="detail-heading">
+            <h1 class="lift" :style="titleSize(shown.title)"><span>{{ shown.title }}</span></h1>
+            <p v-if="tagline" class="detail-tagline">{{ tagline }}</p>
+            <router-link class="creator" :to="{ name: 'user', query: { s: shown.creator.username } }"><SAvatar :size="36" :src="shown.creator.avatar" :name="shown.creator.nickname" /><span class="truncate">{{ shown.creator.nickname }}</span></router-link>
           </div>
-        </template>
-      </n-spin>
-    </main>
-
-    <n-modal v-model:show="showEditor" preset="card" :title="t('project.editTitle')" class="project-editor-modal" style="width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto;" :mask-closable="!submitting" :closable="!submitting" :close-on-esc="!submitting">
-      <n-form label-placement="top" @submit.prevent="submitEdit">
-        <n-form-item
-          :label="repository ? t('project.repository') : t('project.linkLabel')"
-          required
-          :validation-status="linkError ? 'error' : undefined"
-          :feedback="linkError"
-        >
-          <n-input
-            v-model:value="editDraft.url"
-            :placeholder="repository ? t('project.repositoryPlaceholder') : 'https://'"
-            :input-props="{ inputmode: 'url' }"
-            :disabled="submitting"
-            @update:value="linkError = ''"
-            @blur="validateLink"
-          >
-            <template #prefix><n-icon><git-network-outline v-if="repository" /><open-outline v-else /></n-icon></template>
-          </n-input>
-        </n-form-item>
-        <github-repository-card v-if="editRepository" :repository="editRepository" preview class="repository-detail" />
-        <n-form-item :label="t('project.titleLabel')" :required="!editRepository">
-          <n-input v-model:value="editDraft.title" :maxlength="30" show-count :placeholder="t('project.titlePlaceholder')" />
-        </n-form-item>
-        <n-form-item :label="t('project.introLabel')">
-          <md-editor
-            v-model="editDraft.intro"
-            class="project-markdown-editor"
-            :theme="editorTheme"
-            :max-length="800"
-            :placeholder="t('project.introPlaceholder')"
-            :toolbars-exclude="editToolbarsExclude"
-            no-mermaid
-            no-html
-          />
-        </n-form-item>
-        <n-form-item :label="t('project.tagsLabel')">
-          <n-select
-            :value="editDraft.tags"
-            :disabled="submitting"
-            @update:value="updateTags"
-            multiple
-            tag
-            filterable
-            :options="presetTagOptions"
-            :max-tag-count="8"
-            :placeholder="t('project.tagsPlaceholder')"
-            class="tags-select"
-          />
-        </n-form-item>
-        <n-form-item :label="t('project.imagesLabel')">
-          <div class="upload-field">
-            <n-upload
-              ref="uploadRef"
-              v-model:file-list="fileQueue"
-              list-type="image-card"
-              accept="image/webp,image/png,image/jpeg,image/gif"
-              :action="uploadGateway"
-              :headers="{ Authorization: uploadToken }"
-              :data="{ type: 'public/image' }"
-              :max="6"
-              :disabled="submitting"
-              @before-upload="beforeUpload"
-              @finish="finishUpload"
-              @error="failUpload"
-              @remove="removeUpload"
-            >
-              {{ t('project.uploadImage') }}
-            </n-upload>
-            <div class="url-input-row">
-              <n-input
-                v-model:value="imageUrlInput"
-                :disabled="submitting"
-                type="url"
-                :placeholder="t('project.imageUrlPlaceholder')"
-                class="url-input"
-                @keydown.enter.prevent="addImageUrl"
-              />
-              <n-button size="small" :disabled="submitting || !imageUrlInput.trim()" @click="addImageUrl">
-                {{ t('project.addImageUrl') }}
-              </n-button>
-            </div>
-            <small>{{ t('project.imagesHelp') }}</small>
+          <div class="project-actions">
+            <SButton class="detail-follow" size="lg" :variant="shown.followed ? 'gray' : 'prominent'" :loading="following" :aria-pressed="shown.followed" :aria-disabled="!project || undefined" @click="toggleFollow"><template #icon><Transition name="pop" mode="out-in"><i-ph-heart-fill v-if="shown.followed" /><i-ph-heart-bold v-else /></Transition></template>{{ shown.followed ? t('project.following') : t('project.follow') }}</SButton>
+            <SButton v-if="repository" size="lg" :href="repository.url" target="_blank" rel="noopener noreferrer"><template #icon><i-simple-icons-codeberg v-if="repository.provider === 'codeberg'" /><i-ph-github-logo-fill v-else /></template>{{ t('project.viewCode') }}</SButton>
+            <SButton v-else-if="shown.url" size="lg" :href="shown.url" target="_blank" rel="noopener noreferrer"><template #icon><i-ph-arrow-up-right-bold /></template>{{ t('project.visitProject') }}</SButton>
           </div>
-        </n-form-item>
-        <div class="editor-actions">
-          <n-button :disabled="submitting" @click="showEditor = false">{{ t('common.cancel') }}</n-button>
-          <n-button attr-type="submit" type="primary" :loading="submitting" :disabled="uploading">{{ t('project.saveChanges') }}</n-button>
         </div>
-      </n-form>
-    </n-modal>
-  </div>
+        <project-cover v-if="shown.images.length" class="detail-cover" :src="shown.images[0]" :alt="shown.title" :group="shown.images" />
+      </div>
+    </template>
+
+    <SEmpty v-if="notFound" :title="t('project.notFound')" :description="t('project.notFoundHint')"><template #action><SButton size="lg" variant="prominent" :to="{ name: 'projects' }">{{ t('project.browseAll') }}</SButton></template></SEmpty>
+    <SEmpty v-else-if="loadFailed" :title="t('project.loadFailed')" :description="t('project.loadFailedHint')"><template #action><SButton size="lg" variant="prominent" @click="loadProject">{{ t('project.retry') }}</SButton></template></SEmpty>
+    <div v-else-if="!shown" class="detail-wait" aria-busy="true" aria-hidden="true"><i /><i /></div>
+
+    <template v-else>
+      <dl class="detail-facts">
+        <div><dt>{{ t('project.followers') }}</dt><dd><SCount :value="shown.follow_count" /></dd></div>
+        <div><dt>{{ t('project.members') }}</dt><dd class="num">{{ shown.members.length }}</dd></div>
+        <div v-if="repository"><dt>{{ t('project.hostedOn') }}</dt><dd>{{ repository.provider === 'codeberg' ? 'Codeberg' : 'GitHub' }}</dd></div>
+        <div><dt>{{ t('project.publishedOn') }}</dt><dd>{{ formatPrettyDate(shown.created_on) }}</dd></div>
+      </dl>
+
+      <section v-if="shown.images.length > 1" class="detail-shots">
+        <header><h2>{{ t('project.screenshots') }}</h2><div v-if="scrollable" class="detail-shots-nav"><SButton icon size="lg" variant="plain" tone="neutral" :disabled="atStart" :aria-label="t('common.previous')" @click="slide(-1)"><i-ph-arrow-left /></SButton><SButton icon size="lg" variant="plain" tone="neutral" :disabled="atEnd" :aria-label="t('common.next')" @click="slide(1)"><i-ph-arrow-right /></SButton></div></header>
+        <div ref="gallery" class="detail-gallery" @scroll.passive="measure" @load.capture="measure"><SImage v-for="(image, index) in shown.images" :key="image + index" :src="image" :alt="t('project.screenshotAlt', { title: shown.title, n: index + 1 })" :group="shown.images" /></div>
+        <div v-if="scrollable" class="detail-shots-line" aria-hidden="true"><i :style="{ transform: `scaleX(${progress})` }" /></div>
+      </section>
+
+      <div class="detail-columns">
+        <article v-if="!introIsTagline" class="detail-part">
+          <h2>{{ t('project.detailKicker') }}</h2>
+          <div class="project-readme">
+            <div v-if="shown.intro" @click="handleIntroClick"><md-preview :id="`project-readme-${shown.id}`" :model-value="prepareMdRender(shown.intro)" :theme="editorTheme" no-mermaid no-echarts no-html /></div>
+            <p v-else>{{ t(canEdit ? 'project.noIntroOwner' : 'project.noIntro') }}</p>
+          </div>
+        </article>
+        <section v-if="repository" class="detail-part"><h2>{{ t('project.source') }}</h2><div><github-repository-card :repository="repository" class="repository-detail" /></div></section>
+        <section class="detail-part side-card">
+          <h2>{{ t('project.members') }}</h2>
+          <div>
+            <router-link v-for="member in shown.members" :key="member.user.id" class="member-row" :to="{ name: 'user', query: { s: member.user.username } }"><SAvatar :size="44" :src="member.user.avatar" :name="member.user.nickname" /><span class="truncate">{{ member.user.nickname }}</span><small>{{ member.role === 'owner' ? t('project.owner') : t('project.member') }}</small></router-link>
+            <SButton class="detail-join" disabled><template #icon><i-ph-user-plus-bold /></template>{{ t('project.joinComingSoon') }}</SButton>
+          </div>
+        </section>
+        <section v-if="shown.tags.length" class="detail-part"><h2>{{ t('project.tagsLabel') }}</h2><div class="detail-tags"><router-link v-for="tag in shown.tags" :key="tag" :to="{ name: 'projects', query: { tag } }"><span>{{ tag }}</span></router-link></div></section>
+      </div>
+      <project-discussion v-if="shown.post_id" :post-id="shown.post_id" @open="openDiscussion" />
+    </template>
+
+    <SSheet v-model:show="showEditor" class="project-editor-modal" :title="t('project.editTitle')" :width="620" :closable="!submitting" :mask-closable="false">
+      <project-form
+        ref="uploadRef" v-model:url="editDraft.url" v-model:title="editDraft.title" v-model:intro="editDraft.intro" v-model:image-url="imageUrlInput" v-model:file-list="fileQueue" form-id="project-edit" edit :generic="!repository" :repository="editRepository" :link-error="linkError" :tags="editDraft.tags" :presets="PRESET_TAGS" :submitting="submitting" :title-max="30" :intro-max="800" :upload-action="uploadGateway" :upload-headers="{ Authorization: uploadToken }"
+        :on-before-upload="beforeUpload" :on-finish="finishUpload" :on-error="failUpload" :on-remove="removeUpload" @update:url="linkError = ''" @update-tags="updateTags" @validate="validateLink" @add-image="addImageUrl" @submit="submitEdit"
+      />
+      <template #footer>
+        <SButton size="lg" :disabled="submitting" @click="showEditor = false">{{ t('common.cancel') }}</SButton>
+        <SButton size="lg" type="submit" form="project-edit" variant="prominent" :loading="submitting" :disabled="uploading">{{ t(uploading ? 'project.uploading' : 'project.saveChanges') }}</SButton>
+      </template>
+    </SSheet>
+  </SPage>
 </template>
 
 <script setup lang="ts">
 import { followProject, getProject, unfollowProject, updateProject } from '@/api/project';
 import type { ProjectItem } from '@/api/project';
 import GithubRepositoryCard from '@/components/github-repository-card.vue';
+import ProjectCover from '@/components/project/project-cover.vue';
+import ProjectDiscussion from '@/components/project/project-discussion.vue';
+import { titleSize } from '@/components/project/title-size';
 import { useMediaUpload } from '@/composables/useMediaUpload';
+import { takeSharedProject } from '@/composables/useSharedProject';
 import { useStoreMain } from '@/store/main';
+import { useStoreProfile } from '@/store/profile';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
+import { openExternalLink } from '@/utils/external-link';
+import { formatPrettyDate } from '@/utils/formatTime';
 import { parseProjectRepository } from '@/utils/github-repository';
 import { hasUnsafeTextFormat, nameInputError } from '@/utils/text-input';
-import { mdTheme, prepareMdRender } from '@/utils/markdown';
-import { ChatboxOutline, CreateOutline, GitNetworkOutline, Heart, HeartOutline, OpenOutline, PeopleOutline } from '@vicons/ionicons5';
-import { MdEditor, MdPreview } from 'md-editor-v3';
-import type { ToolbarNames } from 'md-editor-v3';
-import 'md-editor-v3/lib/style.css';
-import type { UploadFileInfo, UploadInst, UploadOnFinish } from 'naive-ui';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { mdPlainText, mdTheme, prepareMdRender } from '@/utils/md-text';
+import type { UploadFileInfo, UploadInst, UploadOnFinish } from '@/ui';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+
+const MdPreview = defineAsyncComponent(() => import('@/utils/md-render'));
+
+const ProjectForm = defineAsyncComponent(() => import('@/components/project/project-form.vue'));
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const storeMain = useStoreMain();
 const storeUser = useStoreUser();
+const storeProfile = useStoreProfile();
+// Opened from the list: go back to it as it was. Opened directly: go up to the list.
+const backTo = window.history.state?.back ? undefined : { name: 'projects' };
 const editorTheme = computed(() => mdTheme(storeMain.theme));
 const project = ref<ProjectItem>();
-const repository = computed(() => project.value && parseProjectRepository(project.value.url));
 const loading = ref(false);
 const following = ref(false);
 const loadFailed = ref(false);
 const notFound = ref(false);
 const projectID = computed(() => Number(route.query.id));
+// The card that was tapped paints the page while the real record loads; every action waits for `project`.
+const shown = computed(() => project.value ?? takeSharedProject(projectID.value));
+const repository = computed(() => shown.value ? parseProjectRepository(shown.value.url) : undefined);
+const tagline = computed(() => {
+  // Formulas and code make poor subtitles, and a long first paragraph is the introduction's job.
+  const line = (shown.value?.intro ?? '').split('\n').find((text) => text.trim() && !/^\s*(#|```|\$\$|[-*+>|]|\d+\.)/.test(text)) ?? '';
+  const plain = mdPlainText(line);
+  return plain.includes('$') || plain.length > 90 ? '' : plain;
+});
+// A one-sentence introduction is already under the title; don't say it twice.
+const introIsTagline = computed(() => Boolean(tagline.value) && shown.value?.intro.trim() === tagline.value);
 let loadRequestRevision = 0;
 let followRequestRevision = 0;
 
@@ -261,6 +189,48 @@ function openDiscussion() {
   if (project.value?.post_id) void router.push({ name: 'post', query: { id: project.value.post_id } });
 }
 
+function handleIntroClick(event: MouseEvent) {
+  const anchor = (event.target as HTMLElement).closest('a');
+  const href = anchor?.getAttribute('href') || '';
+  const topic = href === '#' && /^[#＃](.+?)[#＃]?$/.exec(anchor?.textContent || '')?.[1];
+  if (href === '#') event.preventDefault();
+  if (topic) void router.push({ name: 'home', query: { q: topic, t: 'tag' } });
+  else if (/^https?:\/\//.test(href) && openExternalLink(router, href, { trustedDomains: storeProfile.profile.trustedExternalDomains })) event.preventDefault();
+}
+
+// --- The opening plane stays put while the picture rises over it; a tall one scrolls to its end first. ---
+const plane = ref<HTMLElement>();
+const planeHeight = ref(0);
+watch(plane, (el, _last, done) => {
+  if (!el) return;
+  const sized = new ResizeObserver(() => { planeHeight.value = el.offsetHeight; });
+  sized.observe(el);
+  done(() => sized.disconnect());
+});
+
+// --- Screenshots ---
+const gallery = ref<HTMLElement>();
+const scrollable = ref(false);
+const atStart = ref(true);
+const atEnd = ref(false);
+const progress = ref(0);
+function measure() {
+  const el = gallery.value;
+  if (!el) return;
+  scrollable.value = el.scrollWidth > el.clientWidth + 4;
+  atStart.value = el.scrollLeft < 8;
+  atEnd.value = el.scrollLeft + el.clientWidth > el.scrollWidth - 8;
+  progress.value = Math.min(1, (el.scrollLeft + el.clientWidth) / el.scrollWidth);
+}
+function slide(direction: number) {
+  gallery.value?.scrollBy({ left: direction * gallery.value.clientWidth * 0.8, behavior: 'smooth' });
+}
+watch(() => shown.value?.images, () => void nextTick(measure));
+onMounted(() => {
+  measure();
+  window.addEventListener('resize', measure, { passive: true });
+});
+
 // --- Edit ---
 const isOwner = computed(() =>
   project.value && storeUser.userLogined && storeUser.userInfo.id
@@ -295,11 +265,6 @@ const PRESET_TAGS = [
   'AI/ML', 'Web', 'Mobile', 'Hardware', 'Data',
   'In Progress', 'Completed', 'Recruiting',
   'Beginner', 'Intermediate', 'Advanced',
-];
-const presetTagOptions = PRESET_TAGS.map((tag) => ({ label: tag, value: tag }));
-
-const editToolbarsExclude: ToolbarNames[] = [
-  'mermaid', 'katex', 'image', 'github', 'htmlPreview', 'fullscreen',
 ];
 
 function openEditor() {
@@ -449,6 +414,7 @@ watch(showEditor, (show) => {
   if (!show) resetEditor();
 }, { flush: 'sync' });
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', measure);
   ++loadRequestRevision;
   ++followRequestRevision;
   showEditor.value = false;
@@ -458,43 +424,25 @@ onBeforeUnmount(() => {
 watch(projectID, () => void loadProject(), { immediate: true });
 </script>
 
-<style scoped lang="less">
-.project-detail { box-sizing: border-box; min-height: 520px; padding: 28px; border: 1px solid rgba(128, 128, 128, .2); border-top: 0; }
-.detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
-.repository-detail { margin-bottom: 18px; }
-.creator { display: flex; align-items: center; gap: 9px; font-size: 14px; }
-.creator a { color: inherit; text-decoration: none; opacity: .72; }
-.detail-heading { min-width: 0; }
-.detail-heading h1 { overflow-wrap: anywhere; margin: 12px 0; font-size: clamp(28px, 5vw, 44px); line-height: 1.15; }
-.detail-tags, .project-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 620px; overflow: auto; border-radius: 3px; background: rgba(128, 128, 128, .1); }
-.detail-gallery.single { display: block; }
-.detail-gallery :deep(.n-image), .detail-gallery :deep(img) { display: block; width: 100%; max-height: 440px; }
-.detail-gallery :deep(img) { object-fit: cover; }
-.detail-columns { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; margin-top: 28px; }
-.detail-columns.without-intro { grid-template-columns: minmax(0, 260px); }
-.project-readme, .side-card { border: 1px solid rgba(128, 128, 128, .2); border-radius: 3px; background: rgba(128, 128, 128, .035); }
-.project-readme { padding: 24px; }
-.section-kicker { color: #18a058; font-size: 12px; font-weight: 700; letter-spacing: .1em; }
-.project-readme :deep(.md-editor) { --md-bk-color: transparent; }
-.project-readme :deep(.md-editor-preview-wrapper) { padding: 12px 0 0; }
-.side-card { padding: 16px; }
-.side-card + .side-card { margin-top: 14px; }
-.side-card h2 { margin: 0 0 14px; font-size: 16px; }
-.member-row > span { min-width: 0; overflow-wrap: anywhere; }
-.member-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 10px; }
-.project-editor-modal { width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto; }
-.project-markdown-editor { height: 320px; }
-.tags-select, .upload-field { width: 100%; }
-.upload-field small { display: block; margin-top: 8px; opacity: .6; }
-.url-input-row { display: flex; gap: 8px; margin-top: 10px; }
-.url-input { flex: 1; min-width: 0; }
-.editor-actions { display: flex; justify-content: flex-end; gap: 10px; }
-.detail-links { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
-@media (max-width: 760px) {
-  .project-detail { padding: 18px; }
-  .detail-header { flex-direction: column; }
-  .detail-columns { grid-template-columns: 1fr; }
-  .detail-gallery { grid-template-columns: 1fr; }
-}
+<style>
+.project-detail.s-page { padding-bottom: 0; } .project-detail:not(.is-open).s-page { padding-bottom: 120px; }
+.project-detail { --side: calc(50vw - 50cqw); --full: calc(100cqw - 8px); container-type: inline-size; } .project-detail.is-open .s-topbar { margin-inline: calc(50% - 50vw); padding-inline: var(--side); transition: background-color 260ms ease; } .project-detail.is-open .s-topbar::after { right: var(--side); left: var(--side); } .project-detail.is-open .s-topbar:not(.is-stuck) { background: var(--accent); }
+.detail-launch { margin: 0 calc(50% - 50vw); }
+.detail-header { position: sticky; top: min(var(--nav-h) + 60px, 100svh - var(--plane, 0px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0 48px; padding: clamp(8px, 1.4vw, 20px) var(--side) clamp(22px, 2.2vw, 32px); background: var(--accent); } .detail-heading { display: contents; }
+.detail-heading h1 { grid-column: 1 / -1; max-width: 100%; padding-bottom: 0.14em; margin-bottom: 6px; font: 800 min(clamp(2.75rem, 1.4rem + 4.5vw, 5.5rem), calc(var(--full) / var(--word))) / 1.1 var(--font-display); letter-spacing: -0.045em; view-transition-name: project-name; } .detail-heading h1 > span { max-width: 100%; }
+.detail-tagline { grid-column: 1; max-width: 32em; font: 500 clamp(1.125rem, 1rem + 0.4vw, 1.375rem) / 1.5 var(--font-display); letter-spacing: -0.01em; } .creator { grid-column: 1; justify-self: start; display: inline-flex; align-items: center; gap: 12px; max-width: 100%; min-height: 44px; margin-top: 8px; color: var(--label); font: 600 1rem / 1.4 var(--font); } .creator:hover span:last-child { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.detail-header .project-actions { grid-column: 2; grid-row: 2 / span 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; } .detail-header .project-actions .s-btn.is-gray { box-shadow: inset 0 0 0 1.5px var(--label); } .detail-follow { min-width: 128px; } .detail-follow[aria-pressed='true'] svg { color: var(--heart); }
+.detail-cover { position: relative; z-index: 1; height: min(62vw, 100svh - var(--nav-h)); min-height: 320px; view-transition-name: project-hero; } .detail-cover button.s-image { cursor: zoom-in; }
+/* The picture starts on the text's own margins and fills the window as it comes up. */
+@media (prefers-reduced-motion: no-preference) { @supports (animation-timeline: view()) { .detail-cover { animation: detail-open linear both; animation-timeline: view(); animation-range: cover 20% cover 52%; } } } @keyframes detail-open { from { clip-path: inset(0 var(--side)); } to { clip-path: inset(0); } }
+.detail-facts { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0 clamp(20px, 3vw, 48px); padding: clamp(32px, 4vw, 56px) 0 clamp(48px, 6vw, 88px); }
+.detail-facts > div { min-width: 0; padding-top: 14px; border-top: 1px solid var(--label); } .detail-facts dt { color: var(--label-2); font: 500 0.9375rem / 1.4 var(--font); } .detail-facts dd { margin-top: 2px; font: 700 1.75rem / 1.35 var(--font-display); letter-spacing: -0.025em; }
+.detail-shots { margin-bottom: clamp(48px, 7vw, 110px); } .detail-shots > header { display: flex; align-items: end; justify-content: space-between; min-height: 48px; margin-bottom: 18px; } .detail-shots h2, .detail-part > h2 { font: 700 1.75rem / 1.25 var(--font-display); letter-spacing: -0.025em; } .detail-shots-nav { display: flex; gap: 4px; margin-right: -12px; }
+.detail-gallery { display: flex; gap: clamp(8px, 1.2vw, 20px); margin: 0 calc(50% - 50vw); padding: 0 var(--side); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--side); scroll-snap-type: x proximity; scrollbar-width: none; } .detail-gallery::-webkit-scrollbar { display: none; } .detail-gallery .s-image { flex: none; width: auto; min-width: 220px; max-width: 84vw; height: clamp(260px, 46vw, 74svh); scroll-snap-align: start; } .detail-gallery .s-image img { width: auto; max-width: 100%; min-width: 100%; }
+.detail-shots-line { height: 3px; margin-top: 22px; background: linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat; } .detail-shots-line i { display: block; height: 3px; background: var(--label); transform-origin: 0 50%; }
+.detail-part { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 20px clamp(32px, 6vw, 110px); padding: 24px 0 clamp(48px, 5vw, 80px); border-top: 1px solid var(--label); } .detail-part > h2 { position: sticky; top: calc(var(--nav-h) + 84px); align-self: start; } .detail-part > div { min-width: 0; } .project-readme { max-width: 46rem; font-size: 1.125rem; } .project-readme .md-editor-preview { font-size: 1.125rem !important; } .detail-part > div:not(.project-readme) { margin-top: -18px; } .detail-part > .detail-tags:not(.project-readme) { margin-top: -5px; }
+.member-row { display: flex; align-items: center; gap: 16px; min-height: 76px; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--label); font: 700 1.25rem / 1.3 var(--font-display); letter-spacing: -0.02em; background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0% no-repeat; transition: background-size 420ms var(--ease-out), padding 420ms var(--ease-out); } .member-row > .truncate { flex: 1; min-width: 0; } .member-row small { flex: none; font: 500 1rem / 1.4 var(--font); letter-spacing: 0; } @media (hover: hover) { .member-row:hover { padding-inline: 16px; background-size: 100% 100%; } } .detail-join { margin-top: 20px; }
+.detail-tags { display: flex; flex-wrap: wrap; gap: 2px 24px; font: 650 1.25rem / 1.35 var(--font-display); letter-spacing: -0.015em; } .detail-tags a { display: inline-flex; align-items: center; max-width: 100%; min-height: 44px; color: var(--label); } .detail-tags a > span { min-width: 0; background: linear-gradient(var(--accent), var(--accent)) 0 92% / 100% 0.28em no-repeat; transition: background-size 320ms var(--ease-out); } .detail-tags a:hover > span { background-size: 100% 92%; }
+.detail-wait { display: grid; align-content: end; gap: 18px; height: 300px; margin: 0 calc(50% - 50vw); padding: 0 var(--side) 48px; background: var(--accent); } .detail-wait i { height: clamp(44px, 6vw, 88px); width: 52%; background: var(--accent-strong); transform-origin: 0 50%; animation: detail-wait 1400ms var(--tide) infinite alternate both; } .detail-wait i + i { width: 34%; height: 28px; animation-delay: 160ms; } @keyframes detail-wait { from { transform: scaleX(0.1); } }
+@media (max-width: 821px) { .detail-header { grid-template-columns: minmax(0, 1fr); padding: 12px var(--side) 28px; top: min(var(--nav-h) + 56px + var(--safe-t), 100svh - var(--tabbar-h) - var(--plane, 0px)); } .detail-header .project-actions { grid-column: 1; grid-row: auto; justify-content: stretch; margin-top: 12px; } .detail-header .project-actions .s-btn { flex: 1; } .detail-cover { height: 118vw; max-height: 78svh; } .detail-facts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 20px; } .detail-facts dd { font-size: 1.5rem; } .detail-part { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px 0 52px; } .detail-part > h2 { position: static; } .detail-part > div:not(.project-readme), .detail-part > .detail-tags:not(.project-readme) { margin-top: 0; } .detail-gallery .s-image { height: 66vw; max-width: 86vw; } .detail-shots-nav { display: none; } .project-detail.s-page { padding-bottom: calc(var(--tabbar-h) + var(--safe-b)); } }
 </style>

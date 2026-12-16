@@ -1,138 +1,141 @@
 <template>
-  <div>
-    <main-nav :title="t('course.list.title')" />
-    <main class="catalog-page">
-      <header class="catalog-header">
-        <div><h1>{{ t('courseCatalog.title') }}</h1><p>{{ t('courseCatalog.description') }}</p></div>
-        <n-button v-if="canCreate" :type="managing ? 'primary' : 'default'" :secondary="managing" @click="toggleManaging">{{ managing ? t('courseCatalog.finishManaging') : t('courseCatalog.manage') }}</n-button>
-      </header>
-      <form class="catalog-search" role="search" @submit.prevent="search">
-        <n-input v-model:value="keyword" :input-props="{ 'aria-label': t('course.list.searchPlaceholder') }" :placeholder="t('course.list.searchPlaceholder')" clearable @clear="clearSearch" />
-        <n-button attr-type="submit" :loading="loading">{{ t('common.search') }}</n-button>
-      </form>
-      <nav class="major-nav" :aria-label="t('courseCatalog.majorCategories')">
-        <router-link :to="categoryLink(0)" :aria-current="!selectedCategory && !appliedKeyword ? 'page' : undefined" :class="{ active: !selectedCategory && !appliedKeyword }">{{ t('courseCatalog.allCategories') }}</router-link>
-        <router-link v-for="group in roots" :key="group.id" :to="categoryLink(group.id)" :class="{ active: selectedPath[0]?.id === group.id }" :aria-current="selectedPath[0]?.id === group.id ? 'page' : undefined">{{ group.name }}</router-link>
-      </nav>
-      <div v-if="managing && !groupsLoading && !groupsFailed" class="management-bar">
-        <span>{{ t('courseCatalog.managementHint') }}</span>
-        <n-space>
-          <n-button v-if="canManageGroups" @click="editGroup()">{{ selectedGroup ? t('courseCatalog.addSubcategory') : t('courseCatalog.addMajor') }}</n-button>
-          <n-button v-if="groups.length" type="primary" @click="editCourse()">{{ t('course.list.createCourse') }}</n-button>
-        </n-space>
+<SPage :title="pageTitle" :large="!opening" :back="!atTop" :back-to="backLink" :back-label="t('courseWatch.backToCatalog')" class="catalog" :class="{ 'is-opening': opening, 'is-inner': !atTop && !focusedCourseId, 'is-course': focusedCourseId }">
+    <template v-if="canCreate && !opening" #toolbar><SButton class="manage-toggle" :variant="managing ? 'tinted' : 'gray'" :aria-pressed="managing" @click="toggleManaging"><template #icon><i-ph-check-bold v-if="managing" /><i-ph-sliders-horizontal-bold v-else /></template>{{ managing ? t('courseCatalog.finishManaging') : t('courseCatalog.manage') }}</SButton></template>
+
+    <div class="catalog-page">
+      <template v-if="opening">
+        <div v-if="groupsLoading" class="catalog-tide" role="status"><span class="sr-only">{{ t('courseCatalog.loading') }}</span><i aria-hidden="true" /></div>
+        <course-hero v-else-if="featured" class="course-feature" tall :course="featured" :to="courseLink(featured)">
+          <p v-if="featured.intro" class="course-feature-intro clamp-2">{{ featured.intro }}</p>
+          <router-link v-if="featured.teacher" class="course-feature-teacher" :to="{ name: 'user', query: { s: featured.teacher.username } }"><SAvatar :src="featured.teacher.avatar" :name="featured.teacher.nickname" :size="40" /><span class="truncate">{{ featured.teacher.nickname || featured.teacher.username }}</span></router-link>
+          <div class="course-feature-actions"><SButton variant="prominent" size="lg" :to="{ name: 'course', query: { id: String(featured.id) } }"><template #icon><i-ph-play-fill /></template>{{ t('courseEditor.startLesson') }}</SButton><SButton variant="plain" size="lg" :to="courseLink(featured)">{{ t('courseCatalog.viewLessons') }}</SButton></div>
+        </course-hero>
+      </template>
+
+      <div v-if="!focusedCourseId" class="catalog-bar" :class="{ 'is-sticky': atTop }">
+        <course-tabs class="major-nav" :aria-label="t('courseCatalog.majorCategories')" :items="majorTabs" :current="appliedKeyword ? undefined : selectedPath[0]?.id || 0" />
+        <SSearch v-model:value="keyword" class="catalog-search" :placeholder="t('course.list.searchPlaceholder')" @search="(value) => value ? search() : clearSearch()" />
+        <SButton v-if="canCreate && opening" class="manage-toggle" :aria-pressed="managing" @click="toggleManaging"><template #icon><i-ph-sliders-horizontal-bold /></template>{{ t('courseCatalog.manage') }}</SButton>
       </div>
-      <div v-if="groupsLoading" class="catalog-status" role="status"><n-spin /><span>{{ t('courseCatalog.loading') }}</span></div>
-      <div v-else-if="groupsFailed" class="catalog-status"><p>{{ t('courseCatalog.loadFailed') }}</p><n-button @click="loadGroups">{{ t('courseCatalog.retry') }}</n-button></div>
+
+      <div v-if="managing && !groupsLoading && !groupsFailed" class="management-bar">
+        <p>{{ t('courseCatalog.managementHint') }}</p>
+        <div v-if="selectedGroup && canManageGroups && !focusedCourseId && !appliedKeyword" class="category-actions">
+          <SConfirm :positive-text="t('common.delete')" @positive-click="removeGroup(selectedGroup)"><template #trigger><SButton variant="plain" tone="danger">{{ t('courseCatalog.deleteGroup') }}</SButton></template>{{ t('course.list.deleteGroupConfirm', { name: selectedGroup.name }) }}</SConfirm>
+          <SButton @click="editGroup(selectedGroup)">{{ t('course.list.editGroup') }}</SButton>
+        </div>
+        <SButton v-if="canManageGroups" variant="tinted" @click="editGroup()"><template #icon><i-ph-folder-plus-bold /></template>{{ selectedGroup ? t('courseCatalog.addSubcategory') : t('courseCatalog.addMajor') }}</SButton>
+        <SButton v-if="groups.length" variant="prominent" @click="editCourse()"><template #icon><i-ph-plus-bold /></template>{{ t('course.list.createCourse') }}</SButton>
+      </div>
+
+      <div v-if="groupsLoading" class="catalog-loading" role="status"><span v-if="!opening" class="sr-only">{{ t('courseCatalog.loading') }}</span><SSkeleton v-if="!opening" :height="420" /></div>
+      <SEmpty v-else-if="groupsFailed" :description="t('courseCatalog.loadFailed')"><template #action><SButton variant="tinted" @click="reloadAll">{{ t('courseCatalog.retry') }}</SButton></template></SEmpty>
       <template v-else>
-        <nav v-if="selectedCategory || appliedKeyword" class="catalog-breadcrumb" :aria-label="t('courseCatalog.breadcrumb')">
-          <router-link :to="categoryLink(0)">{{ t('courseCatalog.title') }}</router-link>
-          <template v-for="group in selectedPath" :key="group.id"><span aria-hidden="true">/</span><router-link :to="categoryLink(group.id)">{{ group.name }}</router-link></template>
-          <template v-if="appliedKeyword"><span aria-hidden="true">/</span><span>{{ t('courseCatalog.searchResults') }}</span></template>
+        <nav v-if="selectedPath.length > 1 && !focusedCourseId" class="catalog-breadcrumb" :aria-label="t('courseCatalog.breadcrumb')">
+          <template v-for="(group, index) in selectedPath" :key="group.id"><i-ph-caret-right-bold v-if="index" aria-hidden="true" /><router-link :to="categoryLink(group.id)" :aria-current="group.id === selectedCategory ? 'page' : undefined">{{ group.name }}</router-link></template>
         </nav>
-        <div v-if="selectedCategory && !selectedGroup" class="catalog-status" role="status"><p>{{ t('courseCatalog.categoryMissing') }}</p><router-link :to="categoryLink(0)">{{ t('courseCatalog.allCategories') }}</router-link><n-button @click="loadGroups">{{ t('courseCatalog.retry') }}</n-button></div>
-        <template v-else-if="!selectedCategory && !appliedKeyword && !focusedCourseId">
-          <section v-for="group in roots" :key="group.id" class="major-section">
-            <header class="section-heading">
-              <div><h2><router-link :to="categoryLink(group.id)">{{ group.name }}</router-link></h2><span>{{ t('courseCatalog.courseCount', { count: subtreeCount(group.id) }) }}</span></div>
+        <SEmpty v-if="selectedCategory && !selectedGroup" :description="t('courseCatalog.categoryMissing')"><template #action><SButton variant="tinted" :to="categoryLink(0)">{{ t('courseCatalog.allCategories') }}</SButton><SButton @click="loadGroups">{{ t('courseCatalog.retry') }}</SButton></template></SEmpty>
+
+        <template v-else-if="atTop">
+          <course-shelf v-for="group in roots" :key="group.id" class="major-section">
+            <template #heading><h2><router-link :to="categoryLink(group.id)">{{ group.name }}<sup class="num" :title="t('courseCatalog.courseCount', { count: subtreeCount(group.id) })">{{ subtreeCount(group.id) }}</sup></router-link></h2></template>
+            <template #actions>
+              <nav v-if="childrenOf(group.id).length" class="subcategory-links" :aria-label="t('courseCatalog.subcategories')"><router-link v-for="child in childrenOf(group.id)" :key="child.id" class="subcategory-link" :to="categoryLink(child.id)"><span class="tide-link">{{ child.name }}</span><small class="num">{{ subtreeCount(child.id) }}</small></router-link></nav>
               <div v-if="managing && canManageGroups" class="category-actions">
-                <n-button size="small" @click="editGroup(undefined, group.id)">{{ t('courseCatalog.addSubcategory') }}</n-button>
-                <n-button size="small" @click="editGroup(group)">{{ t('common.edit') }}</n-button>
-                <n-popconfirm @positive-click="removeGroup(group)"><template #trigger><n-button size="small" quaternary type="error">{{ t('common.delete') }}</n-button></template>{{ t('course.list.deleteGroupConfirm', { name: group.name }) }}</n-popconfirm>
+                <SButton size="sm" @click="editGroup(undefined, group.id)">{{ t('courseCatalog.addSubcategory') }}</SButton>
+                <SButton size="sm" @click="editGroup(group)">{{ t('common.edit') }}</SButton>
+                <SConfirm :positive-text="t('common.delete')" @positive-click="removeGroup(group)"><template #trigger><SButton size="sm" variant="plain" tone="danger">{{ t('common.delete') }}</SButton></template>{{ t('course.list.deleteGroupConfirm', { name: group.name }) }}</SConfirm>
               </div>
-            </header>
-            <div class="subcategory-grid">
-              <router-link v-for="child in childrenOf(group.id)" :key="child.id" :to="categoryLink(child.id)" class="subcategory-link">
-                <span><strong>{{ child.name }}</strong><small>{{ t('courseCatalog.courseCount', { count: subtreeCount(child.id) }) }}</small></span><n-icon size="20" aria-hidden="true"><chevron-forward-outline /></n-icon>
-              </router-link>
-              <router-link v-for="item in directCourses(group.id).slice(0, 4)" :key="'course-' + item.id" :to="{ ...categoryLink(group.id), query: { ...categoryLink(group.id).query, course: String(item.id) } }" class="subcategory-link">
-                <span><strong>{{ item.title }}</strong><small>{{ t('courseCatalog.viewLessons') }}</small></span><n-icon size="20" aria-hidden="true"><chevron-forward-outline /></n-icon>
-              </router-link>
-              <router-link v-if="group.course_count > Math.min(directCourses(group.id).length, 4) || (!group.course_count && !childrenOf(group.id).length)" :to="categoryLink(group.id)" class="subcategory-link">
-                <span><strong>{{ t('courseCatalog.viewLessons') }}</strong><small>{{ group.name }}</small></span><n-icon size="20" aria-hidden="true"><chevron-forward-outline /></n-icon>
-              </router-link>
-            </div>
-          </section>
-          <div v-if="!roots.length" class="catalog-status"><p>{{ t('course.list.noGroups') }}</p><p>{{ managing ? t('courseCatalog.createFirstCategory') : t('courseCatalog.comingSoon') }}</p></div>
+            </template>
+            <li v-for="item in shelfCourses(group.id).slice(0, shelfSize)" :key="item.id"><course-card :course="item" :to="courseLink(item)"><SButton v-if="managing && canManageCourse(item)" icon variant="tinted" :aria-label="t('courseCatalog.editNamedCourse', { title: item.title })" @click="editCourse(item)"><i-ph-pencil-simple-bold /></SButton></course-card></li>
+            <li v-if="subtreeCount(group.id) > Math.min(shelfCourses(group.id).length, shelfSize)"><router-link class="course-shelf-more" :to="categoryLink(group.id)"><span>{{ t('courseCatalog.seeAll') }}</span><i-ph-arrow-right aria-hidden="true" /></router-link></li>
+            <li v-else-if="!subtreeCount(group.id)" class="course-shelf-none"><p>{{ t('courseCatalog.emptyCategory') }}</p></li>
+          </course-shelf>
+          <SEmpty v-if="!roots.length" :title="t('course.list.noGroups')" :description="managing ? t('courseCatalog.createFirstCategory') : t('courseCatalog.comingSoon')"><template v-if="managing && canManageGroups" #action><SButton variant="tinted" @click="editGroup()">{{ t('courseCatalog.addMajor') }}</SButton></template></SEmpty>
         </template>
+
         <template v-else>
-          <header v-if="!focusedCourseId" class="selection-heading">
-            <div><h2>{{ appliedKeyword ? t('courseCatalog.searchFor', { keyword: appliedKeyword }) : selectedGroup?.name }}</h2><p>{{ t('courseCatalog.chooseLesson') }}</p></div>
-            <div v-if="managing && selectedGroup && canManageGroups" class="category-actions">
-              <n-button size="small" @click="editGroup(selectedGroup)">{{ t('course.list.editGroup') }}</n-button>
-              <n-popconfirm @positive-click="removeGroup(selectedGroup)"><template #trigger><n-button size="small" quaternary type="error">{{ t('common.delete') }}</n-button></template>{{ t('course.list.deleteGroupConfirm', { name: selectedGroup.name }) }}</n-popconfirm>
-            </div>
-          </header>
-          <nav v-if="childGroups.length && !appliedKeyword && !focusedCourseId" class="subcategory-grid selection-children" :aria-label="t('courseCatalog.subcategories')">
-            <router-link v-for="child in childGroups" :key="child.id" :to="categoryLink(child.id)" class="subcategory-link">
-              <span><strong>{{ child.name }}</strong><small>{{ t('courseCatalog.courseCount', { count: subtreeCount(child.id) }) }}</small></span><n-icon size="20" aria-hidden="true"><chevron-forward-outline /></n-icon>
-            </router-link>
-          </nav>
-          <nav v-else-if="siblings.length > 1 && !appliedKeyword && !focusedCourseId" class="sibling-nav" :aria-label="t('courseCatalog.subcategories')">
-            <router-link v-for="sibling in siblings" :key="sibling.id" :to="categoryLink(sibling.id)" :class="{ active: sibling.id === selectedCategory }" :aria-current="sibling.id === selectedCategory ? 'page' : undefined">{{ sibling.name }}</router-link>
-          </nav>
+          <course-tabs v-if="minorTabs.length && !appliedKeyword && !focusedCourseId" class="minor-nav" item-class="subcategory-link" :aria-label="t('courseCatalog.subcategories')" :items="minorTabs" :current="selectedCategory" />
           <template v-if="showOutlines">
-            <div v-if="loading" class="catalog-status" role="status"><n-spin /><span>{{ t('courseCatalog.loading') }}</span></div>
-            <div v-else-if="listFailed" class="catalog-status"><p>{{ t('courseCatalog.loadFailed') }}</p><n-button @click="loadCourses">{{ t('courseCatalog.retry') }}</n-button></div>
+            <div v-if="loading" class="catalog-loading" role="status"><span class="sr-only">{{ t('courseCatalog.loading') }}</span><SSkeleton :height="focusedCourseId ? 620 : 420" /></div>
+            <SEmpty v-else-if="listFailed" :description="t('courseCatalog.loadFailed')"><template #action><SButton variant="tinted" @click="loadCourses">{{ t('courseCatalog.retry') }}</SButton></template></SEmpty>
             <template v-else>
-              <article v-for="course in courses" :id="'course-' + course.id" :key="course.id" class="course-outline">
-                <header class="outline-heading">
-                  <div>
-                    <router-link v-if="appliedKeyword" class="course-category" :to="categoryLink(course.group_id)">{{ pathFor(course.group_id).map(group => group.name).join(' / ') }}</router-link>
-                    <h3>{{ course.title }}</h3>
-                    <p class="course-teacher">{{ t('course.detail.teacher') }}：{{ course.teacher?.nickname || t('course.card.unknownTeacher') }}</p>
-                  </div>
+              <article v-for="course in courses" :id="'course-' + course.id" :key="course.id" class="course-outline" :class="{ 'is-focused': focusedCourseId }">
+                <course-hero v-if="focusedCourseId" :course="course" tag="h1" title-class="outline-title">
+                  <template #above><router-link class="course-category" :to="categoryLink(course.group_id)">{{ pathFor(course.group_id).map(group => group.name).join(' / ') }}</router-link></template>
+                  <SButton v-if="storeUser.hasPermission('course.view') && !managing" class="outline-start" variant="prominent" size="lg" :to="{ name: 'course', query: { id: String(course.id) } }"><template #icon><i-ph-play-fill /></template>{{ t('courseEditor.startLesson') }}</SButton>
+                  <p class="course-teacher">{{ t('course.detail.teacher') }} · {{ course.teacher?.nickname || t('course.card.unknownTeacher') }}</p>
                   <div v-if="managing && canManageCourse(course)" class="category-actions">
-                    <n-button size="small" @click="editCourse(course)">{{ t('course.list.editCourse') }}</n-button>
-                    <n-popconfirm @positive-click="removeCourse(course)"><template #trigger><n-button size="small" quaternary type="error">{{ t('common.delete') }}</n-button></template>{{ t('course.card.deleteConfirm', { title: course.title }) }}</n-popconfirm>
+                    <SButton @click="editCourse(course)">{{ t('course.list.editCourse') }}</SButton>
+                    <SConfirm :positive-text="t('common.delete')" @positive-click="removeCourse(course)"><template #trigger><SButton variant="plain" tone="danger">{{ t('common.delete') }}</SButton></template>{{ t('course.card.deleteConfirm', { title: course.title }) }}</SConfirm>
                   </div>
-                </header>
-                <p v-if="course.intro" class="outline-intro">{{ course.intro }}</p>
-                <course-lessons :course="course" :managing="managing" />
+                </course-hero>
+                <router-link v-else class="outline-cover" :to="courseLink(course)" tabindex="-1" aria-hidden="true"><course-cover :src="course.cover" :title="course.title" /></router-link>
+                <div class="outline-body">
+                  <header class="outline-heading">
+                    <template v-if="!focusedCourseId">
+                      <router-link v-if="appliedKeyword" class="course-category" :to="categoryLink(course.group_id)">{{ pathFor(course.group_id).map(group => group.name).join(' / ') }}</router-link>
+                      <h2 class="outline-title"><router-link :to="courseLink(course)">{{ course.title }}</router-link></h2>
+                      <p class="course-teacher">{{ t('course.detail.teacher') }} · {{ course.teacher?.nickname || t('course.card.unknownTeacher') }}</p>
+                    </template>
+                    <p v-if="course.intro" class="outline-intro">{{ course.intro }}</p>
+                    <div v-if="!focusedCourseId && managing && canManageCourse(course)" class="category-actions">
+                      <SButton size="sm" @click="editCourse(course)">{{ t('course.list.editCourse') }}</SButton>
+                      <SConfirm :positive-text="t('common.delete')" @positive-click="removeCourse(course)"><template #trigger><SButton size="sm" variant="plain" tone="danger">{{ t('common.delete') }}</SButton></template>{{ t('course.card.deleteConfirm', { title: course.title }) }}</SConfirm>
+                    </div>
+                  </header>
+                  <course-lessons :course="course" :managing="managing" />
+                </div>
               </article>
-              <div v-if="!courses.length" class="catalog-status">
-                <template v-if="focusedCourseId && !storeUser.hasPermission('course.view')"><p>{{ storeUser.userLogined ? t('courseEditor.verifyHelp') : t('courseEditor.signInHelp') }}</p><router-link v-if="storeUser.userLogined" :to="{ name: 'setting' }">{{ t('courseEditor.verifyContact') }}</router-link><n-button v-else @click="signIn">{{ t('course.action.login') }}</n-button></template>
-                <template v-else><p>{{ appliedKeyword ? t('course.list.noSearchResult') : t('courseCatalog.emptyCategory') }}</p><n-button v-if="managing" @click="editCourse()">{{ t('course.list.createCourse') }}</n-button></template>
-              </div>
-              <n-pagination v-if="total > pageSize" :page="page" :page-size="pageSize" :item-count="total" :page-slot="5" class="pagination" @update:page="changePage" />
+              <template v-if="!courses.length">
+                <SEmpty v-if="focusedCourseId && !storeUser.hasPermission('course.view')" :description="storeUser.userLogined ? t('courseEditor.verifyHelp') : t('courseEditor.signInHelp')"><template #action><SButton v-if="storeUser.userLogined" variant="tinted" :to="{ name: 'setting' }">{{ t('courseEditor.verifyContact') }}</SButton><SButton v-else variant="prominent" @click="signIn">{{ t('course.action.login') }}</SButton></template></SEmpty>
+                <SEmpty v-else-if="appliedKeyword" :title="t('course.list.noSearchResult')" :description="t('courseCatalog.noSearchHelp')"><template #action><SButton variant="tinted" @click="clearSearch">{{ t('courseCatalog.clearSearch') }}</SButton></template></SEmpty>
+                <SEmpty v-else :description="t('courseCatalog.emptyCategory')"><template #action><SButton v-if="managing" variant="tinted" @click="editCourse()">{{ t('course.list.createCourse') }}</SButton><SButton v-else variant="tinted" :to="{ name: 'courses' }">{{ t('courseCatalog.allCategories') }}</SButton></template></SEmpty>
+              </template>
+              <SPagination v-if="total > pageSize" :page="page" :page-size="pageSize" :item-count="total" @update:page="changePage" />
             </template>
           </template>
         </template>
       </template>
-    </main>
-    <n-modal v-model:show="groupEditor" preset="card" :title="groupDraft.id ? t('course.list.editGroup') : t('course.list.createGroup')" style="width: min(460px, calc(100vw - 32px))" :closable="!savingGroup" :mask-closable="!savingGroup" :close-on-esc="!savingGroup">
-      <n-form label-placement="top" @submit.prevent="saveGroup">
-        <n-form-item :label="t('course.list.groupName')" required><n-input v-model:value="groupDraft.name" :input-props="{ 'aria-label': t('course.list.groupName') }" :maxlength="64" /></n-form-item>
-        <n-form-item :label="t('course.list.parentCategory')"><n-select v-model:value="groupDraft.parent_id" :aria-label="t('course.list.parentCategory')" :options="parentOptions" /></n-form-item>
-        <n-form-item :label="t('course.list.sortOrder')"><n-input-number v-model:value="groupDraft.sort" :min="0" :precision="0" /></n-form-item>
-        <n-button attr-type="submit" type="primary" :loading="savingGroup">{{ t('common.save') }}</n-button>
-      </n-form>
-    </n-modal>
-    <n-modal v-model:show="courseEditor" preset="card" :title="courseDraft.id ? t('course.list.editCourse') : t('course.list.createCourse')" style="width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto" :closable="!savingCourse" :mask-closable="!savingCourse" :close-on-esc="!savingCourse">
-      <n-form label-placement="top" @submit.prevent="saveCourse">
-        <n-form-item :label="t('course.list.belongGroup')" required><n-select v-model:value="courseDraft.group_id" :aria-label="t('course.list.belongGroup')" :options="categoryOptions" :placeholder="t('course.list.selectGroup')" /></n-form-item>
-        <n-form-item :label="t('course.list.courseTitle')" required><n-input v-model:value="courseDraft.title" :input-props="{ 'aria-label': t('course.list.courseTitle') }" :maxlength="128" /></n-form-item>
-        <n-form-item :label="t('course.list.courseIntro')"><n-input v-model:value="courseDraft.intro" :input-props="{ 'aria-label': t('course.list.courseIntro') }" type="textarea" :maxlength="2000" :autosize="{ minRows: 3, maxRows: 6 }" /></n-form-item>
-        <n-form-item :label="t('course.list.courseTeacher')" required>
-          <n-select v-model:value="courseDraft.teacher_id" :aria-label="t('course.list.courseTeacher')" :disabled="!storeUser.hasPermission('course.manage') || !storeUser.hasPermission('user.manage')" filterable remote :options="teacherOptions" :loading="teacherLoading" @search="searchTeachers" @focus="searchTeachers('')" />
-        </n-form-item>
-        <n-form-item :label="t('course.list.teacherIntro')"><n-input v-model:value="courseDraft.teacher_intro" :input-props="{ 'aria-label': t('course.list.teacherIntro') }" type="textarea" :maxlength="2000" :autosize="{ minRows: 2, maxRows: 5 }" /></n-form-item>
-        <p>{{ t('courseCatalog.lessonHelp') }}</p>
-        <n-button attr-type="submit" type="primary" :loading="savingCourse">{{ t('common.save') }}</n-button>
-      </n-form>
-    </n-modal>
-  </div>
+    </div>
+
+    <SSheet v-model:show="groupEditor" :title="groupDraft.id ? t('course.list.editGroup') : t('course.list.createGroup')" :width="460" :closable="!savingGroup" :mask-closable="!savingGroup">
+      <SForm id="course-group-form" @submit.prevent="saveGroup">
+        <SField :label="t('course.list.groupName')" required><SInput v-model:value="groupDraft.name" :input-props="{ 'aria-label': t('course.list.groupName') }" :maxlength="64" /></SField>
+        <SField :label="t('course.list.parentCategory')"><SSelect v-model:value="groupDraft.parent_id" :aria-label="t('course.list.parentCategory')" :options="parentOptions" /></SField>
+        <SField :label="t('course.list.sortOrder')" :hint="t('courseCatalog.orderHelp')"><SNumber v-model:value="groupDraft.sort" :aria-label="t('course.list.sortOrder')" :min="0" :precision="0" /></SField>
+      </SForm>
+      <template #footer><SButton :disabled="savingGroup" @click="groupEditor = false">{{ t('common.cancel') }}</SButton><SButton type="submit" form="course-group-form" variant="prominent" :loading="savingGroup">{{ t('common.save') }}</SButton></template>
+    </SSheet>
+    <SSheet v-model:show="courseEditor" :title="courseDraft.id ? t('course.list.editCourse') : t('course.list.createCourse')" :width="640" :closable="!savingCourse" :mask-closable="!savingCourse && !coverBusy">
+      <SForm id="course-form" @submit.prevent="saveCourse">
+        <SField :label="t('courseCatalog.cover')"><course-cover-field v-model:value="courseDraft.cover" v-model:busy="coverBusy" :title="courseDraft.title" :disabled="savingCourse" /></SField>
+        <SField :label="t('course.list.courseTitle')" required><SInput v-model:value="courseDraft.title" :input-props="{ 'aria-label': t('course.list.courseTitle') }" :maxlength="128" /></SField>
+        <SField :label="t('course.list.belongGroup')" required><SSelect v-model:value="courseDraft.group_id" :aria-label="t('course.list.belongGroup')" :options="categoryOptions" :placeholder="t('course.list.selectGroup')" /></SField>
+        <SField :label="t('course.list.courseIntro')"><SInput v-model:value="courseDraft.intro" :input-props="{ 'aria-label': t('course.list.courseIntro') }" type="textarea" :maxlength="2000" :autosize="{ minRows: 3, maxRows: 6 }" /></SField>
+        <SField :label="t('course.list.courseTeacher')" required>
+          <SSelect v-model:value="courseDraft.teacher_id" :aria-label="t('course.list.courseTeacher')" :disabled="!storeUser.hasPermission('course.manage') || !storeUser.hasPermission('user.manage')" filterable remote :options="teacherOptions" :loading="teacherLoading" @search="searchTeachers" @focus="searchTeachers('')" />
+        </SField>
+        <SField :label="t('course.list.teacherIntro')"><SInput v-model:value="courseDraft.teacher_intro" :input-props="{ 'aria-label': t('course.list.teacherIntro') }" type="textarea" :maxlength="2000" :autosize="{ minRows: 2, maxRows: 5 }" /></SField>
+        <p class="footnote">{{ t('courseCatalog.lessonHelp') }}</p>
+      </SForm>
+      <template #footer><SButton :disabled="savingCourse" @click="courseEditor = false">{{ t('common.cancel') }}</SButton><SButton type="submit" form="course-form" variant="prominent" :loading="savingCourse" :disabled="coverBusy">{{ t('common.save') }}</SButton></template>
+    </SSheet>
+  </SPage>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronForwardOutline } from '@vicons/ionicons5';
 import { useStoreUser } from '@/store/user';
 import { useStoreMain } from '@/store/main';
 import { Api } from '@/utils/request';
 import { hasUnsafeTextFormat, nameInputError } from '@/utils/text-input';
+import CourseHero from '@/components/course/course-hero.vue';
+import CourseTabs from '@/components/course/course-tabs.vue';
 import CourseLessons from '@/components/course/course-lessons.vue';
+import CourseCoverField from '@/components/course/course-cover-field.vue';
 import { getCourse, getCourseGroups, getCourseList, createCourseGroup, updateCourseGroup, deleteCourseGroup, createCourse, updateCourse, deleteCourse, type CourseGroup, type CourseItem } from '@/api/course';
 
 const { t } = useI18n();
@@ -147,7 +150,6 @@ const managing = computed(() => canCreate.value && route.query.manage === '1');
 const canManageCourse = (course: CourseItem) => canManageGroups.value || (storeUser.hasPermission('course.manage_own') && course.teacher_id === storeUser.userInfo.id);
 const groups = ref<CourseGroup[]>([]);
 const directoryCourses = ref<CourseItem[]>([]);
-const directCourses = (id: number) => directoryCourses.value.filter(course => course.group_id === id);
 const groupsLoading = ref(true);
 const groupsFailed = ref(false);
 const selectedCategory = computed(() => Number(route.query.category) || 0);
@@ -170,7 +172,24 @@ function pathFor(id: number) {
 const selectedPath = computed(() => pathFor(selectedCategory.value));
 const subtreeCount = (id: number) => groups.value.reduce((sum, group) => sum + (pathFor(group.id).some(parent => parent.id === id) ? group.course_count : 0), 0);
 const categoryOptions = computed(() => groups.value.map(group => ({ label: pathFor(group.id).map(parent => parent.name).join(' / '), value: group.id })));
+// A shelf holds everything below its subject, however deep the subcategories go.
+const shelfSize = 12;
+const shelfCourses = (id: number) => {
+  const list = directoryCourses.value.filter(course => pathFor(course.group_id).some(parent => parent.id === id));
+  // The course already filling the opening goes to the end of its own row.
+  return opening.value && featured.value ? [...list.filter(course => course !== featured.value), ...list.filter(course => course === featured.value)] : list;
+};
+const featured = computed(() => [...directoryCourses.value].sort((a, b) => b.play_count - a.play_count || b.created_on - a.created_on)[0]);
+// The catalog opens on one course across the whole window; every other view has a title.
+const atTop = computed(() => !selectedCategory.value && !appliedKeyword.value && !focusedCourseId.value);
+const opening = computed(() => atTop.value && !managing.value && !groupsFailed.value && Boolean(groupsLoading.value || featured.value));
 const categoryLink = (id: number) => ({ name: 'courses', query: { ...(id ? { category: String(id) } : {}), ...(managing.value ? { manage: '1' } : {}) } });
+const courseLink = (course: CourseItem) => ({ name: 'courses', query: { ...categoryLink(course.group_id).query, course: String(course.id) } });
+const majorTabs = computed(() => [{ key: 0, label: t('courseCatalog.allCategories'), to: categoryLink(0) }, ...roots.value.map(group => ({ key: group.id, label: group.name, count: subtreeCount(group.id), to: categoryLink(group.id) }))]);
+const minorTabs = computed(() => {
+  const list = childGroups.value.length ? childGroups.value : siblings.value.length > 1 ? siblings.value : [];
+  return list.map(group => ({ key: group.id, label: group.name, count: subtreeCount(group.id), to: categoryLink(group.id) }));
+});
 function toggleManaging() { void router.replace({ query: { ...route.query, manage: managing.value ? undefined : '1' } }); }
 async function loadGroups() {
   groupsLoading.value = true; groupsFailed.value = false;
@@ -184,6 +203,8 @@ async function loadGroups() {
 }
 const appliedKeyword = computed(() => typeof route.query.q === 'string' ? route.query.q : '');
 const keyword = ref(appliedKeyword.value);
+const pageTitle = computed(() => focusedCourseId.value ? '' : appliedKeyword.value ? t('courseCatalog.searchFor', { keyword: appliedKeyword.value }) : selectedGroup.value?.name || t('courseCatalog.title'));
+const backLink = computed(() => categoryLink(focusedCourseId.value ? selectedCategory.value : appliedKeyword.value ? 0 : selectedGroup.value?.parent_id || 0));
 const page = computed(() => Math.max(1, Math.floor(Number(route.query.page) || 1)));
 const pageSize = 10;
 const showOutlines = computed(() => Boolean(focusedCourseId.value || appliedKeyword.value || (selectedGroup.value && (!childGroups.value.length || selectedGroup.value.course_count))));
@@ -211,10 +232,13 @@ async function loadCourses() {
   } catch { if (revision === listRevision) listFailed.value = true; }
   finally { if (revision === listRevision) loading.value = false; }
 }
+async function reloadAll() { await loadGroups(); await loadCourses(); }
 function search() { void router.push({ name: 'courses', query: { ...route.query, course: undefined, q: keyword.value.trim() || undefined, page: undefined } }); }
 function clearSearch() { keyword.value = ''; search(); }
 function changePage(value: number) { void router.push({ query: { ...route.query, page: value > 1 ? String(value) : undefined } }); }
 watch(appliedKeyword, value => { keyword.value = value; });
+// The router keeps the scroll position for query changes; here each one is a different page.
+watch([selectedCategory, focusedCourseId, appliedKeyword, page], () => window.scrollTo(0, 0));
 watch([selectedCategory, focusedCourseId, appliedKeyword, page, showOutlines, () => storeUser.hasPermission('course.view')], () => { void loadCourses(); });
 const groupEditor = ref(false);
 const savingGroup = ref(false);
@@ -242,7 +266,8 @@ async function removeGroup(group: CourseGroup) {
 }
 const courseEditor = ref(false);
 const savingCourse = ref(false);
-const courseDraft = reactive({ id: 0, group_id: null as number | null, teacher_id: 0, title: '', intro: '', teacher_intro: '' });
+const courseDraft = reactive({ id: 0, group_id: null as number | null, teacher_id: 0, title: '', intro: '', teacher_intro: '', cover: '' });
+const coverBusy = ref(false);
 const teacherOptions = ref<{ label: string; value: number }[]>([]);
 const teacherLoading = ref(false);
 async function searchTeachers(keyword: string) {
@@ -253,13 +278,13 @@ async function searchTeachers(keyword: string) {
   finally { teacherLoading.value = false; }
 }
 function editCourse(course?: CourseItem) {
-  Object.assign(courseDraft, { id: course?.id || 0, group_id: course?.group_id || selectedGroup.value?.id || null, teacher_id: course?.teacher_id || storeUser.userInfo.id, title: course?.title || '', intro: course?.intro || '', teacher_intro: course?.teacher_intro || '' });
+  Object.assign(courseDraft, { id: course?.id || 0, group_id: course?.group_id || selectedGroup.value?.id || null, teacher_id: course?.teacher_id || storeUser.userInfo.id, title: course?.title || '', intro: course?.intro || '', teacher_intro: course?.teacher_intro || '', cover: course?.cover || '' });
   const teacher = course?.teacher || storeUser.userInfo;
   teacherOptions.value = [{ label: `${teacher.nickname} (@${teacher.username})`, value: courseDraft.teacher_id }];
   courseEditor.value = true;
 }
 async function saveCourse() {
-  if (savingCourse.value) return;
+  if (savingCourse.value || coverBusy.value) return;
   if (!courseDraft.group_id) return window.$message.warning(t('course.list.selectGroupRequired'));
   const error = nameInputError(courseDraft.title)
     || ([courseDraft.intro, courseDraft.teacher_intro].some(hasUnsafeTextFormat) ? 'errors.codes.E30029' : undefined);
@@ -282,30 +307,41 @@ async function removeCourse(course: CourseItem) {
   }
   catch { return false; }
 }
-onMounted(async () => { await loadGroups(); await loadCourses(); });
+onMounted(reloadAll);
 </script>
 
-<style scoped lang="less">
-.catalog-page { box-sizing: border-box; padding: 16px; border: 1px solid var(--course-line); border-top: 0; color: var(--course-text); font-size: 14px; }
-.catalog-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; h1 { font-size: 18px; font-weight: 500; line-height: 1.5; margin: 0 0 6px; } p { margin: 0; color: var(--course-muted); line-height: 1.6; } }
-.catalog-search { display: flex; gap: 8px; margin: 16px 0; .n-input { flex: 1; min-width: 0; } }
-.major-nav, .sibling-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; a { padding: 4px 14px; border-radius: 16px; text-decoration: none; color: var(--course-muted); background: var(--course-hover); } a:hover, a.active { color: var(--course-accent); background: var(--course-tint); } }
-.management-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-block: 1px solid var(--course-line); padding: 12px 0; margin-bottom: 16px; color: var(--course-muted); font-size: 13px; }
-.major-section { padding: 16px 0; border-top: 1px solid var(--course-line); }
-.section-heading, .selection-heading, .outline-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start; h2, h3 { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; } a { color: inherit; text-decoration: none; &:hover { color: var(--course-accent); } } }
-.section-heading { margin-bottom: 12px; > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; } span { color: var(--course-muted); font-size: 12px; } }
-.subcategory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; }
-.subcategory-link { min-width: 0; display: flex; gap: 12px; align-items: center; justify-content: space-between; color: var(--course-text); text-decoration: none; padding: 12px; border-radius: var(--course-radius); border: 1px solid var(--course-line); &:hover { color: var(--course-accent); background: var(--course-hover); } strong { display: block; font-weight: 400; overflow-wrap: anywhere; } small { display: block; color: var(--course-muted); font-size: 12px; margin-top: 4px; } .n-icon { flex: 0 0 auto; color: var(--course-muted); } }
-.catalog-breadcrumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--course-muted); margin-bottom: 16px; a { color: inherit; text-decoration: none; &:hover { color: var(--course-accent); } } }
-.selection-heading { margin-bottom: 16px; p { color: var(--course-muted); margin: 6px 0 0; } }
-.selection-children { margin-bottom: 16px; }
-.course-outline { border-top: 1px solid var(--course-line); padding-top: 16px; margin-bottom: 16px; scroll-margin-top: 80px; }
-.course-outline :deep(.lesson-section) { padding-top: 8px; }
-.course-teacher { font-size: 13px; color: var(--course-muted); margin: 6px 0 0; }
-.outline-heading .course-category { display: inline-block; margin-bottom: 6px; color: var(--course-accent); font-size: 12px; }
-.outline-intro { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; max-width: 75ch; color: var(--course-muted); margin: 12px 0 0; }
-.category-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
-.catalog-status { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 50px 20px; text-align: center; color: var(--course-muted); p { margin: 0; } a { color: var(--course-accent); } }
-.pagination { margin-top: 16px; }
-@media (max-width: 680px) { .catalog-header { align-items: flex-start; flex-wrap: wrap; } .section-heading, .selection-heading, .outline-heading { flex-wrap: wrap; } .subcategory-grid { grid-template-columns: 1fr; } }
+<style>
+.catalog { --edge: max(var(--gutter), calc(50vw - var(--appearance-max-width, var(--content-max)) / 2)); }
+/* Opening: one course across the window. */
+.catalog.is-opening > .s-page-tools { display: none; }
+.catalog-tide { position: relative; height: clamp(520px, calc(var(--view-h-full) - 84px), 900px); margin: 0 calc(var(--edge) * -1); overflow: hidden; background: var(--accent); } .catalog-tide i { position: absolute; bottom: 0; left: 0; width: 30%; height: 4px; background: var(--label); animation: catalog-tide 1.5s var(--tide) infinite alternate; } @keyframes catalog-tide { to { transform: translateX(234%); } } @media (max-width: 821px) { .catalog-tide { height: 84svh; } }
+.course-feature-intro { flex: 1 0 100%; max-width: 34em; font: 500 1.0625rem / 1.55 var(--font); } .course-feature-teacher { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px; color: var(--label); font: 600 1rem / 1.4 var(--font); } .course-feature-teacher:hover .truncate { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } .course-feature-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; margin-right: -24px; }
+
+.catalog-bar { z-index: 30; display: flex; align-items: center; gap: 24px 40px; padding: 16px 0 12px; background: var(--surface); } .catalog-bar.is-sticky { position: sticky; top: var(--nav-h); } .catalog-bar .major-nav { flex: 1; } .catalog-search.s-search { flex: none; width: min(280px, 26vw); }
+.management-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; padding: 16px 0; border-top: 1px solid var(--label); border-bottom: 1px solid var(--line); } .management-bar p { flex: 1 1 220px; color: var(--label-2); font: var(--text-callout); } .category-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .course-shelf > .category-actions { margin-top: 14px; }
+
+.course-shelf-head h2 { min-width: 0; font: 700 clamp(1.625rem, 1.4rem + 0.7vw, 2rem) / 1.2 var(--font-display); letter-spacing: -0.03em; } .course-shelf-head h2 a { color: inherit; background: linear-gradient(var(--accent), var(--accent)) 0 92% / 0% 0.26em no-repeat; transition: background-size 620ms var(--tide); } .course-shelf-head h2 a:hover { background-size: 100% 0.26em; } .course-shelf-head sup { margin-left: 0.3em; font-size: 0.875rem; font-weight: 600; letter-spacing: 0; vertical-align: 0.8em; line-height: 0; }
+.subcategory-links { display: flex; flex-wrap: wrap; gap: 0 28px; margin-top: 2px; } .subcategory-links .subcategory-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--label); font: 500 1rem / 1.5 var(--font); } .subcategory-link small { align-self: flex-start; margin-top: 9px; font-size: 0.6875rem; }
+.course-shelf-more { display: flex; flex-direction: column; justify-content: space-between; height: var(--shelf-h); padding: 20px 24px; color: var(--label); background: var(--accent); font: 650 1.375rem / 1.3 var(--font-display); letter-spacing: -0.02em; } .course-shelf-more svg { align-self: flex-end; transition: transform 520ms var(--ease-out); } .course-shelf-more:hover svg { transform: translateX(10px); } .course-shelf-none { color: var(--label-2); font: var(--text-body); }
+
+/* A category opens as one plane of green with its name on it. */
+.catalog.is-inner > .s-page-head { margin: 0 calc(var(--edge) * -1); padding: clamp(28px, 4vw, 64px) var(--edge) clamp(16px, 1.6vw, 24px); background: var(--accent); } .catalog.is-inner > .s-page-head h1 { font-size: clamp(2.5rem, 1.6rem + 3vw, 4.5rem); line-height: 1.12; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.minor-nav { margin-top: 4px; border-top: 1px solid var(--line); } .minor-nav.course-tabs > a { min-height: 48px; font-size: 1rem; font-weight: 500; letter-spacing: 0; } .catalog-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; font: var(--text-callout); } .catalog-breadcrumb > svg { color: var(--label-3); font-size: 11px; } .catalog-breadcrumb a { color: var(--label-2); } .catalog-breadcrumb a:hover { text-decoration: underline; text-underline-offset: 4px; } .catalog-breadcrumb a[aria-current] { color: var(--label); font-weight: 600; }
+
+/* A course in a list: the picture holds still while its lessons go by. */
+.course-outline:not(.is-focused) { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(24px, 4vw, 64px); margin-top: clamp(28px, 3.4vw, 52px); padding-bottom: clamp(48px, 6vw, 96px); scroll-margin-top: calc(var(--nav-h) + 76px); } .course-outline:not(.is-focused) + .course-outline { padding-top: clamp(28px, 3.4vw, 52px); border-top: 1px solid var(--label); margin-top: 0; }
+@media (min-width: 822px) { .course-outline:not(.is-focused):nth-of-type(even) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } .course-outline:nth-of-type(even) > .outline-cover { order: 1; } }
+.outline-cover { position: sticky; top: calc(var(--nav-h) + 84px); display: block; align-self: start; } .outline-cover .course-cover { aspect-ratio: 4 / 3; } .outline-cover .s-image img { transition: transform 1400ms var(--ease-out); } @media (hover: hover) { .outline-cover:hover .s-image.is-ready img { transform: scale(1.05); } }
+h2.outline-title { font: 700 clamp(1.5rem, 1.3rem + 0.7vw, 2rem) / 1.2 var(--font-display); letter-spacing: -0.03em; } h2.outline-title a { color: inherit; background: linear-gradient(var(--accent), var(--accent)) 0 92% / 0% 0.26em no-repeat; transition: background-size 520ms var(--tide); } h2.outline-title a:hover { background-size: 100% 0.26em; }
+.course-category { display: inline-flex; align-items: center; min-height: 44px; color: var(--label); font: 600 1rem / 1.4 var(--font); } .course-category:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } .course-hero .course-category { margin: -8px 0 -4px; } .outline-heading .course-teacher { margin-top: 8px; } .course-teacher { font: 500 1rem / 1.5 var(--font); } .outline-intro { max-width: 34em; margin-top: 10px; color: var(--label-2); white-space: pre-wrap; } .outline-heading .category-actions { margin-top: 16px; }
+.is-focused .course-hero-picture { view-transition-name: course-stage; } .is-focused .outline-body { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 32px clamp(24px, 4vw, 64px); padding-top: clamp(28px, 3.6vw, 56px); } .is-focused .outline-heading { position: sticky; top: calc(var(--nav-h) + 92px); align-self: start; } .is-focused .outline-intro { margin: 0; color: var(--label); font-size: 1.125rem; }
+.is-focused .lesson-section { margin: 0; } .is-focused .lesson-title, .is-focused .lesson-number { font-size: clamp(1.25rem, 1.15rem + 0.4vw, 1.5rem); } .is-focused .lesson-link { min-height: 84px; }
+.catalog-loading { margin-top: 28px; } .is-course .catalog-loading { margin: 0 calc(var(--edge) * -1); }
+
+@media (max-width: 821px) {
+  .catalog-bar { flex-wrap: wrap; gap: 4px 12px; padding: 8px 0 12px; } .catalog-bar.is-sticky { position: static; } .catalog-bar .major-nav { flex: 1 0 calc(100% + var(--gutter) * 2); margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); } .catalog-search.s-search { flex: 1; width: auto; }
+  .course-feature-actions { width: 100%; margin: 0; } .course-feature-actions .is-prominent, .outline-start { flex: 1; } .management-bar p { flex-basis: 100%; }
+  .course-outline:not(.is-focused), .is-focused .outline-body { grid-template-columns: minmax(0, 1fr); } .outline-cover, .is-focused .outline-heading { position: static; } .outline-cover { margin: 0 calc(var(--gutter) * -1); }
+}
+@media (max-width: 480px) { .catalog:not(.is-inner, .is-course) > .s-page-head { grid-template-columns: minmax(0, 1fr); } .catalog:not(.is-inner, .is-course) > .s-page-head .s-page-tools { grid-area: auto; justify-content: flex-start; } }
 </style>

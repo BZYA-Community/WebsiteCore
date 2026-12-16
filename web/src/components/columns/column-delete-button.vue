@@ -1,17 +1,22 @@
 <template>
-  <n-button v-if="requiresReason" size="small" type="error" :disabled="deleting" @click="open">{{ t('columns.delete') }}</n-button>
-  <n-popconfirm v-else @positive-click="remove"><template #trigger><n-button size="small" type="error" :loading="deleting">{{ t('columns.delete') }}</n-button></template>{{ t('columns.confirmRemoval') }}</n-popconfirm>
-  <n-modal v-model:show="show" preset="dialog" :title="t('columns.deleteAndReturn')" :positive-text="t('columns.deleteAndReturn')" :negative-text="t('common.cancel')" :loading="deleting" :positive-button-props="{ disabled: !reason.trim() || deleting }" @positive-click="remove">
-    <p>{{ t('columns.deleteReturnHint') }}</p>
-    <n-input v-model:value="reason" type="textarea" :maxlength="255" show-count :disabled="deleting" :placeholder="t('columns.deleteReasonPlaceholder')" />
-  </n-modal>
+  <SButton v-if="!bare" size="sm" variant="plain" tone="danger" :loading="deleting" @click="open">{{ t('columns.delete') }}</SButton>
+  <SSheet v-model:show="show" :title="requiresReason ? t('columns.deleteAndReturn') : t('columns.confirmDeleteTitle', { title: item.title })" :width="460" :mask-closable="!deleting">
+    <div class="column-delete">
+      <p>{{ requiresReason ? t('columns.deleteReturnHint') : t(item.kind === 'article' ? 'columns.confirmDeleteArticle' : 'columns.confirmDeleteCollection') }}</p>
+      <SInput v-if="requiresReason" v-model:value="reason" type="textarea" :maxlength="255" show-count :disabled="deleting" :placeholder="t('columns.deleteReasonPlaceholder')" :aria-label="t('columns.deleteReason')" />
+    </div>
+    <template #footer>
+      <SButton :disabled="deleting" @click="show = false">{{ t('common.cancel') }}</SButton>
+      <SButton variant="prominent" tone="danger" :loading="deleting" :disabled="requiresReason && !reason.trim()" @click="remove">{{ requiresReason ? t('columns.deleteAndReturn') : t('columns.delete') }}</SButton>
+    </template>
+  </SSheet>
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useStoreUser } from '@/store/user';
 import { columnAction, type ColumnItem } from '@/api/columns';
-const props = defineProps<{ item: Pick<ColumnItem, 'id' | 'kind' | 'user_id'> }>();
+const props = defineProps<{ item: Pick<ColumnItem, 'id' | 'kind' | 'user_id' | 'title'>; /** no button of its own; the parent calls open() */ bare?: boolean }>();
 const emit = defineEmits<{ deleted: [] }>();
 const { t } = useI18n();
 const user = useStoreUser();
@@ -35,4 +40,6 @@ async function remove() {
     deleting.value = false;
   }
 }
+defineExpose({ open });
 </script>
+<style>.column-delete { display: grid; gap: 14px; color: var(--label-2); font: var(--text-callout); }</style>
