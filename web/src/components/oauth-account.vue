@@ -1,65 +1,63 @@
 <template>
-  <div v-if="status?.available || status?.linked" :class="`${provider}-account-card`">
-    <p v-if="status.linked" class="github-account-status">
-      {{ status.login ? text('connectedAs', { login: `@${status.login}` }) : text('connected') }}
-    </p>
-    <p v-else class="github-account-status">{{ text('disconnected') }}</p>
-    <p v-if="status.linked && !status.can_unlink" class="github-account-status">{{ text('onlySignIn') }}</p>
-    <div v-if="provider === 'github' && status.linked" class="github-avatar-sync">
-      <div>
-        <div>{{ t('githubOAuth.avatarSync') }}</div>
-        <n-text depth="3">{{ t('githubOAuth.avatarSyncHelp') }}</n-text>
-      </div>
-      <n-switch :value="status.avatar_sync" :round="false" :aria-label="t('githubOAuth.avatarSync')"
-        :disabled="busy || !!operation" :loading="savingAvatar" @update:value="updateAvatarSync" />
-    </div>
-    <form v-if="operation" class="github-account-proof" @submit.prevent="submit">
-      <n-input
-        v-model:value="password"
-        type="password"
-        :placeholder="t('security.password')"
-        :input-props="{ autocomplete: 'current-password', 'aria-label': t('security.password') }"
-        :disabled="busy"
-      />
-      <n-input
-        v-if="status.totp_enabled"
-        v-model:value="code"
-        :placeholder="t('security.code')"
-        :input-props="{ autocomplete: 'one-time-code', 'aria-label': t('security.code') }"
-        :maxlength="40"
-        :disabled="busy"
-      />
-      <div class="github-account-actions">
-        <n-button :disabled="busy" @click="clear">{{ t('common.cancel') }}</n-button>
-        <n-button attr-type="submit" :type="operation === 'link' ? 'primary' : 'error'" :loading="busy"
-          :disabled="!password || (status.totp_enabled && !code.trim())">
-          {{ text(operation === 'link' ? 'authorize' : 'confirmUnlink') }}
-        </n-button>
-      </div>
-    </form>
-    <n-button v-else-if="status.available && !status.linked && status.has_password" @click="operation = 'link'">
-      {{ text('link') }}
-    </n-button>
-    <n-button v-else-if="status.linked && status.can_unlink" :disabled="savingAvatar" @click="operation = 'unlink'">
-      {{ text('unlink') }}
-    </n-button>
+  <div v-if="status?.available || status?.linked" class="set-stack" :class="`${provider}-account-card`">
+    <section class="sec-state" :class="{ 'is-on': status.linked }">
+      <h3>{{ status.linked && status.login ? `@${status.login}` : t(status.linked ? 'settingsPage.linked' : 'settingsPage.notLinked') }}</h3>
+      <p v-if="!status.linked || status.login">{{ status.linked ? text('connected') : t('settingsPage.linkAbout', { name }) }}</p>
+      <div v-if="status.available && !status.linked && status.has_password" class="sec-actions"><SButton class="set-main" variant="prominent" size="lg" @click="operation = 'link'"><i-ph-github-logo-fill v-if="provider === 'github'" /><i-simple-icons-codeberg v-else />{{ text('link') }}</SButton></div>
+    </section>
+    <SNotice v-if="status.linked && !status.can_unlink">{{ text('onlySignIn') }}</SNotice>
+    <SNotice v-if="!status.linked && status.available && !status.has_password">
+      {{ t('settingsPage.linkNeedsPassword', { name }) }}
+      <template #action><SButton size="sm" variant="plain" :to="{ name: 'setting', query: { section: 'password' } }">{{ t('setting.password.initialAction') }}</SButton></template>
+    </SNotice>
+    <SList v-if="provider === 'github' && status.linked">
+      <SListRow :title="t('githubOAuth.avatarSync')" :subtitle="t('githubOAuth.avatarSyncHelp')">
+        <template #value>
+          <SSwitch :value="status.avatar_sync" :aria-label="t('githubOAuth.avatarSync')" :disabled="busy || !!operation" :loading="savingAvatar" @update:value="updateAvatarSync" />
+        </template>
+      </SListRow>
+    </SList>
+    <SList v-if="status.linked && status.can_unlink" :footer="t('security.signOutNote')">
+      <SListRow button danger :chevron="false" :disabled="savingAvatar" :title="text('unlink')" @click="operation = 'unlink'" />
+    </SList>
+
+    <SSheet :show="!!operation" :title="text(shownOperation === 'unlink' ? 'unlink' : 'link')" :width="440" :closable="!busy" :mask-closable="!busy" @update:show="clear">
+      <form class="set-form github-account-proof" @submit.prevent="submit">
+        <p class="set-note">{{ t(shownOperation === 'unlink' ? 'settingsPage.unlinkNote' : 'settingsPage.linkNote', { name }) }}</p>
+        <SField :label="t('security.password')">
+          <SInput v-model:value="password" size="lg" type="password" :input-props="{ autocomplete: 'current-password', 'aria-label': t('security.password') }" :disabled="busy" />
+        </SField>
+        <SField v-if="status.totp_enabled" :label="t('security.code')">
+          <SInput v-model:value="code" size="lg" :input-props="{ autocomplete: 'one-time-code', 'aria-label': t('security.code') }" :maxlength="40" :disabled="busy" />
+        </SField>
+        <SButton type="submit" variant="prominent" size="lg" block :tone="shownOperation === 'unlink' ? 'danger' : 'accent'" :loading="busy" :disabled="!password || (status.totp_enabled && !code.trim())">
+          {{ text(shownOperation === 'unlink' ? 'confirmUnlink' : 'authorize') }}
+        </SButton>
+      </form>
+    </SSheet>
   </div>
-  <n-alert v-else type="warning">{{ text('unavailable') }}</n-alert>
+  <div v-else-if="loading" class="sec-state" role="status" :aria-label="t('settingsPage.loading')">
+    <SSkeleton width="46%" :height="52" /><SSkeleton width="72%" :height="18" />
+  </div>
+  <SNotice v-else tone="orange">
+    {{ text('unavailable') }}
+    <template v-if="!status" #action><SButton size="sm" variant="plain" @click="emit('reload')">{{ t('common.retry') }}</SButton></template>
+  </SNotice>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { useMessage } from 'naive-ui';
+import { useMessage } from '@/ui';
 import { openGitHubAuthorization, setGitHubAvatarSync, startGitHubLink, unlinkGitHub, type GitHubLink } from '@/api/github-oauth';
 import { openCodebergAuthorization, startCodebergLink, unlinkCodeberg } from '@/api/codeberg-oauth';
 import type { OAuthProvider } from '@/api/oauth';
 import { useStoreMain } from '@/store/main';
 import { useStoreUser } from '@/store/user';
 
-const emit = defineEmits<{ working: [value: boolean] }>();
-const props = defineProps<{ provider: OAuthProvider }>();
+const emit = defineEmits<{ working: [value: boolean]; reload: [] }>();
+const props = defineProps<{ provider: OAuthProvider; loading?: boolean }>();
 const { t } = useI18n();
 const router = useRouter();
 const message = useMessage();
@@ -67,10 +65,14 @@ const main = useStoreMain();
 const user = useStoreUser();
 const status = defineModel<GitHubLink>('status');
 const operation = ref<'link' | 'unlink'>();
+// Keeps the sheet's wording still while it animates away.
+const shownOperation = ref<'link' | 'unlink'>('link');
+watch(operation, value => { if (value) shownOperation.value = value; }, { flush: 'sync' });
 const password = ref('');
 const code = ref('');
 const busy = ref(false);
 const savingAvatar = ref(false);
+const name = computed(() => props.provider === 'github' ? 'GitHub' : 'Codeberg');
 
 watch(() => busy.value || savingAvatar.value, value => emit('working', value));
 
@@ -128,11 +130,3 @@ async function submit() {
   }
 }
 </script>
-
-<style scoped>
-.github-account-status { margin: 0 0 12px; line-height: 1.6; overflow-wrap: anywhere; }
-.github-avatar-sync { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.github-avatar-sync :deep(.n-switch) { flex-shrink: 0; }
-.github-account-proof { display: grid; gap: 12px; width: min(100%, 420px); }
-.github-account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-</style>

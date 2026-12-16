@@ -1,44 +1,44 @@
 <template>
   <div class="contact-card">
     <div v-if="showOnboarding" ref="onboardingTarget" class="contact-onboarding">
-      <n-alert type="info" :title="oauthPhoneRequired ? undefined : t('auth.msg.registerSuccess')">
+      <SNotice tone="accent" :title="oauthPhoneRequired ? undefined : t('auth.msg.registerSuccess')">
         {{ t(oauthPhoneRequired ? 'setting.contact.oauthPhoneRequired' : mode === 'phone' ? 'auth.msg.phoneBindingPrompt' : 'auth.msg.emailBindingPrompt') }}
-      </n-alert>
+      </SNotice>
     </div>
-    <n-space align="center" justify="space-between">
-      <span>{{ currentAddress || t('setting.contact.notBound') }}</span>
-      <n-tag :type="verified ? 'success' : 'warning'" size="small">{{ t(verified ? 'setting.contact.verified' : 'setting.contact.unverified') }}</n-tag>
-    </n-space>
-    <p v-if="!showOnboarding && !phoneChangeLocked">{{ t(mode === 'email' ? 'setting.contact.emailHelp' : 'setting.contact.phoneHelp') }}</p>
-    <n-alert v-if="phoneChangeLocked" type="info" class="contact-message">{{ t('setting.contact.phoneChangeLocked') }}</n-alert>
-    <n-alert v-else-if="!verificationAvailable" type="warning">{{ t(mode === 'phone' ? 'setting.contact.smsUnavailable' : 'setting.contact.unavailable') }}</n-alert>
-    <n-form v-else label-placement="top" @submit.prevent="verify">
-      <n-form-item :label="title" required>
-        <n-input v-model:value="address" :input-props="{ 'aria-label': title, type: mode === 'email' ? 'email' : 'tel', autocomplete: mode === 'email' ? 'email' : 'tel' }" :maxlength="mode === 'email' ? 254 : 32" :disabled="sending || verifying" :placeholder="title" />
-      </n-form-item>
-      <n-form-item :label="t('setting.contact.code')" required>
-        <div class="code-row">
-          <n-input v-model:value="code" :input-props="{ 'aria-label': t('setting.contact.code'), inputmode: 'numeric', autocomplete: 'one-time-code' }" :maxlength="8" :disabled="verifying" />
-          <n-button :loading="sending" :disabled="verifying || countdown > 0 || !address.trim()" @click="sendCode">{{ countdown ? t('setting.contact.resend', { seconds: countdown }) : t('setting.contact.send') }}</n-button>
+    <div class="contact-now">
+      <b>{{ currentAddress || t('setting.contact.notBound') }}</b>
+      <STag :tone="verified ? 'accent' : 'orange'">{{ t(verified ? 'setting.contact.verified' : 'setting.contact.unverified') }}</STag>
+    </div>
+    <p v-if="!showOnboarding && !phoneChangeLocked" class="contact-help">{{ t(mode === 'email' ? 'setting.contact.emailHelp' : 'setting.contact.phoneHelp') }}</p>
+    <SNotice v-if="phoneChangeLocked">{{ t('setting.contact.phoneChangeLocked') }}</SNotice>
+    <SNotice v-else-if="!verificationAvailable" tone="orange">{{ t(mode === 'phone' ? 'setting.contact.smsUnavailable' : 'setting.contact.unavailable') }}</SNotice>
+    <SForm v-else @submit.prevent="verify">
+      <SField :label="title" required>
+        <SInput v-model:value="address" :type="mode === 'email' ? 'email' : 'tel'" :input-props="{ 'aria-label': title, inputmode: mode === 'email' ? 'email' : 'tel', autocomplete: mode === 'email' ? 'email' : 'tel' }" :maxlength="mode === 'email' ? 254 : 32" :readonly="sending || verifying" />
+      </SField>
+      <SField :label="t('setting.contact.code')" required>
+        <div class="verify-row">
+          <SInput v-model:value="code" :input-props="{ 'aria-label': t('setting.contact.code'), inputmode: 'numeric', autocomplete: 'one-time-code' }" :maxlength="8" :readonly="verifying" />
+          <SButton class="num" variant="tinted" :loading="sending" :disabled="verifying || countdown > 0 || !address.trim()" @click="sendCode">{{ countdown ? t('setting.contact.resend', { seconds: countdown }) : t('setting.contact.send') }}</SButton>
         </div>
-      </n-form-item>
+      </SField>
       <template v-if="needsAccountProof">
-        <n-form-item :label="t('security.password')" required>
-          <n-input v-model:value="password" type="password" :disabled="verifying" :input-props="{
+        <SField :label="t('security.password')" required>
+          <SInput v-model:value="password" type="password" :readonly="verifying" :input-props="{
             autocomplete: 'current-password', 'aria-label': t('security.password'),
           }" />
-        </n-form-item>
-        <n-form-item v-if="totpEnabled" :label="t('security.code')" required>
-          <n-input v-model:value="totpCode" :maxlength="40" :disabled="verifying" :input-props="{
+        </SField>
+        <SField v-if="totpEnabled" :label="t('security.code')" required>
+          <SInput v-model:value="totpCode" :maxlength="40" :readonly="verifying" :input-props="{
             autocomplete: 'one-time-code', 'aria-label': t('security.code'),
           }" />
-        </n-form-item>
-        <n-spin v-if="checkingSecurity" :size="18" :aria-label="t('settingsPage.loading')" />
-        <n-button v-else-if="totpEnabled === undefined" text @click="loadPhoneChangeSecurity">{{ t('setting.contact.reloadSecurity') }}</n-button>
+        </SField>
+        <SSpinner v-if="checkingSecurity" :label="t('settingsPage.loading')" />
+        <SButton v-else-if="totpEnabled === undefined" class="contact-reload" variant="tinted" size="sm" @click="loadPhoneChangeSecurity">{{ t('setting.contact.reloadSecurity') }}</SButton>
       </template>
-      <n-alert v-if="error" type="error" class="contact-message">{{ error }}</n-alert>
-      <n-button attr-type="submit" type="primary" :loading="verifying" :disabled="sending || !canVerify">{{ t('setting.contact.verify') }}</n-button>
-    </n-form>
+      <Transition name="fade"><SNotice v-if="error" tone="red">{{ error }}</SNotice></Transition>
+      <SButton type="submit" class="verify-go" variant="prominent" size="lg" :loading="verifying" :disabled="sending || !canVerify">{{ t('setting.contact.verify') }}</SButton>
+    </SForm>
   </div>
 </template>
 
@@ -112,6 +112,7 @@ async function sendCode() {
     if (data.mode === 'phone') await withWriteCaptcha('sms', send);
     else await send();
     window.$message.success(t('setting.contact.sent'));
+    clearInterval(timer);
     const deadline = Date.now() + 60000;
     countdown.value = 60;
     timer = setInterval(() => { countdown.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); if (!countdown.value) clearInterval(timer); }, 1000);
@@ -134,9 +135,11 @@ async function verify() {
 onBeforeUnmount(() => clearInterval(timer));
 </script>
 
-<style scoped>
-.code-row { display: flex; gap: 8px; width: 100%; }
-.contact-message, .contact-onboarding { margin-bottom: 12px; }
-p { line-height: 1.6; }
-@media (max-width: 420px) { .code-row { flex-wrap: wrap; } }
+<style>
+.contact-card { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
+.contact-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; } .contact-now b { min-width: 0; font: var(--text-title-2); letter-spacing: -0.02em; }
+.contact-help { max-width: 34em; color: var(--label-2); font: var(--text-body); text-wrap: pretty; } .contact-reload { justify-self: start; }
+/* The code and the button that asks for it share one line. */
+.verify-row { display: flex; align-items: flex-end; gap: 16px; } .verify-row .s-input { flex: 1 1 0; width: auto; } .verify-row .s-btn { flex: none; min-width: 116px; } .verify-go { justify-self: start; min-width: 180px; }
+@media (max-width: 821px) { .verify-go { justify-self: stretch; } }
 </style>

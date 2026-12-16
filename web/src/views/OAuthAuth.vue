@@ -1,17 +1,18 @@
+<!-- Back from GitHub or Codeberg. The plane keeps the whole window until there is something to answer. -->
 <template>
-  <div>
-    <main-nav :title="title" />
-    <main class="oauth-auth-page main-content-wrap">
-      <n-card class="oauth-auth-result" :title="title">
-        <div v-if="finishing" role="status">{{ t(codeberg ? 'codebergOAuth.finishing' : 'githubOAuth.finishing') }}</div>
-        <two-factor-proof v-else-if="twoFactorTicket" v-model:code="code" :busy="verifying"
-          @verify="verify" @cancel="goBack" />
-        <div v-else-if="failure" class="oauth-auth-failure">
-          <n-alert type="error" role="alert">{{ failure }}</n-alert>
-          <n-button @click="goBack">{{ t('githubOAuth.backToSite') }}</n-button>
-        </div>
-      </n-card>
-    </main>
+  <div class="oauth-auth-page auth-split" :class="{ 'is-waiting': waiting }">
+    <auth-plane :text="codeberg ? 'Codeberg' : 'GitHub'" :level="failure ? 0.4 : twoFactorTicket ? 0.16 + 0.2 * Math.min(1, code.trim().length / 6) : 0" :busy="waiting || verifying" />
+    <p v-if="waiting" class="oauth-auth-wait" role="status">{{ t(codeberg ? 'codebergOAuth.finishing' : 'githubOAuth.finishing') }}</p>
+    <div v-else class="auth-paper">
+      <h1 class="sr-only">{{ title }}</h1>
+      <two-factor-proof v-if="twoFactorTicket" v-model:code="code" class="auth-sheet" :busy="verifying"
+        @verify="verify" @cancel="goBack" />
+      <section v-else class="auth-sheet" role="alert">
+        <h2 class="auth-title lift"><span>{{ t('auth.heading.incomplete') }}</span></h2>
+        <p class="auth-lead">{{ failure }}</p>
+        <div class="auth-fill"><SButton class="auth-go" variant="prominent" size="lg" @click="goBack">{{ t('githubOAuth.backToSite') }}</SButton></div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -19,7 +20,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { useMessage } from 'naive-ui';
+import { useMessage } from '@/ui';
 import { finishGitHubAuth } from '@/api/github-oauth';
 import { finishCodebergAuth } from '@/api/codeberg-oauth';
 import type { OAuthIntent } from '@/api/oauth';
@@ -43,6 +44,7 @@ const verifying = ref(false);
 const twoFactorTicket = ref('');
 const code = ref('');
 const failure = ref('');
+const waiting = computed(() => finishing.value || (!twoFactorTicket.value && !failure.value));
 
 function fail(error: unknown) {
   failure.value = translateErrMsg(errorCode(error), t(codeberg.value ? 'codebergOAuth.failed' : 'githubOAuth.failed'));
@@ -124,8 +126,9 @@ async function goBack() {
 }
 </script>
 
-<style scoped>
-.oauth-auth-page { box-sizing: border-box; display: grid; place-items: start center; padding: 24px 16px; }
-.oauth-auth-result { width: min(100%, 420px); }
-.oauth-auth-failure { display: grid; justify-items: start; gap: 12px; }
+<style>
+.oauth-auth-page { position: relative; min-height: calc(100dvh - var(--credit-h)); } .oauth-auth-page .auth-plane { position: sticky; top: 0; height: calc(100dvh - var(--credit-h)); } .oauth-auth-page.is-waiting .auth-plane { grid-column: 1 / -1; grid-row: 1 / -1; }
+.oauth-auth-page .auth-paper { animation: s-unmask 820ms var(--tide) both; }
+.oauth-auth-wait { position: absolute; bottom: calc(clamp(28px, 4vw, 56px) + var(--safe-b)); left: var(--gutter); font: var(--text-title-3); }
+@media (max-width: 821px) { .oauth-auth-page .auth-plane { position: relative; height: auto; } .oauth-auth-page:not(.is-waiting) .auth-sheet { min-height: 75svh; } }
 </style>

@@ -1,17 +1,21 @@
 <template>
   <form class="two-factor-proof" @submit.prevent="emit('verify')">
-    <p>{{ t('security.loginHelp') }}</p>
-    <n-input
-      v-model:value="code"
-      :placeholder="t('security.code')"
-      :input-props="{ autocomplete: 'one-time-code', 'aria-label': t('security.code') }"
-      :maxlength="40"
-      :disabled="busy"
-    />
-    <n-button attr-type="submit" type="primary" block :loading="busy" :disabled="busy || !code.trim()">
-      {{ t('security.verify') }}
-    </n-button>
-    <n-button text :disabled="busy" @click="emit('cancel')">{{ t('security.backToLogin') }}</n-button>
+    <h2 class="auth-title lift"><span>{{ t('auth.twoFactor.title') }}</span></h2>
+    <p class="auth-lead">{{ t('security.loginHelp') }}</p>
+    <div class="auth-fill">
+      <SInput
+        v-model:value="code"
+        class="two-factor-code"
+        size="lg"
+        :input-props="{ name: 'one-time-code', autocomplete: 'one-time-code', autocapitalize: 'none', autocorrect: 'off', spellcheck: false, 'aria-label': t('security.code') }"
+        :maxlength="40"
+        :readonly="busy"
+      />
+      <SButton type="submit" class="auth-go" variant="prominent" size="lg" :loading="busy" :disabled="busy || !code.trim()">
+        {{ t('security.verify') }}
+      </SButton>
+    </div>
+    <button type="button" class="auth-back" :disabled="busy" @click="emit('cancel')"><i-ph-arrow-left />{{ t('security.backToLogin') }}</button>
   </form>
 </template>
 
@@ -24,7 +28,7 @@ defineProps<{ busy: boolean }>();
 const emit = defineEmits<{ verify: []; cancel: [] }>();
 </script>
 
-<style scoped>
-.two-factor-proof { display: grid; gap: 12px; }
-.two-factor-proof p { margin: 0; line-height: 1.6; }
+<style>
+.two-factor-proof .auth-go { margin-top: 28px; } .auth-sheet .s-input input.two-factor-code { font-size: 1.75rem; font-variant-numeric: tabular-nums; letter-spacing: 0.1em; } .two-factor-proof .s-input.is-lg { min-height: 60px; }
+@media (max-width: 821px) { .two-factor-proof .auth-go { width: 100%; } }
 </style>
