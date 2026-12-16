@@ -5,8 +5,6 @@
   "passkeys": "Passkeys",
   "totp": "Two-step verification",
   "personalization": "Personalization",
-  "nativeAppearance": "Standard forum appearance (JSON)",
-  "nativeAppearanceDetail": "Colors and styling",
   "accountAccess": "Account access",
   "loading": "Loading account security settings",
   "passkeyUnavailable": "Passkeys are currently unavailable on this site.",

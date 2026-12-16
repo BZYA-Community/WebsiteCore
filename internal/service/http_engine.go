@@ -20,7 +20,7 @@ type httpEngineOptions struct {
 
 func newHTTPEngine(options httpEngineOptions) *gin.Engine {
 	e := gin.New()
-	// OAuth callbacks and sandboxed frontend asset URLs contain capabilities.
+	// OAuth callbacks and legacy custom frontend asset URLs contain capabilities.
 	e.Use(gin.LoggerWithConfig(gin.LoggerConfig{
 		SkipPaths: []string{conf.GitHubOAuthCallbackPath, conf.CodebergOAuthCallbackPath},
 		Skip:      func(c *gin.Context) bool { return strings.HasPrefix(c.Request.URL.Path, conf.UIBundleAssetPath) },

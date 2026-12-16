@@ -47,8 +47,6 @@ func TestRouteAuthorization(t *testing.T) {
 		{name: "guest cannot view GitHub connection status", method: "GET", path: "/v1/user/github"},
 		{name: "guest cannot start GitHub binding", method: "POST", path: "/v1/user/github/start"},
 		{name: "active user can manage own GitHub binding without feature grants", method: "POST", path: "/v1/user/github/unlink", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}, want: true},
-		{name: "guest cannot upload a frontend bundle", method: "PUT", path: "/v1/user/ui-bundle"},
-		{name: "active user can upload their bundle without feature grants", method: "PUT", path: "/v1/user/ui-bundle", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}, want: true},
 		{name: "GitHub avatar needs profile edit permission", method: "POST", path: "/v1/user/github/avatar", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}},
 		{name: "profile editor can choose their GitHub avatar", method: "POST", path: "/v1/user/github/avatar", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.ProfileEdit}}, want: true},
 		{name: "database failure denies guest", method: "GET", path: "/v1/posts", loadErr: errors.New("unavailable")},
@@ -106,15 +104,12 @@ func TestEveryProtectedRouteHasPolicy(t *testing.T) {
 		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove",
 		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink", "POST /v1/user/github/avatar",
 		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink",
-		"GET /v1/user/irc", "POST /v1/user/irc/start", "POST /v1/user/irc/finish", "POST /v1/user/irc/unlink",
-		"GET /v1/user/ui-config", "PUT /v1/user/ui-config",
-		"GET /v1/user/ui-bundle", "PUT /v1/user/ui-bundle", "PUT /v1/user/ui-bundle/preference", "DELETE /v1/user/ui-bundle"} {
+		"GET /v1/user/irc", "POST /v1/user/irc/start", "POST /v1/user/irc/finish", "POST /v1/user/irc/unlink"} {
 		found[route] = true
 		if !routeRules[route].Login {
 			t.Errorf("account route does not require login: %s", route)
 		}
 	}
-	found["GET /v1/user/ui-config/shared"] = true
 	for _, route := range []string{"GET /v1/admin/ops", "POST /v1/admin/ops/cache/refresh", "POST /v1/admin/ops/sql"} {
 		found[route] = true
 		if rule := routeRules[route]; !rule.Login || !rule.OperatorOnly {

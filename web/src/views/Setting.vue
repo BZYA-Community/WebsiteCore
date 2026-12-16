@@ -117,8 +117,6 @@
           {{ option.label }}
         </n-button>
       </div>
-      <ui-bundle-settings v-else-if="active === 'frontend'" @working="sectionBusy = $event" />
-      <custom-ui-settings v-else-if="active === 'appearance'" />
       <template v-else-if="active === 'activation'">
         <p v-if="userInfo.activation" class="activation-note">{{ userInfo.activation }}</p>
         <n-alert v-else :title="t('setting.activation.alertTitle')" type="warning" class="activation-note">
@@ -177,10 +175,8 @@ import type { OAuthLink } from '@/api/oauth';
 import AccountSecurity from '@/components/account-security.vue';
 import AvatarCropper from '@/components/AvatarCropper.vue';
 import ContactVerification from '@/components/contact-verification.vue';
-import CustomUiSettings from '@/components/custom-ui-settings.vue';
 import InitialPassword from '@/components/initial-password.vue';
 import OauthAccount from '@/components/oauth-account.vue';
-import UiBundleSettings from '@/components/ui-bundle-settings.vue';
 import SettingsIndex from '@/components/settings-index.vue';
 import { localeOptions, setLocale, type SupportedLocale } from '@/locales';
 import { useStoreMain } from '@/store/main';
@@ -190,7 +186,7 @@ import { Api, request } from '@/utils/request';
 import { nameInputError } from '@/utils/text-input';
 
 type Setting = 'avatar' | 'nickname' | 'username' | 'contact' | 'password' | 'passkeys'
-  | 'totp' | 'github' | 'codeberg' | 'irc' | 'language' | 'appearance' | 'frontend' | 'activation';
+  | 'totp' | 'github' | 'codeberg' | 'irc' | 'language' | 'activation';
 type SettingsRow = { id: Setting; title: string; detail?: string; expression?: string };
 type SettingsGroup = { id: string; title: string; rows: SettingsRow[] };
 
@@ -297,10 +293,6 @@ const groups = computed<SettingsGroup[]>(() => {
       title: t('settingsPage.personalization'),
       rows: [
         { id: 'language', title: t('sidebar.language'), detail: localeOptions.find(item => item.value === locale.value)?.label },
-        ...(!storeUser.needsPhoneVerification ? [
-          { id: 'frontend', title: t('uiBundle.settingsTitle'), detail: t('uiBundle.settingsDetail'), expression: '(´▽`)' },
-          { id: 'appearance', title: t('settingsPage.nativeAppearance'), detail: t('settingsPage.nativeAppearanceDetail') },
-        ] as const : []),
       ],
     },
   ];
@@ -336,7 +328,6 @@ watch([() => userInfo.value.id, () => storeUser.needsPhoneVerification], ([id, n
 watch(
   () => {
     if (!userInfo.value.id) return;
-    if (route.query.onboarding === 'frontend' && !storeUser.needsPhoneVerification) return 'frontend';
     if (route.query.onboarding === 'phone' && storeUser.needsPhoneVerification) return 'contact';
     if (route.query.onboarding === 'contact' && !contactVerified.value) return 'contact';
   },

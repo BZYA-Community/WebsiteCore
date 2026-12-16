@@ -8,42 +8,14 @@ import os
 from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
-from zipfile import ZipFile
 
 from playwright.async_api import async_playwright, expect
 
 
 WEB = Path(__file__).resolve().parents[1]
-FRONTEND_EXAMPLE = WEB / "src" / "assets" / "ui-examples" / "bengtie.zip"
-FRONTEND_ENDPOINT = "/v1/user/ui-bundle"
-
-
-def sample_bundle(source):
-    entries = source.infolist()
-    return {"id": "fixture-frontend-bundle", "bytes": sum(entry.file_size for entry in entries),
-            "files": len(entries), "default_home": False}
-
-
 class StaticHandler(SimpleHTTPRequestHandler):
     def log_message(self, *_args):
         pass
-
-    def do_PUT(self):
-        if self.path != FRONTEND_ENDPOINT:
-            self.send_error(404)
-            return
-        archive = FRONTEND_EXAMPLE.read_bytes()
-        if (self.headers.get("Content-Type") != "application/zip" or
-                self.headers.get("Content-Length") != str(len(archive)) or self.rfile.read(len(archive)) != archive):
-            self.send_error(400, "Expected the exact ZIP payload")
-            return
-        with ZipFile(FRONTEND_EXAMPLE) as source:
-            body = json.dumps({"code": 0, "data": {"bundle": sample_bundle(source)}}).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
 
 
 def empty_feed():
@@ -205,7 +177,7 @@ async def check_phone_and_first_password(browser, base):
                                     "contact_verified": phone_verified, "phone_verified": phone_verified,
                                     "oauth_phone_required": True, "has_password": has_password,
                                     "permissions": ["post.view", "profile.edit"] if phone_verified else ["post.view"]})
-        elif path in {"/v1/user/ui-bundle", "/v1/user/ui-config", "/v1/user/github", "/v1/user/codeberg"}:
+        elif path in {"/v1/user/github", "/v1/user/codeberg"}:
             protected_reads.append((path, phone_verified))
             await api_reply(route)
         elif path == "/v1/user/contact/code":
@@ -507,7 +479,7 @@ async def check_password_recovery(browser, base):
         await context.close()
 
 
-async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280):
+async def check_settings_surfaces(browser, base, color_scheme, width=1280):
     context = await browser.new_context(viewport={"width": width, "height": 780}, locale="zh-CN",
                                         color_scheme=color_scheme)
     await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "settings-style-fixture")')
@@ -516,26 +488,18 @@ async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280
         if path == "/v1/user/info":
             await api_reply(route, {"id": 1, "username": "fixture", "nickname": "设置用户",
                                     "has_password": True, "permissions": ["post.view"]})
-        elif path == "/v1/user/ui-config":
-            config = {"version": 1, "surfaceStyle": "paper", "radius": "rounded"} if paper else None
-            await api_reply(route, {"config": config, "shared": False})
         else:
             await api_reply(route, empty_feed())
 
     async def assert_square(elements):
         radii = await elements.evaluate_all("nodes => nodes.map(node => getComputedStyle(node).borderRadius)")
-        assert radii and all(radius == "0px" for radius in radii), (color_scheme, paper, radii)
+        assert radii and all(radius == "0px" for radius in radii), (color_scheme, radii)
 
     page = await auth_fixture_page(context, base, fixture)
     try:
         await page.goto(base + "/#/", wait_until="domcontentloaded")
         await expect(page.locator(".nav-title-card")).to_be_visible(timeout=12000)
-        if paper:
-            paper_shell = page.locator(".app-container.appearance-paper")
-            await expect(paper_shell).to_be_visible()
-            paper_color = await paper_shell.evaluate("node => getComputedStyle(node).backgroundColor")
-            await expect(page.locator("body")).to_have_css("background-color", paper_color)
-        if color_scheme == "dark" and not paper:
+        if color_scheme == "dark":
             await expect(page.locator("body")).to_have_css("background-color", "rgb(23, 23, 23)")
 
         shell = page.locator("body, .app-container, .sidebar-wrap")
@@ -585,7 +549,7 @@ async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280
             await assert_square(dialog)
             await assert_square(dialog.locator(control))
             visible_colors = await page_surfaces.evaluate_all(read_backgrounds)
-            assert visible_colors == page_colors, (color_scheme, paper, row, page_colors, visible_colors)
+            assert visible_colors == page_colors, (color_scheme, row, page_colors, visible_colors)
             open_colors.append(await dialog.evaluate("node => getComputedStyle(node).backgroundColor"))
             open_colors.append(await mask.evaluate("node => getComputedStyle(node).backgroundColor"))
 
@@ -597,10 +561,10 @@ async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280
             await expect(mask).to_have_count(0)
             await expect(page).to_have_url(base + "/#/setting")
             visible_colors = await page_surfaces.evaluate_all(read_backgrounds)
-            assert visible_colors == page_colors, (color_scheme, paper, row, page_colors, visible_colors)
+            assert visible_colors == page_colors, (color_scheme, row, page_colors, visible_colors)
 
-        assert open_colors[:2] == open_colors[2:], (color_scheme, paper, open_colors)
-        if color_scheme == "dark" and paper:
+        assert open_colors[:2] == open_colors[2:], (color_scheme, open_colors)
+        if color_scheme == "dark":
             await page.get_by_role("button", name="语言 简体中文", exact=True).click()
             await dialog.get_by_role("button", name="English", exact=True).click()
             await expect(dialog).to_have_count(0)
@@ -608,106 +572,50 @@ async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280
             await expect(page.get_by_role("button", name="Language English", exact=True)).to_be_visible()
             assert await page_surfaces.evaluate_all(read_backgrounds) == page_colors
         transient_colors = await page.evaluate("window.finishSettingsColorProbe()")
-        assert transient_colors is None, (color_scheme, paper, page_colors, transient_colors)
+        assert transient_colors is None, (color_scheme, page_colors, transient_colors)
         for route in ("/topic", "/"):
             await page.evaluate("route => { location.hash = route; }", route)
             await expect(page.locator(".settings-page")).to_have_count(0)
             await expect(page.locator(".nav-title-card")).to_be_visible(timeout=12000)
             assert await shell.evaluate_all(read_backgrounds) == before_setting
-        print(f"Settings {width}px {color_scheme} ({'paper' if paper else 'default'}): aligned rows and stable shell across navigation.")
+        print(f"Settings {width}px {color_scheme}: aligned rows and stable shell across navigation.")
     finally:
         await context.close()
 
 
-async def check_custom_frontend(browser, base):
-    context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN")
-    await context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
-    await context.add_init_script('if (window === top) localStorage.setItem("PAOPAO_TOKEN", "frontend-fixture")')
-    with ZipFile(FRONTEND_EXAMPLE) as source:
-        assets = {name: source.read(name) for name in ("index.html", "station.css", "station.js")}
-        uploaded = sample_bundle(source)
-    mime_types = {"index.html": "text/html", "station.css": "text/css", "station.js": "text/javascript"}
-    entry_path = f"/v1/ui-bundle/{uploaded['id']}/"
-    upload_count = 0
-    bundle = None
+async def check_frontend_retirement(browser, base):
+    context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN",
+                                        color_scheme="dark")
+    await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "retirement-fixture")')
+    retired_requests = []
 
     async def fixture(route, path):
-        nonlocal bundle, upload_count
-        if path == "/v1/site/profile":
-            await api_reply(route)
-        elif path == "/v1/user/info":
-            assert route.request.headers.get("authorization") == "Bearer frontend-fixture"
-            await api_reply(route, {"id": 1, "username": "fixture", "nickname": "前端用户", "permissions": ["post.view"]})
-        elif path == "/v1/user/ui-config":
-            await api_reply(route, {"config": None, "shared": False})
-        elif path == FRONTEND_ENDPOINT:
-            assert route.request.headers.get("authorization") == "Bearer frontend-fixture"
-            if route.request.method == "PUT":
-                upload_count += 1
-                bundle = uploaded.copy()
-                # Chromium's interception API can omit file-backed bodies. Check the actual HTTP bytes.
-                await route.continue_()
-            else:
-                await api_reply(route, {"bundle": bundle})
-        elif path == FRONTEND_ENDPOINT + "/preference":
-            assert bundle and route.request.method == "PUT"
-            assert route.request.post_data_json == {"default_home": True}
-            bundle["default_home"] = True
-            await api_reply(route, {"bundle": bundle})
-        elif path.startswith(entry_path):
-            asset = path.removeprefix(entry_path)
-            assert bundle and asset in assets
-            await route.fulfill(body=assets[asset], content_type=mime_types[asset],
-                                headers={"access-control-allow-origin": "*"})
+        if path == "/v1/user/info":
+            await api_reply(route, {"id": 1, "username": "fixture", "nickname": "测试用户",
+                                    "permissions": ["post.view", "profile.edit"]})
+        elif path.startswith(("/v1/user/ui-bundle", "/v1/user/ui-config", "/v1/ui-bundle/")):
+            retired_requests.append(path)
+            # Model a user who previously opted into both customizations.
+            await api_reply(route, {"bundle": {"id": "old-bundle", "default_home": True},
+                                    "config": {"version": 1, "surfaceStyle": "paper"}, "shared": True})
         else:
             await api_reply(route, empty_feed())
 
     page = await auth_fixture_page(context, base, fixture)
     try:
-        await page.goto(base + "/#/setting", wait_until="domcontentloaded")
-        zip_row = page.get_by_role("button", name="自定义前端 上传已构建的 ZIP", exact=True)
-        json_row = page.get_by_role("button", name="原版外观（JSON） 配色与样式", exact=True)
-        await expect(zip_row).to_be_visible()
-        await expect(json_row).to_be_visible()
-        assert (await zip_row.bounding_box())["y"] < (await json_row.bounding_box())["y"]
-        await zip_row.click()
-        dialog = page.locator(".settings-dialog")
-        await expect(dialog.get_by_text("下载「崩铁」ZIP 示例", exact=True)).to_be_visible()
-        await dialog.get_by_role("button", name="复制 AI 提示词", exact=True).click()
-        prompt = await page.evaluate("navigator.clipboard.readText()")
-        assert "ZIP" in prompt and "我的设计需求" in prompt
-        assert "https://github.com/BZYA-Community/WebsiteCore/blob/main/docs/deploy/custom-frontend-ai.md" in prompt
-        await expect(dialog.get_by_role("link", name="开发规范", exact=True)).to_have_attribute(
-            "href", "https://github.com/BZYA-Community/WebsiteCore/blob/main/docs/deploy/custom-frontend.md",
-        )
-        await expect(dialog.locator('input[accept*=".json"]')).to_have_count(0)
-        async with page.expect_file_chooser() as file_chooser:
-            await dialog.get_by_role("button", name="选择 ZIP 文件", exact=True).click()
-        await (await file_chooser.value).set_files(FRONTEND_EXAMPLE)
-        await dialog.get_by_role("button", name="上传前端", exact=True).click()
-        await expect(dialog.get_by_text("已上传的前端", exact=True)).to_be_visible()
-        await dialog.get_by_role("button", name="打开个人前端", exact=True).click()
-
-        await page.wait_for_url(base + "/#/personal-frontend")
-        iframe = page.locator(".personal-frontend iframe")
-        await expect(iframe).to_have_attribute("sandbox", "allow-scripts")
-        await expect(iframe.content_frame.locator("#feed").get_by_text("这里暂时没有公开内容。", exact=True)).to_be_visible()
-        await page.get_by_role("link", name="管理个人前端", exact=True).click()
-        default_home = dialog.get_by_role("switch", name="作为我的默认首页", exact=True)
-        await default_home.click()
-        await expect(default_home).to_have_attribute("aria-checked", "true")
-        await page.goto(base + "/#/")
-        await page.wait_for_url(base + "/#/personal-frontend")
-        await page.get_by_role("link", name="返回论坛原版", exact=True).click()
-        await page.wait_for_url(base + "/#/?native=1")
-        await expect(iframe).to_have_count(0)
-        assert upload_count == 1
-
-        await page.goto(base + "/#/setting")
-        await json_row.click()
-        await expect(dialog.get_by_label("上传外观 JSON 文件", exact=True)).to_be_visible()
-        await expect(dialog.get_by_role("button", name="选择 ZIP 文件", exact=True)).to_have_count(0)
-        print("Custom frontend ZIP is primary and supports upload, sandboxed preview and default home; JSON remains separate.")
+        await page.goto(base + "/#/personal-frontend", wait_until="domcontentloaded")
+        await expect(page).to_have_url(base + "/#/")
+        await expect(page.locator(".nav-title-card")).to_be_visible()
+        await expect(page.locator(".app-container")).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+        await expect(page.locator("body")).to_have_css("background-color", "rgb(23, 23, 23)")
+        await page.evaluate("location.hash = '/setting?onboarding=frontend'")
+        await expect(page.locator(".settings-list").first).to_be_visible()
+        await expect(page.locator(".settings-dialog")).to_have_count(0)
+        await expect(page.get_by_role("button", name="自定义前端")).to_have_count(0)
+        await expect(page.get_by_role("button", name="原版外观")).to_have_count(0)
+        await expect(page.get_by_role("button", name="语言 简体中文")).to_be_visible()
+        assert not retired_requests, retired_requests
+        print("Retired custom ZIP and JSON appearance no longer load; old frontend bookmarks return to the standard forum.")
     finally:
         await context.close()
 
@@ -730,10 +638,9 @@ async def main():
                     await check_irc_link_settings(browser, base)
                     await check_password_recovery(browser, base)
                     for color_scheme in ("light", "dark"):
-                        for paper in (False, True):
-                            await check_settings_surfaces(browser, base, color_scheme, paper)
-                    await check_settings_surfaces(browser, base, "dark", False, width=375)
-                    await check_custom_frontend(browser, base)
+                        await check_settings_surfaces(browser, base, color_scheme)
+                    await check_settings_surfaces(browser, base, "dark", width=375)
+                    await check_frontend_retirement(browser, base)
                 finally:
                     await browser.close()
         finally:

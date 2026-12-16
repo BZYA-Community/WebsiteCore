@@ -26,13 +26,6 @@ var routeRules = func() map[string]routeRule {
 	}
 	add(authz.PostView, false, "GET /v1/posts", "GET /v1/project", "GET /v1/projects", "GET /v1/user/posts", "GET /v1/user/profile", "GET /v1/tags", "GET /v1/post/comments", "GET /v1/post", "GET /v1/user/follows", "GET /v1/user/followings")
 	add(authz.PostView, false, "GET /v1/user/github-profile")
-	add(authz.PostView, false, "GET /v1/user/ui-config/shared")
-	for _, route := range []string{
-		"GET /v1/user/ui-config", "PUT /v1/user/ui-config",
-		"GET /v1/user/ui-bundle", "PUT /v1/user/ui-bundle", "PUT /v1/user/ui-bundle/preference", "DELETE /v1/user/ui-bundle",
-	} {
-		rules[route] = routeRule{Login: true}
-	}
 	add(authz.PostView, true, "GET /v1/attachment", "GET /v1/user/collections", "GET /v1/user/stars", "GET /v1/post/star", "GET /v1/post/collection", "GET /v1/suggest/tags", "GET /v1/suggest/users", "GET /v1/trends/index")
 	add(authz.ProfileEdit, true, "GET /v1/user/info", "GET /v1/user/messages", "POST /v1/user/message/read", "POST /v1/user/message/readall", "POST /v1/user/phone", "POST /v1/user/password", "POST /v1/user/nickname", "POST /v1/user/avatar", "GET /v1/user/msgcount/unread", "GET /v1/user/chat/contacts", "GET /v1/user/chat/history")
 	add(authz.ProfileEdit, true, "POST /v1/user/github/avatar")
