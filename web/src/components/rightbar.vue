@@ -63,12 +63,14 @@
             <div>
                 <n-space>
                     <a
+                        v-if="leftFooterLabel && profile.copyrightLeftLink"
                         :href="profile.copyrightLeftLink"
                         target="_blank"
                         class="hash-link"
                     >
-                        {{ profile.copyrightLeft }}
+                        {{ leftFooterLabel }}
                     </a>
+                    <span v-else-if="leftFooterLabel">{{ leftFooterLabel }}</span>
                     <a
                         :href="profile.copyrightRightLink"
                         target="_blank"
@@ -111,6 +113,12 @@ const storeProfile = useStoreProfile();
 const { collapsedRight, refreshTopicFollow } = storeToRefs(storeMain);
 const { userLogined } = storeToRefs(storeUser);
 const { profile } = storeToRefs(storeProfile);
+// Older deployments may still send the retired default slogan from server settings.
+const leftFooterLabel = computed(() =>
+    profile.value.copyrightLeft === '为世界上所有美好而战！'
+        ? ''
+        : profile.value.copyrightLeft,
+);
 
 const router = useRouter();
 const registerUserCount = ref(0);

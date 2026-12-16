@@ -583,6 +583,96 @@ async def check_settings_surfaces(browser, base, color_scheme, width=1280):
         await context.close()
 
 
+async def check_plain_composer_input(browser, base):
+    context = await browser.new_context(viewport={"width": 1280, "height": 780})
+    await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "composer-fixture")')
+    navigations = []
+
+    async def fixture(route, path):
+        if path == "/v1/user/info":
+            await api_reply(route, {"id": 1, "username": "fixture", "permissions": ["post.view", "post.create"]})
+        else:
+            await api_reply(route, empty_feed())
+
+    page = await auth_fixture_page(context, base, fixture)
+    page.on("framenavigated", lambda frame: navigations.append(frame.url) if frame == page.main_frame else None)
+    try:
+        for route, selector in (("/", ".compose-wrap textarea"), ("/compose-md", ".compose-md-page-editor .cm-content")):
+            await page.goto(base + "/#" + route, wait_until="domcontentloaded")
+            editor = page.locator(selector).first
+            await expect(editor).to_be_visible()
+            start = len(navigations)
+            for phrase in ("Never Gonna Give You Up", "毕业旅行", "(・ᴗ・)"):
+                await editor.fill(phrase)
+                if route == "/compose-md":
+                    await expect(editor).to_have_text(phrase)
+                else:
+                    await expect(editor).to_have_value(phrase)
+                await expect(page).to_have_url(base + "/#" + route)
+            if route == "/compose-md":
+                await page.wait_for_function("localStorage.getItem('paopao-md-draft') === '(・ᴗ・)'")
+            assert navigations[start:] == [], navigations[start:]
+        print("Former trigger phrases and user-entered emoticons remain plain text in both composers.")
+    finally:
+        await context.close()
+
+
+async def check_collection_surfaces(browser, base, color_scheme, width):
+    context = await browser.new_context(viewport={"width": width, "height": 780}, color_scheme=color_scheme)
+    await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "collection-fixture")')
+    visited = []
+
+    async def fixture(route, path):
+        visited.append(path)
+        if path == "/v1/user/info":
+            await api_reply(route, {"id": 1, "username": "fixture", "nickname": "收藏用户",
+                                    "permissions": ["post.view", "community.interact"]})
+        elif path == "/v1/site/profile":
+            await api_reply(route, {"projects_enabled": True, "copyright_left": "为世界上所有美好而战！"})
+        else:
+            await api_reply(route, empty_feed())
+
+    page = await auth_fixture_page(context, base, fixture)
+    try:
+        expected_canvas = "rgb(23, 23, 23)" if color_scheme == "dark" else "rgb(255, 255, 255)"
+        expected_surface = "rgb(33, 33, 33)" if color_scheme == "dark" else "rgb(255, 255, 255)"
+        shell = page.locator(".app-container")
+        list_surface = shell.locator(".main-content-wrap.n-list")
+        transparent = "rgba(0, 0, 0, 0)"
+
+        async def assert_shell():
+            await expect(page.locator("body")).to_have_css("background-color", expected_canvas)
+            await expect(shell).to_have_css("background-color", transparent)
+
+        # Start directly on Collections as well as leave it in the same SPA session.
+        await page.goto(base + "/#/collection", wait_until="domcontentloaded")
+        await expect(page.locator(".collection-tabs")).to_be_visible()
+        await expect(page.locator(".copyright-wrap").get_by_text("为世界上所有美好而战！")).to_have_count(0)
+        await assert_shell()
+        await expect(list_surface).to_have_css("background-color", expected_surface)
+        await page.locator(".collection-tabs .n-tabs-tab").nth(1).click()
+        await expect(page.locator(".project-empty")).to_be_visible()
+        await assert_shell()
+        await expect(list_surface).to_have_css("background-color", expected_surface)
+        await page.locator(".collection-tabs .n-tabs-tab").first.click()
+        await expect(page.locator(".empty-wrap")).to_be_visible()
+        assert "/v1/user/collections" in visited and "/v1/projects" in visited
+
+        for route in ("/topic", "/following", "/setting", "/", "/collection"):
+            await page.evaluate("route => { location.hash = route; }", route)
+            await expect(page).to_have_url(base + "/#" + route)
+            if route == "/setting":
+                await expect(page.locator(".settings-list").first).to_be_visible()
+                await expect(page.locator(".settings-row").filter(has_text="头像")).to_have_text("头像")
+            else:
+                await expect(page.locator(".settings-list")).to_have_count(0)
+                await expect(list_surface).to_have_css("background-color", expected_surface)
+            await assert_shell()
+        print(f"Collections {width}px {color_scheme}: matching surfaces across both tabs and five routes.")
+    finally:
+        await context.close()
+
+
 async def check_frontend_retirement(browser, base):
     context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN",
                                         color_scheme="dark")
@@ -641,6 +731,10 @@ async def main():
                         await check_settings_surfaces(browser, base, color_scheme)
                     await check_settings_surfaces(browser, base, "dark", width=375)
                     await check_frontend_retirement(browser, base)
+                    await check_plain_composer_input(browser, base)
+                    for mode in ("light", "dark"):
+                        for width in (375, 1280):
+                            await check_collection_surfaces(browser, base, mode, width)
                 finally:
                     await browser.close()
         finally:

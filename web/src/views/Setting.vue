@@ -187,7 +187,7 @@ import { nameInputError } from '@/utils/text-input';
 
 type Setting = 'avatar' | 'nickname' | 'username' | 'contact' | 'password' | 'passkeys'
   | 'totp' | 'github' | 'codeberg' | 'irc' | 'language' | 'activation';
-type SettingsRow = { id: Setting; title: string; detail?: string; expression?: string };
+type SettingsRow = { id: Setting; title: string; detail?: string };
 type SettingsGroup = { id: string; title: string; rows: SettingsRow[] };
 
 const settingsTheme = {
@@ -277,7 +277,7 @@ const groups = computed<SettingsGroup[]>(() => {
       id: 'profile',
       title: t('setting.base.title'),
       rows: [
-        { id: 'avatar', title: t('settingsPage.avatar'), expression: '(・ᴗ・)' },
+        { id: 'avatar', title: t('settingsPage.avatar') },
         { id: 'nickname', title: t('setting.base.nickname'), detail: userInfo.value.nickname },
         { id: 'username', title: t('setting.base.username'), detail: '@' + userInfo.value.username },
         {
