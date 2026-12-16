@@ -134,6 +134,7 @@ jobs:
           yarn test:external-link
           yarn test:markdown
           yarn test:panels
+          yarn test:event-time
 
       - name: Syntax check (build)
         run: npm run build
