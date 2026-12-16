@@ -10,6 +10,11 @@ The fork started from paopao-ce on 2026-09-23 (`chore: strip Docker/Tauri and re
 
 ### Added
 
+- Post panels: polls, questions with an accepted answer, calls for teammates with applications, and project updates. A panel is a content block (type 10) and is reviewed, searched and shown under the rules of its post. Migration `0054_post_panels`.
+- Teams directory, team-to-project handover, and a project timeline that merges written updates with releases of the linked GitHub or Codeberg repository.
+- Events with signup, capacity, change notices, a reminder one day ahead and `.ics` files (migration `0055_events`), and a weekly digest drafted every Monday and published by an editor (migration `0056_digests`). Both are managed with `content.manage`.
+- Resized pictures for `LocalOSS`, cached in `SavePath/.thumbnails`.
+
 - Identity-group system with RBAC: guest / member / mentor / auditor / admin / operator roles, backend user management with mute and soft delete, and full role-change audit logs.
 - Content moderation pipeline: posts, comments, replies, and nickname changes from regular users enter an audit queue; mentor and above are exempt; rejection returns content to private with resubmission; results are notified in-site. Admin pages: audit queue, user management.
 - Conversational private messaging (WeChat/Bilibili style): session list with pinned system contacts, standalone chat window, read/unread state, paginated history, and identity-group messaging rules (member-to-member DMs disabled, first-message limits toward higher roles, lifted after a reply).
@@ -23,6 +28,10 @@ The fork started from paopao-ce on 2026-09-23 (`chore: strip Docker/Tauri and re
 - CI/CD: rebuilt GitHub Actions pipeline (Go build/test/golangci-lint + frontend ESLint/Vite build), AI code review workflow based on `CLAUDE.md`, CodeQL scanning, weekly DingTalk community report, issue and PR templates.
 - End-to-end and visual verification scripts under `scripts/` (audit flow, course flow, whisper permission matrix, sidebar overlap at 830px, 7-viewport width measurement).
 - ESLint (flat config) for the frontend alongside Biome formatting; Artplayer as the site-wide video player.
+
+### Removed
+
+- Libera.Chat login and uploaded custom frontends. Their tables (`p_account_irc`, `p_user_ui_bundle*`) are left in place; nothing reads them any more. Accounts that could only sign in through IRC need a password or another provider before upgrading.
 
 ### Changed
 
