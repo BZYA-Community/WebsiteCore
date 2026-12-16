@@ -87,6 +87,7 @@ function openPopup<T>(
     const trigger = document.createElement('button');
     const cancelButton = document.createElement('button');
     const focused = document.activeElement;
+    host.className = 'write-captcha-host';
     target.id = 'write-captcha-element';
     trigger.id = 'write-captcha-trigger';
     trigger.type = 'button';

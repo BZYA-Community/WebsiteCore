@@ -44,6 +44,9 @@ declare namespace Item {
     status?: 1 | 2;
   }
 
+  /** The signed-in session and a public profile both satisfy this. */
+  type ProfileUser = Partial<UserInfo> & Pick<UserInfo, 'id' | 'username' | 'nickname' | 'created_on' | 'follows' | 'followings'>;
+
   /** 评论内容 */
   interface CommentItemProps {
     /** 内容ID */

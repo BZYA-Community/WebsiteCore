@@ -1,4 +1,7 @@
+export type NotificationKind = 'mention' | 'comment' | 'reply' | 'follow' | 'column' | 'review' | 'system';
+
 export interface SystemNotification {
+  kind: NotificationKind;
   senderName: string;
   profilePath?: string;
   postPath?: string;
@@ -6,6 +9,16 @@ export interface SystemNotification {
   brief: string;
   content: string;
   timestamp: number;
+}
+
+function kindOf(message: Item.ChatHistoryItem): NotificationKind {
+  if (/[@＠]/.test(message.brief || '') && message.type !== 99) return 'mention';
+  if (message.column_id) return 'column';
+  if (message.type === 1) return 'mention';
+  if (message.type === 2) return 'comment';
+  if (message.type === 3) return 'reply';
+  if (message.sender_id > 0) return 'follow';
+  return message.post_id ? 'review' : 'system';
 }
 
 /** Keep notification text separate from links; never interpret user text as HTML. */
@@ -18,6 +31,7 @@ export function toSystemNotification(
       ? `#/columns?view=${message.column_returned ? 'returned' : message.type === 99 && !message.sender_id && !message.comment_id ? 'edit' : 'read'}&id=${message.column_id}${comment}`
       : undefined;
   return {
+    kind: kindOf(message),
     senderName: message.sender_name || message.sender_username || '',
     profilePath:
       message.sender_id > 0 && message.sender_username
