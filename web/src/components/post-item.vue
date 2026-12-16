@@ -1,216 +1,51 @@
 <template>
-    <div class="post-item" :class="{ 'project-post': isProject }" @click="openPostTarget">
-        <n-thing content-indented>
-            <template #avatar>
-                <n-avatar round :size="30" :src="post.user.avatar" />
-            </template>
-            <template #header>
-                    <span class="nickname-wrap">
-                        <router-link
-                            @click.stop
-                            class="username-link"
-                            :to="{
-                                name: 'user',
-                                query: { s: post.user.username },
-                            }"
-                        >
-                            {{ post.user.nickname }}
-                        </router-link>
-                    </span>
-                    <span class="username-wrap"> @{{ post.user.username }} </span>
-                    <n-tag v-if="isProject" class="project-tag" type="success" size="small" round>
-                        {{ t('project.postBadge') }}
-                    </n-tag>
-                    <n-tag
-                        v-if="post.is_top"
-                        class="top-tag"
-                        type="warning"
-                        size="small"
-                        round
-                    >
-                        {{ t('post.status.pinned') }}
-                    </n-tag>
-                    <n-tag
-                        v-if="post.audit_status === 0"
-                        class="top-tag"
-                        type="warning"
-                        size="small"
-                        round
-                    >
-                        {{ t('post.status.pendingAudit') }}
-                    </n-tag>
-                    <n-tag
-                        v-if="post.audit_status === 2"
-                        class="top-tag"
-                        type="error"
-                        size="small"
-                        round
-                    >
-                        {{ t('post.status.notPassed') }}
-                    </n-tag>
-                    <n-tag
-                        v-if="post.visibility == 1"
-                        class="top-tag"
-                        type="error"
-                        size="small"
-                        round
-                    >
-                        {{ t('post.status.private') }}
-                    </n-tag>
-                    <n-tag
-                        v-if="post.visibility == 2"
-                        class="top-tag"
-                        type="info"
-                        size="small"
-                        round
-                    >
-                        {{ t('post.status.friendVisible') }}
-                    </n-tag>
-                    <div v-if="isMobile">
-                        <span class="timestamp-mobile">
-                            {{ formatPrettyDate(post.created_on) }} {{ post.ip_loc }}
-                        </span>
-                    </div>
-            </template>
-            <template #header-extra>
-                <div class="item-header-extra">
-                    <span v-if="!isMobile" class="timestamp">
-                        {{ post.ip_loc ? post.ip_loc + ' · ' : post.ip_loc }}
-                        {{ formatPrettyDate(post.created_on) }}
-                    </span>
-                    <n-dropdown
-                        placement="bottom-end"
-                        :trigger="isMobile ? 'click' : 'hover'"
-                        size="small"
-                        :options="tweetOptions"
-                        @select="handleTweetAction"
-                    >
-                        <n-button quaternary circle>
-                            <template #icon>
-                                <n-icon>
-                                    <more-horiz-filled />
-                                </n-icon>
-                            </template>
-                        </n-button>
-                    </n-dropdown>
-                </div>
-            </template>
-            <template #description v-if="isProject || displayTexts.length > 0 || post.markdowns.length > 0">
-                <div v-if="isProject" class="project-summary">
-                    <h3>{{ projectTitle }}</h3>
-                </div>
-                <template v-else-if="displayTexts.length > 0">
-                    <div v-if="isMobile" @click="goPostDetail(post.id)">
-                        <span v-for="content in displayTexts"
-                            :key="content.id"
-                            class="post-text"
-                            @click.stop="doClickText($event, post.id)"
-                            v-html="preparePost(content.content, t('post.action.expand'), t('post.action.collapse'), profile.tweetMobileEllipsisSize, inFoldStyle)"
-                        ></span>
-                    </div>
-                    <template v-else>
-                        <span
-                            v-for="content in displayTexts"
-                            :key="content.id"
-                            class="post-text hover"
-                            @click.stop="doClickText($event, post.id)"
-                            v-html="preparePost(content.content, t('post.action.expand'), t('post.action.collapse'), profile.tweetWebEllipsisSize, inFoldStyle)"
-                        ></span>
-                    </template>
-                </template>
-                <template v-if="!isProject">
-                    <div
-                        v-for="md in post.markdowns"
-                        :key="md.id"
-                        class="post-markdown"
-                        @click.stop="handleMdClick($event, post.id)"
-                    >
-                        <md-preview
-                            :model-value="mdExcerptText(md.content)"
-                            :theme="editorTheme"
-                            no-mermaid
-                            no-html
-                        />
-                        <span
-                            v-if="mdExcerptMore(md.content)"
-                            class="hash-link read-full-link"
-                            @click.stop="goPostDetail(post.id)"
-                        >
-                            {{ t('post.action.readFull') }}
-                        </span>
-                    </div>
-                </template>
-            </template>
+  <article
+    class="post" :class="{ 'is-project': isProject, 'is-words': !hasPicture, 'is-long': !isProject && post.markdowns.length > 0 }" tabindex="0" :aria-label="`${post.user.nickname}: ${isProject ? projectTitle : displayTexts[0]?.content.slice(0, 60) ?? ''}`"
+    :style="sharedPost?.id === post.id && !hasPicture ? { viewTransitionName: 'post-hero' } : undefined" @click="openPostTarget" @keydown.enter.self="openPostTarget"
+  >
+    <post-image v-if="post.imgs.length > 0" class="post-pic" :hero-name="sharedPost?.id === post.id ? (isProject ? 'project-hero' : 'post-hero') : ''" :imgs="isProject ? post.imgs.slice(0, 1) : post.imgs" />
+    <post-video v-if="post.videos.length > 0" :videos="post.videos" />
 
-            <template #footer>
-                <post-attachment
-                    v-if="post.attachments.length > 0"
-                    :attachments="post.attachments" />
-                <post-attachment
-                    v-if="post.charge_attachments.length > 0"
-                    :attachments="post.charge_attachments"
-                />
-                <post-image
-                    v-if="post.imgs.length > 0"
-                    :imgs="isProject ? post.imgs.slice(0, 1) : post.imgs" />
-                <post-video
-                    v-if="post.videos.length > 0"
-                    :videos="post.videos" />
-                <post-link
-                    v-if="!isProject && post.links.length > 0"
-                    :links="post.links" />
-            </template>
-            <template #action>
-                <n-space justify="space-between">
-                    <div class="opt-item hover" @click.stop="handlePostStar" :aria-disabled="!storeUser.hasPermission('community.interact')">
-                        <n-icon size="18" class="opt-item-icon">
-                            <heart-outline />
-                        </n-icon>
-                        {{ post.upvote_count }}
-                    </div>
-                    <div class="opt-item hover" @click.stop="goPostDetail(post.id)">
-                        <n-icon size="18" class="opt-item-icon">
-                            <chatbox-outline />
-                        </n-icon>
-                        {{ isProject ? t('project.discussionCount', { count: post.comment_count }) : post.comment_count }}
-                    </div>
-                    <div class="opt-item hover" @click.stop="handlePostCollection" :aria-disabled="!storeUser.hasPermission('community.interact')">
-                        <n-icon size="18" class="opt-item-icon">
-                            <bookmark-outline />
-                        </n-icon>
-                        {{ post.collection_count }}
-                    </div>
-                </n-space>
-            </template>
-        </n-thing>
+    <div class="post-body">
+      <p v-if="post.is_top || post.is_essence || isProject || post.audit_status === 0 || post.audit_status === 2 || post.visibility" class="post-flags"><STag v-if="post.is_top" tone="accent">{{ t('post.status.pinned') }}</STag><STag v-if="isProject" tone="accent">{{ t('project.postBadge') }}</STag><STag v-if="post.is_essence" tone="accent">{{ t('post.status.essence') }}</STag><STag v-if="post.audit_status === 0" tone="orange">{{ t('post.status.pendingAudit') }}</STag><STag v-if="post.audit_status === 2" tone="red">{{ t('post.status.notPassed') }}</STag><STag v-if="post.visibility == 1">{{ t('post.status.private') }}</STag><STag v-if="post.visibility == 2">{{ t('post.status.friendVisible') }}</STag></p>
+      <h3 v-if="isProject" class="post-title">{{ projectTitle }}</h3>
+      <template v-else>
+        <!-- eslint-disable-next-line vue/no-v-html -- preparePost escapes the text and only adds its own topic links -->
+        <p v-for="content in displayTexts" :key="content.id" class="post-text" :class="{ 'is-short': content.content.length < 70 }" @click.stop="doClickText($event, post.id)" v-html="preparePost(content.content, t('post.action.expand'), t('post.action.collapse'), isMobile ? profile.tweetMobileEllipsisSize : profile.tweetWebEllipsisSize, inFoldStyle)" />
+        <div v-for="md in post.markdowns" :key="md.id" class="post-md" @click.stop="handleMdClick($event, post.id)"><rich-excerpt :source="mdExcerptText(md.content)" /><span v-if="mdExcerptMore(md.content)" class="post-more tide-link">{{ t('post.action.readFull') }}</span></div>
+      </template>
+      <post-attachment v-if="post.attachments.length > 0" :attachments="post.attachments" />
+      <post-attachment v-if="post.charge_attachments.length > 0" :attachments="post.charge_attachments" />
+      <post-link v-if="!isProject && post.links.length > 0" :links="post.links" />
     </div>
+
+    <footer class="post-foot">
+      <router-link class="post-by" :to="{ name: 'user', query: { s: post.user.username } }" @click.stop><SAvatar :src="post.user.avatar" :name="post.user.nickname" :size="30" /><span class="truncate"><b>{{ post.user.nickname }}</b> {{ formatPrettyDate(post.created_on) }}</span></router-link>
+      <button type="button" class="act is-like" :class="{ 'is-on': starred }" :aria-pressed="!!starred" :aria-label="t('post.action.like')" :aria-disabled="!storeUser.hasPermission('community.interact')" @click.stop="handlePostStar" @keydown.enter.stop><span class="act-icon"><i-ph-heart-fill v-if="starred" /><i-ph-heart v-else /><svg v-if="burst" :key="burst" class="burst" viewBox="-20 -20 40 40" aria-hidden="true"><line v-for="n in 8" :key="n" x1="10" x2="17" pathLength="1" :transform="`rotate(${n * 45})`" /></svg></span><SCount :value="post.upvote_count" /></button>
+      <button type="button" class="act" :aria-label="t('post.postDetail.commentTitle')" @click.stop="goPostDetail(post.id)" @keydown.enter.stop><span class="act-icon"><i-ph-chat-circle /></span><SCount :value="post.comment_count" /></button>
+      <button type="button" class="act" :class="{ 'is-on': collected }" :aria-pressed="!!collected" :aria-label="t('nav.collection')" :aria-disabled="!storeUser.hasPermission('community.interact')" @click.stop="handlePostCollection" @keydown.enter.stop><span class="act-icon"><i-ph-bookmark-simple-fill v-if="collected" /><i-ph-bookmark-simple v-else /></span><SCount v-if="post.collection_count" :value="post.collection_count" /></button>
+      <SMenu :options="tweetOptions" @select="(key) => handleTweetAction(key as 'copyTweetLink')"><button type="button" class="act" :aria-label="t('common.more')" @keydown.enter.stop><span class="act-icon"><i-ph-dots-three-bold /></span></button></SMenu>
+    </footer>
+  </article>
 </template>
 
 <script setup lang="ts">
-import { h, ref, computed } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import { useStoreMain } from '@/store/main';
 import { useStoreUser } from '@/store/user';
 import { useRouter } from 'vue-router';
-import { NIcon, useDialog } from 'naive-ui';
+import { useDialog, type MenuOption } from '@/ui';
 import { useI18n } from 'vue-i18n';
-import type { Component } from 'vue';
-import type { DropdownOption } from 'naive-ui';
+import { sharedPost } from '@/composables/useSharedPost';
 import { formatPrettyDate } from '@/utils/formatTime';
 import { preparePost } from '@/utils/content';
 import { openExternalLink } from '@/utils/external-link';
-import { MdPreview } from 'md-editor-v3';
-import { mdTheme, mdExcerpt, prepareMdRender } from '@/utils/markdown';
+import { mdExcerpt, prepareMdRender } from '@/utils/md-text';
 import { postStar, postCollection } from '@/api/post';
-import {
-  PaperPlaneOutline,
-  HeartOutline,
-  BookmarkOutline,
-  ChatboxOutline,
-  ShareSocialOutline,
-  BodyOutline,
-  WalkOutline,
-} from '@vicons/ionicons5';
-import { MoreHorizFilled } from '@vicons/material';
+import Whisper from '~icons/ph/paper-plane-tilt';
+import Link from '~icons/ph/link-simple';
+import Follow from '~icons/ph/user-plus';
+import Unfollow from '~icons/ph/user-minus';
 import copy from 'copy-to-clipboard';
 import { useStoreProfile } from '@/store/profile';
 import { storeToRefs } from 'pinia';
@@ -223,9 +58,7 @@ const router = useRouter();
 const storeMain = useStoreMain();
 const storeUser = useStoreUser();
 const storeProfile = useStoreProfile();
-const { theme } = storeToRefs(storeMain);
 const { profile } = storeToRefs(storeProfile);
-const editorTheme = computed(() => mdTheme(theme.value));
 
 const dialog = useDialog();
 
@@ -246,22 +79,14 @@ const emit = defineEmits<{
   (e: 'post-follow-action', user_id: number, is_following: boolean): void;
 }>();
 
-const renderIcon = (icon: Component) => {
-  return () => {
-    return h(NIcon, null, {
-      default: () => h(icon),
-    });
-  };
-};
-
 const tweetOptions = computed(() => {
-  let options: DropdownOption[] = [];
+  const options: MenuOption[] = [];
   // 私信入口: 道友仅对高级身份可见(后端仍强制校验)
   if (!props.isOwner && canWhisperUser()) {
     options.push({
       label: t('post.menu.whisper', { user: props.post.user.username }),
       key: 'whisper',
-      icon: renderIcon(PaperPlaneOutline),
+      icon: Whisper,
     });
   }
   if (!props.isOwner && props.addFollowAction && storeUser.hasPermission('community.interact')) {
@@ -269,20 +94,20 @@ const tweetOptions = computed(() => {
       options.push({
         label: t('post.menu.unfollowUser', { user: props.post.user.username }),
         key: 'unfollow',
-        icon: renderIcon(WalkOutline),
+        icon: Unfollow,
       });
     } else {
       options.push({
         label: t('post.menu.followUser', { user: props.post.user.username }),
         key: 'follow',
-        icon: renderIcon(BodyOutline),
+        icon: Follow,
       });
     }
   }
   options.push({
     label: t('post.action.copyLink'),
     key: 'copyTweetLink',
-    icon: renderIcon(ShareSocialOutline),
+    icon: Link,
   });
   return options;
 });
@@ -324,14 +149,20 @@ const projectID = computed(() => {
   }
   return 0;
 });
+const hasPicture = computed(() => post.value.imgs.length > 0 || post.value.videos.length > 0);
 const displayTexts = computed(() => [...post.value.titles, ...post.value.texts].sort((a, b) => a.sort - b.sort));
+const starred = ref<boolean | null>(null);
+const collected = ref<boolean | null>(null);
+const burst = ref(0);
 const handlePostStar = () => {
   if (!storeUser.hasPermission('community.interact')) return;
   postStar({
     id: post.value.id,
   })
     .then((res) => {
+      starred.value = res.status;
       if (res.status) {
+        burst.value++;
         post.value = {
           ...post.value,
           upvote_count: post.value.upvote_count + 1,
@@ -354,6 +185,7 @@ const handlePostCollection = () => {
     id: post.value.id,
   })
     .then((res) => {
+      collected.value = res.status;
       if (res.status) {
         post.value = {
           ...post.value,
@@ -373,16 +205,22 @@ const handlePostCollection = () => {
       console.log(err);
     });
 };
-const goPostDetail = (id: number) => {
-  router.push({
+const goPostDetail = async (id: number) => {
+  sharedPost.value = props.post;
+  // Long reads travel as a plane of green, see motion.css.
+  document.documentElement.dataset.hero = hasPicture.value ? 'photo' : post.value.markdowns.length ? 'plane' : '';
+  await nextTick();
+  void router.push({
     name: 'post',
     query: {
       id,
     },
   });
 };
-const openPostTarget = () => {
+const openPostTarget = async () => {
   if (isProject.value && projectID.value > 0) {
+    sharedPost.value = props.post;
+    await nextTick();
     void router.push({ name: 'project', query: { id: projectID.value } });
     return;
   }
@@ -458,144 +296,13 @@ const handleMdClick = (e: MouseEvent, id: number) => {
 };
 </script>
 
-<style lang="less">
-.post-item {
-    width: 100%;
-    padding: 16px;
-    box-sizing: border-box;
-
-    .nickname-wrap {
-        font-size: 14px;
-    }
-    .username-wrap {
-        font-size: 14px;
-        opacity: 0.75;
-    }
-
-    .top-tag {
-        transform: scale(0.75);
-    }
-    .project-tag {
-        margin-left: 6px;
-    }
-    .project-summary {
-        margin: 4px 0 2px;
-        padding-left: 12px;
-        border-left: 3px solid #18a058;
-
-        h3 {
-            margin: 0 0 6px;
-            font-size: 19px;
-            line-height: 1.35;
-        }
-        p {
-            margin: 0;
-            color: rgba(51, 54, 57, 0.72);
-            line-height: 1.65;
-            white-space: pre-wrap;
-        }
-        .md-editor.md-editor {
-            --md-bk-color: transparent;
-        }
-        .md-editor-preview-wrapper {
-            padding: 0;
-        }
-        .md-editor-preview {
-            max-height: 8em;
-            overflow: hidden;
-            color: rgba(51, 54, 57, 0.72);
-            font-size: 14px;
-        }
-        .md-editor-preview > :first-child {
-            margin-top: 0;
-        }
-    }
-    .timestamp-mobile {
-        margin-top: 2px;
-        opacity: 0.75;
-        font-size: 11px;
-    }
-    .item-header-extra {
-        display: flex;
-        align-items: center;
-        opacity: 0.75;
-        .timestamp {
-            font-size: 12px;
-        }
-    }
-    .post-text {
-        text-align: justify;
-        overflow: hidden;
-        white-space: pre-wrap;
-        word-break: break-all;
-    }
-
-    .post-markdown {
-        width: 100%;
-        cursor: pointer;
-        // 困住md-editor内部浮层的z-index(最高100001), 防止代码块头部等盖住站内弹窗
-        isolation: isolate;
-
-        .read-full-link {
-            display: inline-block;
-            margin-top: 4px;
-            cursor: pointer;
-        }
-
-        // 背景透明: 跟随帖子卡片背景(鼠标悬浮加深/深色模式)
-        .md-editor.md-editor {
-            --md-bk-color: transparent;
-        }
-
-        .md-editor-preview-wrapper {
-            padding: 0 4px 0 12px;
-        }
-
-        .md-editor-preview {
-            font-size: 15px;
-        }
-    }
-
-    .opt-item {
-        display: flex;
-        align-items: center;
-        opacity: 0.7;
-        .opt-item-icon {
-            margin-right: 10px;
-        }
-    }
-    
-    &:hover {
-        background: #f7f9f9;
-    }
-    
-    &.hover {
-        cursor: pointer;
-    }
-
-    &.project-post {
-        box-shadow: inset 3px 0 #18a058;
-    }
-
-    .n-thing-avatar {
-        margin-top: 0;
-    }
-    .n-thing-header {
-        line-height: 16px;
-        margin-bottom: 8px !important;
-    }
-}
-.dark {
-    .post-item {
-        &:hover {
-            background: var(--dark-hover);
-        }
-        background-color: var(--dark-surface);
-
-        .project-summary p,
-        .project-summary .md-editor-preview {
-            color: rgba(255, 255, 255, 0.68);
-        }
-    }
-}
+<style>
+/* A post is either a picture with a caption, or words set large enough to be the picture. */
+.post { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; cursor: pointer; } .post:focus-visible { outline-offset: 8px; } .post-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .post-flags { display: flex; flex-wrap: wrap; gap: 6px; }
+.post-title { font: 750 1.625rem / 1.2 var(--font-display); letter-spacing: -0.03em; } .post-text { font: 400 1.0625rem / 1.7 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; } .post.is-words:not(.is-long) { padding-top: 20px; border-top: 1px solid var(--label); } .post.is-words .post-text { font: 600 1.375rem / 1.5 var(--font-display); letter-spacing: -0.015em; } .post.is-words .post-text.is-short { font: 700 clamp(1.625rem, 1.2rem + 1vw, 2.125rem) / 1.32 var(--font-display); letter-spacing: -0.03em; }
+/* Long reads are announced on a plane of green. */
+.post.is-long { gap: 28px; padding: 24px 24px 12px; background: linear-gradient(var(--accent-strong), var(--accent-strong)) 0 100% / 100% 0% no-repeat var(--accent); transition: background-size 620ms var(--tide); } @media (hover: hover) { .post.is-long:hover { background-size: 100% 100%; } } .post-md { isolation: isolate; } .post-md .md-editor-preview { font-size: 1rem !important; line-height: 1.65 !important; } .post-md .md-editor-preview :is(h1, h2):first-child { margin-bottom: 0.7em; font: 800 clamp(1.75rem, 1.2rem + 1.5vw, 2.5rem) / 1.16 var(--font-display); letter-spacing: -0.04em; } .post-md .md-editor-preview :is(h2, h3):not(:first-child) { margin: 1em 0 0; font: 650 1.0625rem / 1.4 var(--font-display); } .post.is-long .tide-link { background-image: linear-gradient(var(--label), var(--label)); background-size: 100% 2px; } .post-more { display: inline-block; margin-top: 14px; padding-bottom: 4px; font: 600 1rem / 1.3 var(--font); } .post-more.tide-link:hover { background-size: 0% 2px !important; }
+.post-foot { display: flex; align-items: center; gap: 2px; min-width: 0; } .post-by { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; min-height: 44px; color: var(--label-3); font: 500 0.875rem / 1.4 var(--font); } .post-by b { margin-right: 4px; color: var(--label); font-weight: 600; } .post-by:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; } .post.is-long .post-by { color: var(--label); }
+.act { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 40px; min-height: 44px; padding: 0 5px; color: var(--label); font: 500 0.875rem / 1 var(--font); } .act-icon { position: relative; font-size: 21px; transition: transform 420ms var(--ease-out); } .act:active .act-icon { transform: scale(0.8); } .act[aria-disabled='true'] { opacity: 0.45; } @media (hover: hover) { .act:not([aria-disabled='true']):hover .act-icon { transform: translateY(-3px); } } .act.is-on .act-icon > svg:first-child { animation: act-pop 560ms var(--spring-bouncy); } .act.is-like.is-on .act-icon > svg:first-child { color: var(--heart); } @keyframes act-pop { from { transform: scale(0.3); } }
+.burst { position: absolute; inset: -14px; width: 49px; height: 49px; max-width: none; overflow: visible; pointer-events: none; } .burst line { stroke: var(--heart); stroke-width: 2; stroke-dasharray: 1; animation: burst 560ms var(--ease-out) both; } @keyframes burst { from { stroke-dashoffset: 1; } 55% { stroke-dashoffset: 0; } to { stroke-dashoffset: -1; } }
 </style>

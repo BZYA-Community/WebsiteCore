@@ -1,102 +1,32 @@
+<!-- Where the code lives: one line with owner/name. `inline` is the one-line link used inside project cards. -->
 <template>
-  <div class="github-repository" :data-provider="isCodeberg ? 'codeberg' : 'github'">
-    <div class="github-icon" aria-hidden="true">
-      <n-icon :size="23"><git-network-outline v-if="isCodeberg" /><logo-github v-else /></n-icon>
-    </div>
-    <div class="github-identity">
-      <div class="github-path"><span>{{ repository.owner }}</span><span aria-hidden="true">/</span></div>
-      <strong>{{ repository.name }}</strong>
-    </div>
-    <span v-if="preview || isCodeberg" class="github-source">{{ isCodeberg ? 'Codeberg' : 'GitHub' }}</span>
-    <n-button
-      v-if="!preview"
-      circle
-      quaternary
-      tag="a"
-      :href="repository.url"
-      target="_blank"
-      rel="noopener noreferrer"
-      :title="linkLabel"
-      :aria-label="linkLabel"
-    >
-      <template #icon><n-icon><open-outline /></n-icon></template>
-    </n-button>
-  </div>
+  <a v-if="inline" class="repo-line" :data-provider="provider" :href="repository.url" target="_blank" rel="noopener noreferrer" :aria-label="linkLabel" :title="repository.url"><i-simple-icons-codeberg v-if="isCodeberg" /><i-ph-github-logo-fill v-else /><span class="truncate">{{ repository.owner }}/{{ repository.name }}</span><i-ph-arrow-up-right-bold /></a>
+  <component
+    :is="preview ? 'div' : 'a'" v-else class="repo-tile" :class="{ 'is-preview': preview }" :data-provider="provider"
+    v-bind="preview ? {} : { href: repository.url, target: '_blank', rel: 'noopener noreferrer', title: linkLabel, 'aria-label': `${linkLabel} ${repository.owner}/${repository.name}` }"
+  >
+    <span class="repo-mark" aria-hidden="true"><i-simple-icons-codeberg v-if="isCodeberg" /><i-ph-github-logo-fill v-else /></span>
+    <span class="repo-name"><small class="truncate">{{ repository.owner }}</small><strong>{{ repository.name }}</strong></span>
+    <span v-if="preview || isCodeberg" class="repo-source">{{ isCodeberg ? 'Codeberg' : 'GitHub' }}</span>
+    <i-ph-check-bold v-if="preview" class="repo-go" aria-hidden="true" /><i-ph-arrow-up-right v-else class="repo-go" aria-hidden="true" />
+  </component>
 </template>
 
 <script setup lang="ts">
 import type { GitHubRepository, ProjectRepository } from '@/utils/github-repository';
-import { GitNetworkOutline, LogoGithub, OpenOutline } from '@vicons/ionicons5';
 import { useI18n } from 'vue-i18n';
 import { computed } from 'vue';
 
-const props = defineProps<{ repository: GitHubRepository | ProjectRepository; preview?: boolean }>();
+const props = defineProps<{ repository: GitHubRepository | ProjectRepository; preview?: boolean; inline?: boolean }>();
 
 const { t } = useI18n();
 const isCodeberg = computed(() => 'provider' in props.repository && props.repository.provider === 'codeberg');
+const provider = computed(() => isCodeberg.value ? 'codeberg' : 'github');
 const linkLabel = computed(() => isCodeberg.value ? t('project.openCodeberg') : t('project.openGitHub'));
 </script>
 
-<style scoped>
-.github-repository {
-  --repository-surface: #eaf4ee;
-  --repository-line: #c2ddce;
-  --repository-ink: #185b3b;
-  --repository-icon: #d6eadd;
-
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 16px;
-  border: 1px solid var(--repository-line);
-  border-radius: 12px;
-  background: var(--repository-surface);
-  color: var(--repository-ink);
-}
-
-.github-repository[data-provider='codeberg'] {
-  --repository-surface: #eef6fc;
-  --repository-line: #bfdae9;
-  --repository-ink: #135385;
-  --repository-icon: #d9eafa;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-}
-
-@media (prefers-color-scheme: dark) {
-  .github-repository {
-    --repository-surface: var(--dark-hover, #292929);
-    --repository-line: var(--dark-line, #3b3b3b);
-    --repository-ink: #e2e2e2;
-    --repository-icon: var(--dark-raised, #303030);
-  }
-  .github-repository[data-provider='codeberg'] {
-    --repository-surface: #24292d;
-    --repository-line: #465965;
-    --repository-ink: #c5def0;
-    --repository-icon: #303c45;
-  }
-}
-
-.github-icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--repository-icon);
-}
-
-.github-identity { min-width: 0; overflow-wrap: anywhere; }
-.github-path { display: flex; gap: 5px; font-size: 13px; line-height: 1.4; }
-.github-identity strong { display: block; font-size: clamp(17px, 2.4vw, 22px); font-weight: 700; line-height: 1.25; }
-.github-source { font-size: 12px; font-weight: 600; }
-
-@media (max-width: 420px) {
-  .github-repository[data-provider='codeberg'] { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .github-repository[data-provider='codeberg'] .github-source { grid-column: 2; grid-row: 2; }
-  .github-repository[data-provider='codeberg'] :deep(.n-button) { grid-column: 3; grid-row: 1; }
-}
+<style>
+.repo-tile { display: flex; align-items: center; gap: 16px; width: 100%; min-width: 0; min-height: 76px; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--label); background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0% no-repeat; transition: background-size 420ms var(--ease-out), padding 420ms var(--ease-out); } .repo-mark { flex: none; font-size: 32px; } .repo-name { flex: 1; min-width: 0; } .repo-name small { display: block; color: var(--label-2); font: var(--text-subhead); } .repo-name strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font: 700 1.25rem / 1.3 var(--font-display); letter-spacing: -0.02em; overflow-wrap: anywhere; } .repo-source { flex: none; font: 500 0.9375rem / 1.4 var(--font); } .repo-go { flex: none; font-size: 24px; transition: transform 420ms var(--ease-out); }
+.repo-tile.is-preview { padding-inline: 16px; border: 0; background: var(--accent); } @media (hover: hover) { a.repo-tile:hover { padding-inline: 16px; background-size: 100% 100%; } a.repo-tile:hover .repo-go { transform: translate(4px, -4px); } }
+.repo-line { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; min-height: 44px; color: var(--label); font: 500 1rem / 1.4 var(--font); } .repo-line > svg { flex: none; font-size: 20px; } .repo-line > svg:last-child { font-size: 13px; transition: transform 420ms var(--ease-out); } .repo-line:hover > .truncate { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } .repo-line:hover > svg:last-child { transform: translate(3px, -3px); }
 </style>

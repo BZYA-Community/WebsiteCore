@@ -1,22 +1,12 @@
+<!-- Shown in place of a composer while the account still has to be verified. -->
 <template>
-    <div class="compose-wrap">
-        <n-alert type="info">{{ t(needsPhone ? 'setting.contact.oauthPhoneRequired' : 'identity.guestHint') }}</n-alert>
-        <n-alert v-if="!verificationAvailable" type="warning" style="margin-top: 8px">
-            {{ t(needsPhone ? 'setting.contact.smsUnavailable' : 'identity.guestVerifyUnavailable') }}
-        </n-alert>
-        <div class="login-wrap">
-            <n-button
-                v-if="verificationAvailable"
-                strong
-                secondary
-                round
-                type="primary"
-                @click="router.push({ name: 'setting', query: { onboarding: needsPhone ? 'phone' : 'contact' } })"
-            >
-                {{ t('identity.guestVerifyAction') }}
-            </n-button>
-        </div>
+  <div class="verify-hint">
+    <div class="verify-hint-text">
+      <p>{{ t(needsPhone ? 'setting.contact.oauthPhoneRequired' : 'identity.guestHint') }}</p>
+      <p v-if="!verificationAvailable" class="verify-hint-warn">{{ t(needsPhone ? 'setting.contact.smsUnavailable' : 'identity.guestVerifyUnavailable') }}</p>
     </div>
+    <SButton v-if="verificationAvailable" variant="prominent" @click="router.push({ name: 'setting', query: { onboarding: needsPhone ? 'phone' : 'contact' } })">{{ t('identity.guestVerifyAction') }}</SButton>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -36,3 +26,8 @@ const verificationAvailable = computed(() => needsPhone.value
     ? profile.value.phoneVerificationAvailable
     : profile.value.contactVerificationAvailable);
 </script>
+
+<style>
+.verify-hint { display: flex; align-items: center; gap: 12px 24px; padding: 16px 0; border-block: 1px solid var(--label); font: 500 1.0625rem / 1.5 var(--font); } .verify-hint-text { flex: 1; min-width: 0; display: grid; gap: 4px; } .verify-hint-warn { color: var(--label-2); font: var(--text-subhead); }
+@media (max-width: 520px) { .verify-hint { flex-wrap: wrap; } .verify-hint-text { flex-basis: 100%; } }
+</style>

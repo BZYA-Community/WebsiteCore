@@ -1,127 +1,49 @@
 <template>
-    <div class="reply-item" :id="`reply-${props.reply.id}`" :class="{ 'reply-pending': props.reply.audit_status === AuditStatusEnum.PENDING }">
-        <div class="header-wrap">
-            <div class="username">
-                <router-link class="user-link" :to="{
-                    name: 'user',
-                    query: { s: props.reply.user.username },
-                }">
-                    {{ props.reply.user.username }}
-                </router-link>
-                <span class="reply-name">
-                    {{ props.reply.at_user_id > 0 ? t('comment.action.reply') : ':' }}
-                </span>
-
-                <router-link class="user-link" :to="{
-                    name: 'user',
-                    query: { s: props.reply.at_user.username },
-                }" v-if="props.reply.at_user_id > 0">
-                    {{ props.reply.at_user.username }}
-                </router-link>
-                <n-tag
-                    v-if="props.reply.audit_status === AuditStatusEnum.PENDING"
-                    class="audit-tag"
-                    type="warning"
-                    size="small"
-                    round
-                >
-                    {{ t('comment.tag.pending') }}
-                </n-tag>
-                <n-tag
-                    v-else-if="props.reply.audit_status === AuditStatusEnum.REJECTED"
-                    class="audit-tag"
-                    type="error"
-                    size="small"
-                    round
-                >
-                    {{ t('comment.tag.rejected') }}
-                </n-tag>
-            </div>
-            <div class="timestamp">
-                {{ props.reply.ip_loc }}
-                <n-popconfirm v-if="
-                    storeUser.hasPermission('content.manage') ||
-                    (storeUser.hasPermission('comment.create') && userInfo.id === props.reply.user.id)
-                " :negative-text="t('common.cancel')" :positive-text="t('common.confirm')" @positive-click="execDelAction">
-                    <template #trigger>
-                        <n-button quaternary circle size="tiny" class="del-btn">
-                            <template #icon>
-                                <n-icon>
-                                    <trash />
-                                </n-icon>
-                            </template>
-                        </n-button>
-                    </template>
-                    {{ t('comment.confirm.deleteReply') }}
-                </n-popconfirm>
-            </div>
-        </div>
-
-        <div class="base-wrap">
-            <div class="content">
-                <n-ellipsis expand-trigger="click" :line-clamp="5" :tooltip="false">
-                    {{ props.reply.content }}
-                </n-ellipsis>
-            </div>
-            <div class="reply-switch">
-                <span class="time-item">
-                    {{ formatPrettyTime(props.reply.created_on) }}
-                </span>
-
-                <div class="actions">
-                    <div v-if="!userLogined" class="action-item" @click.stop="">
-                        <n-icon size="medium">
-                            <thumb-up-outlined />
-                        </n-icon>
-                        <span class="upvote-count">{{ thumbsUpCount }}</span>
-                    </div>
-                    <div v-if="userLogined && (!props.columnId || storeUser.hasPermission('community.interact'))" class="action-item hover" @click.stop="handleThumbsUp">
-                        <n-icon size="medium">
-                            <thumb-up-outlined v-if="!hasThumbsUp" />
-                            <thumb-up-twotone v-if="hasThumbsUp" class="show" />
-                        </n-icon>
-                        <span class="upvote-count">{{ thumbsUpCount>0 ? thumbsUpCount : t('comment.label.like') }}</span>
-                    </div>
-                    <div v-if="!userLogined" class="action-item">
-                        <n-icon size="medium">
-                            <thumb-down-outlined />
-                        </n-icon>
-                    </div>
-                    <div v-if="userLogined && (!props.columnId || storeUser.hasPermission('community.interact'))" class="action-item hover" @click.stop="handleThumbsDown">
-                        <n-icon size="medium">
-                            <thumb-down-outlined v-if="!hasThumbsDown" />
-                            <thumb-down-twotone v-if="hasThumbsDown" class="show" />
-                        </n-icon>
-                    </div>
-                    <span v-if="userLogined && !props.locked && (!props.columnId || storeUser.hasPermission('comment.create'))" class="show opacity-item reply-btn" @click="focusReply"> {{ t('comment.action.reply') }} </span>
-                </div>
-            </div>
-        </div>
+  <div :id="`reply-${props.reply.id}`" class="reply-item" :class="{ 'reply-pending': props.reply.audit_status === AuditStatusEnum.PENDING }">
+    <router-link :to="{ name: 'user', query: { s: props.reply.user.username } }" tabindex="-1" aria-hidden="true"><SAvatar :src="props.reply.user.avatar" :name="props.reply.user.nickname || props.reply.user.username" :size="32" /></router-link>
+    <div class="cm-body">
+      <header class="cm-head">
+        <p class="cm-who">
+          <router-link class="username-link" :to="{ name: 'user', query: { s: props.reply.user.username } }">{{ props.reply.user.nickname || props.reply.user.username }}</router-link>
+          <template v-if="props.reply.at_user_id > 0"><span class="cm-to">{{ t('comment.action.reply') }}</span><router-link class="username-link" :to="{ name: 'user', query: { s: props.reply.at_user.username } }">{{ props.reply.at_user.nickname || props.reply.at_user.username }}</router-link></template>
+          <STag v-if="props.reply.audit_status === AuditStatusEnum.PENDING" tone="orange">{{ t('comment.tag.pending') }}</STag>
+          <STag v-else-if="props.reply.audit_status === AuditStatusEnum.REJECTED" tone="red">{{ t('comment.tag.rejected') }}</STag>
+          <span class="cm-time">{{ formatPrettyTime(props.reply.created_on) }}<template v-if="props.reply.ip_loc"> · {{ props.reply.ip_loc }}</template></span>
+        </p>
+        <SMenu v-if="canDelete" :options="[{ key: 'delete', label: t('common.delete'), icon: Trash, danger: true }]" @select="confirmDelete"><SButton class="cm-more" icon size="sm" variant="plain" tone="neutral" :aria-label="t('common.more')"><i-ph-dots-three-bold /></SButton></SMenu>
+      </header>
+      <p ref="textRef" class="cm-text" :class="{ 'is-clamped': !expanded }">{{ props.reply.content }}</p>
+      <button v-if="overflowing" type="button" class="cm-fold" :aria-expanded="expanded" @click="expanded = !expanded">{{ t(expanded ? 'post.action.collapse' : 'post.action.expand') }}</button>
+      <footer class="cm-acts">
+        <span v-if="!userLogined" class="cm-act is-static"><i-ph-thumbs-up />{{ thumbsUpCount }}</span>
+        <template v-else-if="canVote">
+          <button type="button" class="cm-act" :class="{ 'is-on': hasThumbsUp }" :aria-pressed="hasThumbsUp" :aria-label="`${t('comment.label.like')} ${thumbsUpCount}`" @click.stop="handleThumbsUp"><span class="cm-act-icon"><i-ph-thumbs-up-fill v-if="hasThumbsUp" /><i-ph-thumbs-up v-else /><svg v-if="burst" :key="burst" class="cm-burst" viewBox="-20 -20 40 40" aria-hidden="true"><line v-for="n in 8" :key="n" x1="10" x2="17" pathLength="1" :transform="`rotate(${n * 45})`" /></svg></span><SCount v-if="thumbsUpCount > 0" :value="thumbsUpCount" /></button>
+          <button type="button" class="cm-act" :class="{ 'is-on': hasThumbsDown }" :aria-pressed="hasThumbsDown" :aria-label="t('comment.action.dislike')" @click.stop="handleThumbsDown"><span class="cm-act-icon"><i-ph-thumbs-down-fill v-if="hasThumbsDown" /><i-ph-thumbs-down v-else /></span></button>
+        </template>
+        <button v-if="userLogined && !props.locked && (!props.columnId || storeUser.hasPermission('comment.create'))" type="button" class="cm-act reply-btn" @click="focusReply">{{ t('comment.action.reply') }}</button>
+      </footer>
     </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { columnCommentAction } from '@/api/columns';
-import { Trash } from '@vicons/tabler';
+import Trash from '~icons/ph/trash';
+import { useDialog } from '@/ui';
 import { formatPrettyTime } from '@/utils/formatTime';
 import {
   deleteCommentReply,
   thumbsUpTweetReply,
   thumbsDownTweetReply,
 } from '@/api/post';
-import {
-  ThumbUpTwotone,
-  ThumbUpOutlined,
-  ThumbDownTwotone,
-  ThumbDownOutlined,
-} from '@vicons/material';
 import { YesNoEnum, AuditStatusEnum } from '@/utils/IEnum';
 import { useStoreUser } from '@/store/user';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
+const dialog = useDialog();
 
 const props = withDefaults(
   defineProps<{
@@ -141,15 +63,28 @@ const emit = defineEmits<{
   (e: 'reload'): void;
 }>();
 
+const canDelete = computed(() => storeUser.hasPermission('content.manage') || (storeUser.hasPermission('comment.create') && userInfo.value.id === props.reply.user.id));
+const canVote = computed(() => !props.columnId || storeUser.hasPermission('community.interact'));
 const hasThumbsUp = ref(props.reply.is_thumbs_up == YesNoEnum.YES);
 const hasThumbsDown = ref(props.reply.is_thumbs_down == YesNoEnum.YES);
 const thumbsUpCount = ref(props.reply.thumbs_up_count);
+const burst = ref(0);
+
+// 超过五行的回复先收起
+const textRef = ref<HTMLElement | null>(null);
+const expanded = ref(false);
+const overflowing = ref(false);
+onMounted(() => {
+  const el = textRef.value;
+  overflowing.value = !!el && el.scrollHeight > el.clientHeight + 2;
+});
 
 const handleThumbsUp = () => {
   (props.columnId ? columnCommentAction(props.reply.id, 'up') : thumbsUpTweetReply({ tweet_id: props.tweetId, comment_id: props.reply.comment_id, reply_id: props.reply.id }))
     .then((_res) => {
       hasThumbsUp.value = !hasThumbsUp.value;
       if (hasThumbsUp.value) {
+        burst.value++;
         thumbsUpCount.value++;
         hasThumbsDown.value = false;
       } else {
@@ -178,9 +113,18 @@ const handleThumbsDown = () => {
 const focusReply = () => {
   emit('focusReply', props.reply);
 };
-const execDelAction = () => {
+const confirmDelete = () => {
+  dialog.warning({
+    title: t('comment.confirm.deleteReply'),
+    content: t('comment.confirm.deleteReplyHint'),
+    positiveText: t('common.delete'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: execDelAction,
+  });
+};
+const execDelAction = () =>
   (props.columnId ? columnCommentAction(props.reply.id, 'delete') : deleteCommentReply({ id: props.reply.id }))
-    .then((res) => {
+    .then((_res) => {
       window.$message.success(t('comment.msg.deleteSuccess'));
 
       setTimeout(() => {
@@ -190,135 +134,10 @@ const execDelAction = () => {
     .catch((err) => {
       console.log(err);
     });
-};
 </script>
 
-
-<style lang="less" scoped>
-.reply-item {
-    display: flex;
-    flex-direction: column;
-    font-size: 12px;
-    padding: 8px;
-    border-bottom: 1px solid #f3f3f3;
-
-    &.reply-pending {
-        opacity: 0.75;
-    }
-
-    .header-wrap {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-
-        .username {
-            max-width: 50%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-
-            .reply-name {
-                margin: 0 3px;
-                opacity: 0.75;
-            }
-
-            .audit-tag {
-                transform: scale(0.75);
-                margin-left: 2px;
-            }
-        }
-
-        .timestamp {
-            opacity: 0.75;
-            text-align: right;
-            max-width: 50%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-    }
-
-    .base-wrap {
-        display: block;
-
-        .content {
-            min-width: 0;
-            overflow-wrap: anywhere;
-            margin-top: 4px;
-            font-size: 12px;
-            text-align: justify;
-            line-height: 2;
-        }
-
-        .reply-switch {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 12px;
-
-            .actions {
-                display: flex;
-                align-items: center;
-                text-align: right;
-                font-size: 12px;
-                margin: 10px 0;
-            }
-
-            .time-item {
-                font-size: 12px;
-                opacity: 0.75;
-                margin-right: 18px;
-            }
-
-            .action-item {
-                display: flex;
-                align-items: center;
-                margin-left: 18px;
-                opacity: 0.65;
-
-                .upvote-count {
-                    margin-left: 4px;
-                    font-size: 12px;
-                }
-
-                &.hover {
-                    cursor: pointer;
-                }
-            }
-
-            .opacity-item {
-                opacity: 0.75;
-            }
-
-            .reply-btn {
-                margin-left: 18px;
-             }
-
-            .show {
-                color: #18a058;
-                cursor: pointer;
-            }
-
-            .hide {
-                opacity: 0.75;
-                cursor: pointer;
-            }
-        }
-    }
-}
-
-.dark {
-    .reply-item {
-        border-bottom: 1px solid var(--dark-line);
-        background-color: var(--dark-surface);
-
-        .base-wrap {
-            .reply-switch {
-                .show {
-                    color: #63e2b7;
-                }
-            }
-        }
-    }
-}
+<style>
+.reply-item { display: flex; gap: 12px; width: 100%; } .reply-item .cm-text { margin-top: 2px; font-size: 1.0625rem; }
+.cm-text.is-clamped { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }
+.cm-fold { min-height: 44px; color: var(--label); font: 600 0.9375rem / 1.4 var(--font); text-decoration: underline; text-decoration-color: var(--accent-strong); text-decoration-thickness: 3px; text-underline-offset: 5px; }
 </style>
