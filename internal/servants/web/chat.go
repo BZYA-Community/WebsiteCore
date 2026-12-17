@@ -185,6 +185,7 @@ func (s *chatSrv) GetChatHistory(req *web.GetChatHistoryReq) (*web.GetChatHistor
 				PostID:         m.PostID,
 				ColumnID:       m.ColumnID,
 				ColumnReturned: m.ColumnReturned,
+				Link:           m.Link,
 				CommentID:      m.CommentID,
 				Timestamp:      m.CreatedOn,
 				Seen:           true,

@@ -231,6 +231,12 @@ func loadAIReviewInput(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSubject)
 			if part.Type == ms.ContentTypeMarkdown && containsEmbeddedReviewMedia(part.Content) {
 				input.UnsupportedMedia = true
 			}
+		case ms.ContentTypePanel:
+			panel, err := ms.ParsePanel(part.Content)
+			if err != nil {
+				return input, err
+			}
+			input.Texts = append(input.Texts, panel.Words()...)
 		case ms.ContentTypeImage:
 			if !seen[part.Content] {
 				seen[part.Content] = true

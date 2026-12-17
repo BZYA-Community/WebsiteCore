@@ -26,10 +26,6 @@
     "E23313": "This Codeberg account or forum account is already linked.",
     "E23314": "This Codeberg account is not linked to a forum account.",
     "E23315": "You cannot remove your only sign-in method.",
-    "E23321": "IRC sign-in is temporarily unavailable.",
-    "E23322": "The IRC verification request is invalid or expired. Generate a new command.",
-    "E23323": "This IRC account is unlinked or linked to another forum account.",
-    "E23324": "Set up two-step verification with an authenticator before using IRC sign-in.",
     "E10000": "Internal server error",
     "E10001": "Invalid parameters",
     "E10002": "Not found",
@@ -171,6 +167,17 @@
     "E90101": "Failed to like comment",
     "E90102": "Failed to dislike comment",
     "E90103": "Failed to like comment reply",
-    "E90104": "Failed to dislike comment reply"
+    "E90104": "Failed to dislike comment reply",
+    "E91001": "Something in the poll or team-up is not valid.",
+    "E91002": "This has already closed.",
+    "E91003": "You have already taken part.",
+    "E91004": "Every seat for this role is taken.",
+    "E91005": "This no longer exists.",
+    "E91006": "This team cannot start a new project.",
+    "E92001": "Something in the event is not valid.",
+    "E92002": "Signup for this event has closed.",
+    "E92003": "Every place is taken.",
+    "E92004": "Something in this issue is not valid.",
+    "E92005": "There is nothing to gather from last week."
   }
 }

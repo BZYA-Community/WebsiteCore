@@ -45,6 +45,9 @@ func (s *reviewSrv) CreatePostWithContents(post *ms.Post, contents []*ms.PostCon
 				return err
 			}
 		}
+		if err := createPostPanel(tx, post, contents); err != nil {
+			return err
+		}
 		if post.AuditStatus == ms.PostAuditApproved && post.Visibility != ms.PostVisitPrivate {
 			if _, err := createTags(tx, post.UserID, reviewTags(post.Tags)); err != nil {
 				return err

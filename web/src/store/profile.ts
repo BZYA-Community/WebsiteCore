@@ -12,8 +12,6 @@ export const useStoreProfile = defineStore("profile", () => {
         totpAvailable: false,
         githubOAuthAvailable: false,
         codebergOAuthAvailable: false,
-        ircLoginConfigured: false,
-        ircLoginAvailable: false,
         projectsEnabled: false,
         accountVerifyMode: 'email' as 'email' | 'phone',
         contactVerificationAvailable: false,
@@ -89,8 +87,6 @@ export const useStoreProfile = defineStore("profile", () => {
         profile.value.totpAvailable = data.totp_available ?? profile.value.totpAvailable;
         profile.value.githubOAuthAvailable = data.github_oauth_available ?? profile.value.githubOAuthAvailable;
         profile.value.codebergOAuthAvailable = data.codeberg_oauth_available ?? false;
-        profile.value.ircLoginConfigured = data.irc_login_configured ?? false;
-        profile.value.ircLoginAvailable = data.irc_login_available ?? false;
         profile.value.coursesEnabled = data.courses_enabled ?? profile.value.coursesEnabled;
         profile.value.projectsEnabled = data.projects_enabled ?? profile.value.projectsEnabled;
         profile.value.accountVerifyMode = data.account_verify_mode ?? profile.value.accountVerifyMode;

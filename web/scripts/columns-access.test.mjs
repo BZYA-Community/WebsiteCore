@@ -26,6 +26,7 @@ const context = {
   formatPrettyTime: () => '', MD_MAX_LENGTH: 50000,
   ColumnDetail: {}, ColumnReturned: {}, ColumnDeleteButton: {},
   ColumnEditor: {}, CollectionEntries: {}, ColumnMediaInput: {},
+  CollectionShelf: {}, ColumnStory: {}, ColumnType: {}, sharedColumn: vue.ref(null),
 };
 function loadComponent(file, names, overrides = {}) {
   const { descriptor } = parse(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
@@ -38,18 +39,19 @@ function loadComponent(file, names, overrides = {}) {
   return { state: scope.module.exports, template: descriptor.template.content };
 }
 const { state: list, template } = loadComponent('../src/views/Columns.vue',
-  'items,total,view,tab,kind,drafts,keyword,official,returned,loading,error,user,t,canOpenSubmission,canEdit,edit,canOrganize,statusText,formatPrettyTime,changeTab,search,changeReturned,kinds,changeKind,load');
+  'items,total,view,tab,kind,drafts,keyword,official,returned,loading,error,user,t,canOpenSubmission,canEdit,edit,canOrganize,statusText,formatPrettyTime,changeTab,search,changeReturned,kinds,changeKind,load,desk,tabs,shelves,sources,changeShelf,changeOfficial,clearFilters,turnPage,emptyText,searched,stale,stories,newLabel,cover,shelf,plane,create,statusTone,backTo,id,screenKey,draftId,sourceId,page,openDraft,deleteDraft,act,organize,sharedColumn,router');
 // Render the real template so removing its button guard is covered as well as
 // the permission predicate. Stub layout and unrelated navigation components.
-const compiled = compileTemplate({ source: template, filename: 'Columns.vue', id: 'access', compilerOptions: { mode: 'function' } });
+const compiled = compileTemplate({ source: template, filename: 'Columns.vue', id: 'access', compilerOptions: { mode: 'function', isCustomElement: tag => tag.startsWith('i-ph-') } });
 assert.equal(compiled.errors.length, 0);
 const render = new Function('Vue', compiled.code)(vue);
 const wrapper = { setup: (_, { slots }) => () => vue.h('div', slots.default?.()) };
 const button = { setup: (_, { slots }) => () => vue.h('button', slots.default?.()) };
 const renderList = async () => {
   const app = vue.createSSRApp({ setup: () => list, render });
-  for (const name of ['MainNav', 'NCard', 'NTabs', 'NTab', 'NSpace', 'NSelect', 'NInputGroup', 'NInput', 'NCheckbox', 'NSpin', 'NTag', 'RouterLink', 'ColumnEditor', 'ColumnReturned', 'CollectionEntries', 'ColumnDetail', 'NPopconfirm', 'NAlert', 'NEmpty', 'NImage', 'NPagination']) app.component(name, wrapper);
-  app.component('NButton', button);
+  for (const name of ['SPage', 'SSegmented', 'SSearch', 'SMenu', 'SConfirm', 'SNotice', 'SEmpty', 'SSkeleton', 'STag', 'SPagination', 'RouterLink', 'ColumnEditor', 'ColumnReturned', 'CollectionEntries', 'ColumnDetail', 'CollectionShelf', 'ColumnStory']) app.component(name, wrapper);
+  app.component('SButton', button);
+  app.directive('reveal', {});
   app.component('ColumnDeleteButton', { render: () => null });
   return renderToString(app);
 };
@@ -78,6 +80,13 @@ for (const kind of ['article', 'collection']) {
     assert.equal(editor.readonly.value, true);
     assert.equal(editor.canPublish.value, false);
   }
+}
+// Every article of a page appears exactly once, whatever the page's length or layout.
+for (let count = 0; count <= 20; count++) {
+  list.items.value = Array.from({ length: count }, (_, i) => ({ id: i + 1, kind: 'article', official: i === 5 }));
+  const ids = list.stories.value.map(story => story.item.id);
+  assert.deepEqual([...ids].sort((a, b) => a - b), list.items.value.map(item => item.id));
+  if (count > 5) assert.equal(ids[0], 6, 'An invited article leads the first page');
 }
 const foreign = { id: 12, kind: 'article', user_id: 99 };
 assert.equal(list.canOpenSubmission(foreign), false);

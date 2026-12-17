@@ -235,6 +235,36 @@ try {
   await chat.onSendMessage({ roomId: '12', content: normalText });
   assert.equal(outgoing.length, 1);
   assert.equal(outgoing[0].content, normalText, 'natural RTL text and emoji joiners must be preserved');
+  // Outbox: quick sends stay in order, a failure keeps the text, and a retry keeps the bubble's key.
+  const send = context.Api.v1.user.post.chat.send;
+  let nextId = 10;
+  let online = false;
+  context.Api.v1.user.post.chat.send = async (payload) => {
+    if (!online) throw new Error('offline');
+    outgoing.push(payload);
+    return { message_id: nextId++ };
+  };
+  const log = console.log;
+  context.console = { ...console, log() {} };
+  const before = outgoing.length;
+  assert.equal(chat.queueMessage('12', 'one'), true);
+  assert.equal(chat.queueMessage('12', 'two'), true);
+  assert.equal(chat.queueMessage('12', 'x'.repeat(501)), false, 'over-long text stays in the composer');
+  await tick();
+  const failed = chat.thread.value.filter((item) => item.state === 'failed');
+  assert.equal(failed.map((item) => item.content).join(), 'one,two', 'failed messages stay in the thread');
+  online = true;
+  for (const item of failed) chat.retryMessage(item.key);
+  await tick();
+  assert.deepEqual(outgoing.slice(before).map((item) => item.content), ['one', 'two'], 'the queue preserves order');
+  assert.equal(chat.thread.value.slice(-2).map((item) => `${item.key}:${item.state}`).join(), failed.map((item) => `${item.key}:sent`).join());
+  context.console = { ...console, log };
+  context.Api.v1.user.post.chat.send = send;
+  chat.closeRoom();
+  const idle = requests.filter((request) => request.startsWith('history')).length;
+  stream.revision++;
+  await tick();
+  assert.equal(requests.filter((request) => request.startsWith('history')).length, idle, 'back on the list, pushes must not mark a room read');
   console.log(
     'Chat checks passed: notification links, private-message isolation, push-driven history and read receipts, Unicode-empty/directional input rejection.',
   );

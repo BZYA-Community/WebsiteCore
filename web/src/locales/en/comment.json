@@ -8,13 +8,22 @@
     "reply": "Reply",
     "login": "Log In",
     "register": "Sign Up",
-    "publish": "Post"
+    "publish": "Post",
+    "feature": "Feature",
+    "unfeature": "Unfeature",
+    "dislike": "Dislike",
+    "addImage": "Add images",
+    "write": "Write a comment"
   },
   "confirm": {
     "highlightComment": "Feature this comment?",
-    "unhighlightComment": "Remove featured status?",
+    "unhighlightComment": "Stop featuring this comment?",
     "deleteComment": "Delete this comment?",
-    "deleteReply": "Delete this reply?"
+    "deleteReply": "Delete this reply?",
+    "highlightHint": "Featured comments appear first.",
+    "unhighlightHint": "It goes back to its usual place in the list.",
+    "deleteCommentHint": "Its replies are deleted too. This can’t be undone.",
+    "deleteReplyHint": "This can’t be undone."
   },
   "msg": {
     "deleteSuccess": "Deleted successfully",
@@ -27,17 +36,26 @@
     "replySuccess": "Reply posted"
   },
   "reply": {
-    "placeholder": "Write a reply..."
+    "placeholder": "Write a reply…",
+    "to": "Reply to {'@'}{user}"
   },
   "compose": {
-    "placeholderLocked": "Post is locked, replies are disabled",
-    "placeholder": "Share your thoughts...",
-    "loginBanner": "Log in to discover more"
+    "placeholderLocked": "Comments are closed",
+    "placeholder": "Say something…",
+    "loginBanner": "Log in to join the conversation"
   },
   "label": {
     "like": "Like"
   },
   "upload": {
-    "uploadFailed": "Upload failed"
+    "uploadFailed": "The image didn’t upload. Remove it and add it again"
+  },
+  "empty": {
+    "title": "The first word is yours",
+    "description": "Write whatever comes to mind.",
+    "locked": "Comments are closed here"
+  },
+  "error": {
+    "title": "Comments didn’t load. Check your connection and try again."
   }
 }

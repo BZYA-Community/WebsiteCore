@@ -1,186 +1,59 @@
+<!-- Comment composer. A line to write on; with `dock` it lies along the bottom of the window, and the tide comes in while you write. -->
 <template>
-    <div>
-        <div class="compose-wrap" v-if="userInfo.id > 0 && storeUser.hasPermission('comment.create')">
-            <div class="compose-line">
-                <div class="compose-user">
-                    <n-avatar
-                        round
-                        :size="30"
-                        :src="userInfo.avatar"
-                    />
-                </div>
-                <n-mention
-                    type="textarea"
-                    size="large"
-                    autosize
-                    :bordered="false"
-                    :options="optionsRef"
-                    :prefix="['@']"
-                    :loading="loading"
-                    :value="content"
-                    :disabled="props.lock === 1"
-                    @update:value="changeContent"
-                    @search="handleSearch"
-                    @focus="focusComment"
-                    :placeholder="
-                        props.lock === 1
-                            ? t('comment.compose.placeholderLocked')
-                            : t('comment.compose.placeholder')
-                    "
-                />
-            </div>
+  <div ref="rootRef" class="cc" :class="{ 'is-dock': dock, 'is-open': showBtn && props.lock !== 1 }">
+    <div v-if="userInfo.id > 0 && storeUser.hasPermission('comment.create')" class="compose-wrap" @keydown.esc="onEscape" @keydown.ctrl.enter="submitPost" @keydown.meta.enter="submitPost">
+      <div class="cc-line">
+        <i-ph-lock-simple-fill v-if="props.lock === 1" class="cc-lock" />
+        <SAvatar v-else :src="userInfo.avatar" :name="userInfo.nickname" :size="36" />
+        <SMention
+          ref="inputRef" :options="optionsRef" :prefix="['@']" :loading="loading" :value="content" :disabled="props.lock === 1" :max-rows="dock ? 7 : 12"
+          :placeholder="props.lock === 1 ? t('comment.compose.placeholderLocked') : t('comment.compose.placeholder')" :aria-label="t('comment.action.write')"
+          @update:value="changeContent" @search="handleSearch" @focus="focusComment"
+        />
+        <div v-if="$slots.actions && !(showBtn && props.lock !== 1)" class="cc-side"><slot name="actions" /></div>
+      </div>
 
-            <n-upload
-                v-if="showBtn && props.lock !== 1"
-                ref="uploadRef"
-                abstract
-                list-type="image"
-                :multiple="true"
-                :max="9"
-                :action="uploadGateway"
-                :headers="{
-                    Authorization: uploadToken,
-                }"
-                :data="{
-                    type: uploadType,
-                }"
-                :file-list="fileQueue"
-                @before-upload="beforeUpload"
-                @finish="finishUpload"
-                @error="failUpload"
-                @remove="removeUpload"
-                @update:file-list="updateUpload"
-            >
-                <div class="compose-line compose-options">
-                    <div class="attachment" v-if="storeUser.hasPermission('content.upload')">
-                        <n-upload-trigger #="{ handleClick }" abstract>
-                            <n-button
-                                :disabled="
-                                    (fileQueue.length > 0 &&
-                                        uploadType === 'public/video') ||
-                                    fileQueue.length === 9
-                                "
-                                @click="
-                                    () => {
-                                        setUploadType('public/image');
-                                        handleClick();
-                                    }
-                                "
-                                quaternary
-                                circle
-                                type="primary"
-                            >
-                                <template #icon>
-                                    <n-icon
-                                        size="20"
-                                        color="var(--primary-color)"
-                                    >
-                                        <image-outline />
-                                    </n-icon>
-                                </template>
-                            </n-button>
-                        </n-upload-trigger>
-
-                        <n-tooltip trigger="hover" placement="bottom">
-                            <template #trigger>
-                                <n-progress
-                                    class="text-statistic"
-                                    type="circle"
-                                    :show-indicator="false"
-                                    status="success"
-                                    :stroke-width="10"
-                                    :percentage="(content.length / defaultCommentMaxLength) * 100"
-                                />
-                            </template>
-                            {{ content.length }} / {{ defaultCommentMaxLength }}
-                        </n-tooltip>
-                    </div>
-
-                    <div class="submit-wrap">
-                        <n-button
-                            quaternary
-                            round
-                            type="tertiary"
-                            class="cancel-btn"
-                            size="small"
-                            @click="cancelComment"
-                        >
-                            {{ t('common.cancel') }}
-                        </n-button>
-                        <n-button
-                            :loading="submitting"
-                            :disabled="fileQueue.some((file) => file.status !== 'finished')"
-                            @click="submitPost"
-                            type="primary"
-                            secondary
-                            size="small"
-                            round
-                        >
-                            {{ t('comment.action.publish') }}
-                        </n-button>
-                    </div>
-                </div>
-
-                <div class="attachment-list-wrap">
-                    <n-upload-file-list />
-                </div>
-            </n-upload>
+      <Transition name="expand">
+        <div v-if="showBtn && props.lock !== 1" class="cc-more">
+          <SUpload
+            ref="uploadRef" :multiple="true" :max="9" accept="image/webp,image/png,image/jpeg,image/gif" :action="uploadGateway" :headers="{ Authorization: uploadToken }" :data="{ type: uploadType }" :file-list="fileQueue"
+            @before-upload="beforeUpload" @finish="finishUpload" @error="failUpload" @remove="removeUpload" @update:file-list="updateUpload"
+          >
+            <template #default="{ open }">
+              <SUploadList v-if="fileQueue.length" class="cc-files" card :files="fileQueue" @remove="(file) => uploadRef?.remove(file)" />
+              <div class="cc-tools">
+                <SButton v-if="storeUser.hasPermission('content.upload')" icon size="lg" variant="plain" tone="neutral" :aria-label="t('comment.action.addImage')" :disabled="(fileQueue.length > 0 && uploadType === 'public/video') || fileQueue.length === 9" @click="() => { setUploadType('public/image'); open(); }"><i-ph-image /></SButton>
+                <span v-if="content.length" class="cc-count num" :class="{ 'is-full': content.length >= defaultCommentMaxLength }">{{ content.length }} / {{ defaultCommentMaxLength }}</span>
+                <SButton class="cc-cancel" variant="plain" tone="neutral" @click="cancelComment">{{ t('common.cancel') }}</SButton>
+                <SButton variant="prominent" :loading="submitting" :disabled="fileQueue.some((file) => file.status !== 'finished')" @click="submitPost">{{ t('comment.action.publish') }}</SButton>
+              </div>
+            </template>
+          </SUpload>
         </div>
-
-        <GuestVerifyHint v-else-if="userInfo.id > 0" />
-        <div class="compose-wrap" v-else>
-            <div class="login-wrap">
-                <span class="login-banner">{{ t('comment.compose.loginBanner') }}</span>
-            </div>
-            <div v-if="!allowUserRegister" class="login-only-wrap">
-                <n-button
-                    strong
-                    secondary
-                    round
-                    type="primary"
-                    @click="triggerAuth('signin')"
-                >
-                    {{ t('comment.action.login') }}
-                </n-button>
-            </div>
-            <div v-if="allowUserRegister" class="login-wrap">
-                <n-button
-                    strong
-                    secondary
-                    round
-                    type="primary"
-                    @click="triggerAuth('signin')"
-                >
-                    {{ t('comment.action.login') }}
-                </n-button>
-                <n-button
-                    strong
-                    secondary
-                    round
-                    type="info"
-                    @click="triggerAuth('signup')"
-                >
-                    {{ t('comment.action.register') }}
-                </n-button>
-            </div>
-        </div>
+      </Transition>
     </div>
-</template>
 
+    <GuestVerifyHint v-else-if="userInfo.id > 0" />
+    <div v-else class="compose-wrap cc-guest">
+      <span>{{ t('comment.compose.loginBanner') }}</span>
+      <SButton variant="prominent" @click="triggerAuth('signin')">{{ t('comment.action.login') }}</SButton>
+      <SButton v-if="allowUserRegister" variant="gray" @click="triggerAuth('signup')">{{ t('comment.action.register') }}</SButton>
+    </div>
+  </div>
+</template>
 
 <script setup lang="ts">
 import GuestVerifyHint from '@/components/guest-verify-hint.vue';
 import { useMediaUpload } from '@/composables/useMediaUpload';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
-import { debounce } from 'lodash';
-import { ImageOutline } from '@vicons/ionicons5';
+import { debounce } from '@/utils/debounce';
 import { createComment } from '@/api/post';
 import { createColumnComment } from '@/api/columns';
 import { parsePostTag } from '@/utils/content';
 import { textInputError } from '@/utils/text-input';
-import type { MentionOption, UploadFileInfo, UploadInst } from 'naive-ui';
+import type { Focusable, MentionOption, UploadFileInfo, UploadInst } from '@/ui';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
 import { useI18n } from 'vue-i18n';
@@ -188,13 +61,15 @@ import { useI18n } from 'vue-i18n';
 const { t } = useI18n();
 
 const emit = defineEmits<{
-  (e: 'post-success'): void;
+  (e: 'post-success', id?: number): void;
 }>();
 const props = withDefaults(
   defineProps<{
     lock: number;
     postId: number;
     columnId?: number;
+    /** Bar along the bottom edge: folds to one line and opens while writing. */
+    dock?: boolean;
   }>(),
   {
     columnId: 0,
@@ -212,7 +87,9 @@ const showBtn = ref(false);
 const loading = ref(false);
 const submitting = ref(false);
 const content = ref('');
-const uploadRef = ref<UploadInst>();
+const uploadRef = ref<UploadInst & { remove: (file: UploadFileInfo) => void }>();
+const rootRef = ref<HTMLElement | null>(null);
+const inputRef = ref<Focusable & { el: HTMLTextAreaElement | null }>();
 const uploadType = ref('public/image');
 const { beforeUpload } = useMediaUpload(uploadType);
 const fileQueue = ref<UploadFileInfo[]>([]);
@@ -229,11 +106,14 @@ const uploadToken = computed(() => {
   return storeUser.userInfo.id ? 'Bearer ' + localStorage.getItem(TOKEN_KEY) : '';
 });
 // 加载at用户列表
-const loadSuggestionUsers = debounce((k) => {
+let suggestQuery = '';
+const loadSuggestionUsers = debounce((k: string) => {
   Api.v1.suggest.get.users({
     k,
   })
     .then((res) => {
+      // 只认最后一次输入的结果
+      if (k !== suggestQuery) return;
       let options: MentionOption[] = [];
       res.suggest.map((i) => {
         options.push({
@@ -244,16 +124,14 @@ const loadSuggestionUsers = debounce((k) => {
       optionsRef.value = options;
       loading.value = false;
     })
-    .catch((err) => {
+    .catch((_err) => {
       loading.value = false;
     });
 }, 200);
 const handleSearch = (k: string, prefix: string) => {
-  if (loading.value) {
-    return;
-  }
-  loading.value = true;
   if (prefix === '@') {
+    loading.value = true;
+    suggestQuery = k;
     loadSuggestionUsers(k);
   }
 };
@@ -295,7 +173,7 @@ const finishUpload = ({ file, event }: any): any => {
         } as Item.CommentItemProps);
       }
     }
-  } catch (error) {
+  } catch {
     window.$message.error(t('comment.upload.uploadFailed'));
   }
 };
@@ -312,7 +190,7 @@ const failUpload = ({ file, event }: any): any => {
       }
       window.$message.error(errMsg);
     }
-  } catch (error) {
+  } catch {
     window.$message.error(t('comment.upload.uploadFailed'));
   }
 };
@@ -326,6 +204,24 @@ const removeUpload = ({ file }: any) => {
 const focusComment = () => {
   showBtn.value = true;
 };
+const focus = () => {
+  if (!inputRef.value || props.lock === 1) return false;
+  inputRef.value.focus();
+  return true;
+};
+// 没写内容时 点到别处就收起
+const foldIfEmpty = (event: PointerEvent) => {
+  if (!showBtn.value || content.value || fileQueue.value.length || rootRef.value?.contains(event.target as Node)) return;
+  showBtn.value = false;
+  inputRef.value?.el?.blur();
+};
+const onEscape = () => {
+  if (content.value || fileQueue.value.length) return;
+  showBtn.value = false;
+  inputRef.value?.el?.blur();
+};
+onMounted(() => document.addEventListener('pointerdown', foldIfEmpty));
+onBeforeUnmount(() => document.removeEventListener('pointerdown', foldIfEmpty));
 const cancelComment = () => {
   showBtn.value = false;
   // 置空
@@ -372,12 +268,12 @@ const submitPost = () => {
         window.$message.success(t('comment.msg.publishSuccess'));
       }
       submitting.value = false;
-      emit('post-success');
+      emit('post-success', 'id' in res ? res.id : undefined);
 
       // 置空
       cancelComment();
     })
-    .catch((err) => {
+    .catch((_err) => {
       submitting.value = false;
     });
 };
@@ -385,86 +281,22 @@ const triggerAuth = (key: string) => {
   storeMain.triggerAuth(true);
   storeMain.triggerAuthKey(key);
 };
+defineExpose({ focus });
 </script>
 
-<style lang="less" scoped>
-.compose-wrap {
-    width: 100%;
-    padding: 16px;
-    box-sizing: border-box;
+<style>
+.compose-wrap { position: relative; min-width: 0; } .cc-line { position: relative; display: flex; align-items: flex-start; gap: 16px; min-width: 0; padding: 14px 0; border-bottom: 1px solid var(--label); } .cc-line::after { content: ''; position: absolute; right: 0; bottom: -2px; left: 0; height: 3px; background: var(--label); transform: scaleX(0); transform-origin: 0 50%; transition: transform 620ms var(--tide); } .cc.is-open .cc-line::after { transform: none; }
+.cc-line > .s-mention { flex: 1; padding-top: 3px; } .cc-line textarea { min-height: 30px; font: 500 1.25rem / 1.5 var(--font); } .cc-line textarea::placeholder { transition: color 200ms ease; } .cc-line textarea:disabled { cursor: not-allowed; } .cc-lock { flex: none; margin-top: 6px; font-size: 22px; }
+.cc-files.s-uploads.is-card { grid-template-columns: repeat(auto-fill, minmax(84px, 104px)); padding-top: 16px; }
+.cc-tools { display: flex; align-items: center; gap: 10px; padding: 14px 0 18px; } .cc-tools > .s-btn.is-icon { margin-left: -12px; } .cc-cancel { margin-left: auto; } .cc-count { color: var(--label-2); font: var(--text-subhead); } .cc-count.is-full { color: var(--label); font-weight: 700; }
+.cc-guest { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--label); } .cc-guest > span { flex: 1; min-width: 0; font: 500 1.125rem / 1.4 var(--font); }
 
-    .compose-line {
-        display: flex;
-        flex-direction: row;
-
-        .compose-user {
-            width: 42px;
-            height: 42px;
-            display: flex;
-            align-items: center;
-        }
-
-        &.compose-options {
-            margin-top: 6px;
-            padding-left: 42px;
-            display: flex;
-            justify-content: space-between;
-
-            .submit-wrap {
-                display: flex;
-                align-items: center;
-
-                .cancel-btn {
-                    margin-right: 8px;
-                }
-            }
-        }
-    }
-    .login-only-wrap {
-        display: flex;
-        justify-content: center;
-        width: 100%;
-        button {
-            margin: 0 4px;
-            width: 50%
-        }
-    }
-    .login-wrap {
-        display: flex;
-        justify-content: center;
-        width: 100%;
-        .login-banner {
-            margin-bottom: 12px;
-            opacity: 0.8;
-        }
-        button {
-            margin: 0 4px;
-        }
-    }
-}
-.attachment {
-    display: flex;
-    align-items: center;
-    .text-statistic {
-        margin-left: 8px;
-        width: 18px;
-        height: 18px;
-        transform: rotate(180deg);
-    }
-}
-.attachment-list-wrap {
-    margin-top: 12px;
-    margin-left: 42px;
-    .n-upload-file-info__thumbnail {
-        overflow: hidden;
-    }
-}
-.dark {
-    .compose-mention {
-        background-color: var(--dark-surface);
-    }
-    .compose-wrap {
-        background-color: var(--dark-surface);
-    }
+.cc.is-dock { margin: 0 calc(50% - 50vw); padding: 0 calc(50vw - 50%); border-top: 1px solid var(--label); background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0% no-repeat var(--surface); transition: background-size 560ms var(--tide); } .cc.is-dock.is-open { background-size: 100% 100%; }
+.cc.is-dock .compose-wrap { padding-left: clamp(200px, 23vw, 350px); } .cc.is-dock .cc-line { position: static; min-height: 72px; padding: 18px 0 0; border: 0; } .cc.is-dock .cc-line::after { display: none; } .cc.is-dock .cc-side { position: absolute; top: 12px; left: 0; } .cc.is-dock .cc-guest { min-height: 72px; border: 0; } .cc.is-dock.is-open textarea::placeholder { color: var(--label-2); } .cc.is-dock.is-open .s-btn.is-plain { color: var(--label); } .cc.is-dock.is-open .cc-tools { padding: 8px 0 14px; } .cc.is-dock .verify-hint { border: 0; }
+/* The dock sits at the bottom edge, so names open upwards. */
+.cc.is-dock .s-mention-pop { top: auto !important; bottom: calc(100% + 24px); transform-origin: 0 100%; }
+@media (max-width: 821px) {
+  .cc-line { gap: 12px; } .cc-line textarea { font-size: 1.125rem; } .cc.is-dock .compose-wrap { padding-left: 0; } .cc.is-dock .cc-line { min-height: 60px; padding: 12px 0; } .cc.is-dock .cc-side { position: static; margin: -5px -10px -5px 0; } .cc.is-dock .cc-guest { min-height: 60px; padding: 8px 0; } .cc.is-dock .cc-guest > span { font-size: 1rem; } .cc.is-dock .post-dock-acts .pd-act { min-width: 48px; padding: 0 8px; }
+  .cc.is-dock.is-open .cc-tools { padding-bottom: calc(12px + var(--safe-b)); }
 }
 </style>

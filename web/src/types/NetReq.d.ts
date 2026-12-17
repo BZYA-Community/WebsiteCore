@@ -123,8 +123,6 @@ declare namespace NetReq {
     totp_available?: boolean;
     github_oauth_available?: boolean;
     codeberg_oauth_available?: boolean;
-    irc_login_configured?: boolean;
-    irc_login_available?: boolean;
     courses_enabled: boolean;
     projects_enabled: boolean;
     account_verify_mode: 'email' | 'phone';

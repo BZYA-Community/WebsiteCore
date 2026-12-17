@@ -38,6 +38,13 @@ type DataService interface {
 	// 项目服务
 	ProjectService
 
+	// 动态互动块: 投票/求助/招募/项目进展
+	PostPanelService
+
+	// 活动与每周精选
+	EventService
+	DigestService
+
 	// 用户服务
 	UserManageService
 	IdentityService

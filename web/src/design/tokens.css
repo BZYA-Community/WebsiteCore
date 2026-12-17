@@ -1,0 +1,148 @@
+/*
+ * Starisle design tokens — "水位线" (the waterline).
+ * Three things only: flat planes of light green and white, very large type, and
+ * one line that moves. Structure comes from scale, space and hairlines; there
+ * are no cards, shadows or glass. Planes and pictures have square corners,
+ * buttons are capsules, people are circles.
+ */
+:root {
+  color-scheme: light;
+
+  /* Mint ramp. 300-400 are fills, 700+ is safe for text on white (≥ 4.5:1). */
+  --mint-25: #f8fcf5;
+  --mint-50: #f1faea;
+  --mint-100: #e3f8d4;
+  --mint-200: #d3f5bb;
+  --mint-300: #bff09d;
+  --mint-400: #9be06f;
+  --mint-500: #5fbd3f;
+  --mint-600: #3f8f2c;
+  --mint-700: #2b6a1f;
+  --mint-800: #204f18;
+  --mint-900: #153611;
+
+  /* Roles. */
+  --accent: var(--mint-300);
+  --accent-strong: var(--mint-400);
+  --accent-ink: var(--mint-700);
+  --accent-hi: var(--accent); /* top of the button gradient */
+  --on-accent: var(--label);
+  --tint: color-mix(in srgb, var(--accent) 26%, transparent);
+  --tint-hover: color-mix(in srgb, var(--accent) 40%, transparent);
+
+  --sea: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f6f9f4;
+  --surface-3: #edf3e9;
+  --fill: rgb(14 21 13 / 0.05);
+  --fill-hover: rgb(14 21 13 / 0.09);
+  --fill-press: rgb(14 21 13 / 0.14);
+
+  --label: #0e150d;
+  --label-2: #4a5547;
+  --label-3: #647060;
+  --label-4: #a9b3a5;
+  --line: rgb(14 21 13 / 0.13);
+  --line-strong: rgb(14 21 13 / 0.3);
+
+  --red: #cf2e2e;
+  --red-tint: #fdeeec;
+  --orange: #9a5200;
+  --orange-tint: #fff3dc;
+  --blue: #1d5fa8;
+  --blue-tint: #eaf2fb;
+  --heart: #f0445c;
+  --star: #f0a92e;
+
+  /* Type: HIG text styles. rem so the browser's own text size is respected. */
+  --font: -apple-system, 'SF Pro Text', 'Inter Variable', 'PingFang SC', 'Hiragino Sans GB',
+    'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Noto Sans CJK SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-display: -apple-system, 'SF Pro Display', 'Inter Variable', 'PingFang SC', 'Hiragino Sans GB',
+    'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Noto Sans CJK SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-round: ui-rounded, 'SF Pro Rounded', var(--font-display);
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'Noto Sans Mono CJK SC', monospace;
+
+  --text-large-title: 800 clamp(2.75rem, 1.5rem + 5vw, 6.25rem) / 1.02 var(--font-display);
+  --text-title-1: 750 clamp(1.75rem, 1.3rem + 1.6vw, 2.75rem) / 1.12 var(--font-display);
+  --text-title-2: 700 1.5rem / 1.25 var(--font-display);
+  --text-title-3: 650 1.1875rem / 1.35 var(--font-display);
+  --text-headline: 600 1rem / 1.45 var(--font);
+  --text-body: 400 1rem / 1.65 var(--font);
+  --text-callout: 400 0.9375rem / 1.5 var(--font);
+  --text-subhead: 400 0.875rem / 1.45 var(--font);
+  --text-footnote: 400 0.8125rem / 1.4 var(--font);
+  --text-caption: 500 0.75rem / 1.35 var(--font);
+
+  /* Concentric radii: inner = outer - padding. */
+  --r-xs: 2px;
+  --r-sm: 2px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  --r-xl: 0px;
+  --r-2xl: 0px;
+  --r-full: 999px;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-14: 56px;
+
+  --control-sm: 32px;
+  --control: 40px;
+  --control-lg: 48px;
+  --tap: 44px;
+
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: 0 0 0 1px var(--line), 0 30px 70px -24px rgb(14 21 13 / 0.32);
+  --shadow-accent: none;
+
+  --glass-bg: #ffffff;
+  --glass-edge: 0 0 0 0 transparent;
+  --glass-filter: none;
+
+  /* Springs, sampled into linear(): response .35/.5s. */
+  --spring: linear(0, 0.0095, 0.0353 2.2%, 0.1262 4.6%, 0.4375 10.6%, 0.5916 14%, 0.7184 17.6%, 0.8225 21.6%, 0.9003 26%, 0.9541 31%, 0.9866 37%, 1.0035 45.6%, 1.0056 58%, 1.0009 84%, 1);
+  --spring-bouncy: linear(0, 0.0182, 0.0688 2.8%, 0.2407 5.8%, 0.6847 12.4%, 0.8757 15.9%, 1.0148 19.6%, 1.0656 21.8%, 1.0985 24.2%, 1.1129 26.9%, 1.1094 30%, 1.0342 40.8%, 1.0022 47.4%, 0.9886 55.4%, 1.0012 77.4%, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --tide: cubic-bezier(0.76, 0, 0.18, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-fast: 160ms;
+  --t: 320ms;
+  --t-slow: 900ms;
+
+  --sidebar-w: 0px;
+  --rail-w: 0px;
+  --gutter: clamp(20px, 3.4vw, 56px);
+  --content-max: 1440px;
+  --reading-max: 740px;
+  --nav-h: 72px;
+  --tabbar-h: 56px;
+  /* The signature line under every page; full-height pages leave room for it. */
+  --credit-h: 65px;
+  /* What is left of the window under the site navigation and above the signature. */
+  --view-h-full: calc(100dvh - var(--nav-h) - var(--credit-h));
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+
+  --z-nav: 100;
+  --z-overlay: 1000;
+  --z-toast: 3000;
+}
+
+@media (max-width: 821px) {
+  :root { --nav-h: 0px; --credit-h: calc(61px + var(--tabbar-h) + var(--safe-b)); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-bg: #fff; --glass-filter: none; }
+}
+
+@media (prefers-contrast: more) {
+  :root { --label-2: #2c3d33; --label-3: #3f5147; --line: rgb(16 66 42 / 0.4); --line-strong: rgb(16 66 42 / 0.6); --glass-bg: #fff; }
+}

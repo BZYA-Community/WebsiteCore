@@ -1,62 +1,32 @@
+<!-- Vote row of a comment, plus the inline reply field it opens. -->
 <template>
-    <div class="reply-compose-wrap">
-        <div class="reply-switch">
-            <span class="time-item">
-                {{ formatPrettyTime(comment.created_on) }}
-            </span>
-            <div class="actions">
-                <div v-if="!userLogined" class="action-item">
-                    <n-icon size="medium">
-                        <thumb-up-outlined />
-                    </n-icon>
-                    <span class="upvote-count">{{ thumbsUpCount }}</span>
-                </div>
-                <div v-if="userLogined && storeUser.hasPermission('community.interact')" class="action-item hover" @click.stop="handleThumbsUp">
-                    <n-icon size="medium">
-                        <thumb-up-outlined v-if="!hasThumbsUp" />
-                        <thumb-up-twotone v-if="hasThumbsUp" class="show" />
-                    </n-icon>
-                    <span class="upvote-count">{{ thumbsUpCount>0 ? thumbsUpCount : t('comment.label.like') }}</span>
-                </div>
-                <div v-if="!userLogined" class="action-item">
-                    <n-icon size="medium">
-                        <thumb-down-outlined />
-                    </n-icon>
-                </div>
-                <div v-if="userLogined && storeUser.hasPermission('community.interact')" class="action-item hover" @click.stop="handleThumbsDown">
-                    <n-icon size="medium">
-                        <thumb-down-outlined v-if="!hasThumbsDown" />
-                        <thumb-down-twotone v-if="hasThumbsDown" class="show" />
-                    </n-icon>
-                </div>
-                <span class="show reply-btn" v-if="!props.locked && storeUser.hasPermission('comment.create') && userLogined && !showReply" @click="switchReply(true)">
-                    {{ t('comment.action.reply') }}
-                </span>
-                <span class="hide reply-btn" v-if="!props.locked && storeUser.hasPermission('comment.create') && userLogined && showReply" @click="switchReply(false)">
-                    {{ t('common.cancel') }}
-                </span>
-            </div>
-        </div>
-
-        <div class="reply-input-wrap" v-if="!props.locked && showReply && storeUser.hasPermission('comment.create')">
-            <n-input-group>
-                <n-input ref="inputInstRef" size="small" :placeholder="
-                    props.atUsername
-                        ? '@' + props.atUsername
-                        : t('comment.reply.placeholder')
-                " :maxlength="defaultReplyMaxLength" v-model:value="replyContent" show-count clearable />
-                <n-button type="primary" size="small" ghost :loading="submitting" @click="submitReply">
-                    {{ t('comment.action.reply') }}
-                </n-button>
-            </n-input-group>
-        </div>
+  <div class="reply-compose-wrap">
+    <div class="cm-acts">
+      <span v-if="!userLogined" class="cm-act is-static"><i-ph-thumbs-up />{{ thumbsUpCount }}</span>
+      <template v-else-if="storeUser.hasPermission('community.interact')">
+        <button type="button" class="cm-act" :class="{ 'is-on': hasThumbsUp }" :aria-pressed="hasThumbsUp" :aria-label="`${t('comment.label.like')} ${thumbsUpCount}`" @click.stop="handleThumbsUp"><span class="cm-act-icon"><i-ph-thumbs-up-fill v-if="hasThumbsUp" /><i-ph-thumbs-up v-else /><svg v-if="burst" :key="burst" class="cm-burst" viewBox="-20 -20 40 40" aria-hidden="true"><line v-for="n in 8" :key="n" x1="10" x2="17" pathLength="1" :transform="`rotate(${n * 45})`" /></svg></span><SCount v-if="thumbsUpCount > 0" :value="thumbsUpCount" /></button>
+        <button type="button" class="cm-act" :class="{ 'is-on': hasThumbsDown }" :aria-pressed="hasThumbsDown" :aria-label="t('comment.action.dislike')" @click.stop="handleThumbsDown"><span class="cm-act-icon"><i-ph-thumbs-down-fill v-if="hasThumbsDown" /><i-ph-thumbs-down v-else /></span></button>
+      </template>
+      <button v-if="!props.locked && storeUser.hasPermission('comment.create') && userLogined" type="button" class="cm-act reply-btn" :aria-expanded="showReply" @click="switchReply(!showReply)">{{ showReply ? t('common.cancel') : t('comment.action.reply') }}</button>
     </div>
+
+    <Transition name="expand">
+      <div v-if="!props.locked && showReply && storeUser.hasPermission('comment.create')" class="reply-input-wrap">
+        <form class="reply-input-row" @submit.prevent="submitReply" @keydown.esc.stop="switchReply(false)">
+          <SInput
+            ref="inputInstRef" v-model:value="replyContent" :maxlength="defaultReplyMaxLength" :show-count="replyContent.length > defaultReplyMaxLength * 0.8" size="lg" clearable enterkeyhint="send"
+            :placeholder="props.atUsername ? t('comment.reply.to', { user: props.atUsername }) : t('comment.reply.placeholder')" :aria-label="props.atUsername ? t('comment.reply.to', { user: props.atUsername }) : t('comment.reply.placeholder')"
+          />
+          <SButton type="submit" variant="prominent" :loading="submitting">{{ t('comment.action.reply') }}</SButton>
+        </form>
+      </div>
+    </Transition>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useStoreUser } from '@/store/user';
-import { formatPrettyTime } from '@/utils/formatTime';
 import { textInputError } from '@/utils/text-input';
 import {
   createCommentReply,
@@ -64,13 +34,7 @@ import {
   thumbsDownTweetComment,
 } from '@/api/post';
 import { createColumnComment, columnCommentAction } from '@/api/columns';
-import { InputInst } from 'naive-ui';
-import {
-  ThumbUpTwotone,
-  ThumbUpOutlined,
-  ThumbDownTwotone,
-  ThumbDownOutlined,
-} from '@vicons/material';
+import type { Focusable } from '@/ui';
 import { YesNoEnum } from '@/utils/IEnum';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
@@ -100,7 +64,7 @@ const emit = defineEmits<{
   (e: 'reload'): void;
   (e: 'reset'): void;
 }>();
-const inputInstRef = ref<InputInst>();
+const inputInstRef = ref<Focusable>();
 const showReply = ref(false);
 const replyContent = ref('');
 const submitting = ref(false);
@@ -111,12 +75,14 @@ const defaultReplyMaxLength = Number(
 const hasThumbsUp = ref(props.comment.is_thumbs_up == YesNoEnum.YES);
 const hasThumbsDown = ref(props.comment.is_thumbs_down == YesNoEnum.YES);
 const thumbsUpCount = ref(props.comment.thumbs_up_count);
+const burst = ref(0);
 
 const handleThumbsUp = () => {
   (props.columnId ? columnCommentAction(props.comment.id, 'up') : thumbsUpTweetComment({ tweet_id: props.comment.post_id, comment_id: props.comment.id }))
     .then((_res) => {
       hasThumbsUp.value = !hasThumbsUp.value;
       if (hasThumbsUp.value) {
+        burst.value++;
         thumbsUpCount.value++;
         hasThumbsDown.value = false;
       } else {
@@ -156,6 +122,7 @@ const switchReply = (status: boolean) => {
   }
 };
 const submitReply = () => {
+  if (submitting.value) return;
   const error = textInputError(replyContent.value);
   if (error) return window.$message.warning(t(error));
   submitting.value = true;
@@ -169,78 +136,13 @@ const submitReply = () => {
       }
       emit('reload');
     })
-    .catch((err) => {
+    .catch((_err) => {
       submitting.value = false;
     });
 };
 defineExpose({ switchReply });
 </script>
 
-<style lang="less" scoped>
-.reply-compose-wrap {
-    .reply-switch {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        text-align: right;
-        font-size: 12px;
-
-        .actions {
-            display: flex;
-            align-items: center;
-            text-align: right;
-            font-size: 12px;
-            margin: 10px 0;
-        }
-
-        .time-item {
-            font-size: 12px;
-            opacity: 0.65;
-            margin-right: 18px;
-        }
-
-        .action-item {
-            display: flex;
-            align-items: center;
-            margin-left: 18px;
-            opacity: 0.65;
-
-            .upvote-count {
-                margin-left: 4px;
-                font-size: 12px;
-            }
-
-            &.hover {
-                cursor: pointer;
-            }
-        }
-        .reply-btn {
-            margin-left: 18px;
-        }
-
-        .show {
-            color: #18a058;
-            cursor: pointer;
-            opacity: 0.75;
-           
-        }
-
-        .hide {
-            opacity: 0.75;
-            cursor: pointer;
-        }
-    }
-}
-
-.dark {
-    .reply-compose-wrap {
-        background-color: var(--dark-surface);
-
-        .reply-switch {
-            .show {
-                color: #63e2b7;
-            }
-        }
-    }
-}
+<style>
+.reply-input-row { display: flex; align-items: flex-end; gap: 16px; min-width: 0; max-width: var(--reading-max); padding: 4px 0 18px; } .reply-input-wrap .s-input { flex: 1; } .reply-input-wrap .s-input input { height: auto; min-height: 56px; } .reply-input-row > .s-btn { margin-bottom: 8px; }
 </style>

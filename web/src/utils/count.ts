@@ -12,10 +12,10 @@ export const prettyQuoteNum = (num: number) => {
       maximumFractionDigits: 1,
     }).format(num);
   }
-  if (num >= 1000) {
-    return t('common.thousand', { n: (num / 1000).toFixed(1) });
-  } else if (num >= 10000) {
+  if (num >= 10000) {
     return t('common.tenThousand', { n: (num / 10000).toFixed(1) });
+  } else if (num >= 1000) {
+    return t('common.thousand', { n: (num / 1000).toFixed(1) });
   }
   return num;
 };

@@ -6,7 +6,8 @@
     "notPassed": "未通过",
     "friendVisible": "好友可见",
     "followingVisible": "关注可见",
-    "public": "公开"
+    "public": "公开",
+    "essence": "亮点"
   },
   "action": {
     "delete": "删除",
@@ -24,7 +25,8 @@
     "follow": "关注",
     "unfollow": "取消关注",
     "pin": "钉住",
-    "unpin": "取消钉住"
+    "unpin": "取消钉住",
+    "like": "喜欢"
   },
   "dialog": {
     "tipTitle": "提示",
@@ -68,7 +70,8 @@
     "loadError": "加载出错",
     "loadMore": "加载更多",
     "squareTitle": "星屿广场",
-    "searchPrefix": "搜索: "
+    "searchPrefix": "搜索: ",
+    "filterQuestion": "求助"
   },
   "topic": {
     "title": "话题",
@@ -76,7 +79,25 @@
     "tabNew": "最新",
     "tabFollow": "关注",
     "tabPin": "钉住",
-    "saveSuccess": "保存成功"
+    "followLabel": "关注话题 {tag}",
+    "followedLabel": "已关注 {tag}，更多操作",
+    "seeHot": "看看热门话题",
+    "seeFollowed": "去我关注的话题",
+    "empty": {
+      "hot": "还没有话题",
+      "new": "还没有新话题",
+      "follow": "还没有关注话题",
+      "pin": "还没有钉住话题"
+    },
+    "emptyHint": {
+      "hot": "发动态时带上 # 就能开一个话题。",
+      "new": "发动态时带上 # 就能开一个话题。",
+      "follow": "在热门里挑几个感兴趣的，点「关注」就会出现在这里。",
+      "pin": "打开已关注话题的菜单，选择「钉住」。"
+    },
+    "pinLocked": "钉住话题需要内容管理权限。你可以先关注，它们会留在「关注」里。",
+    "posts": "{count} 条内容",
+    "hottest": "大家聊得最多"
   },
   "postDetail": {
     "title": "动态详情",
@@ -87,11 +108,31 @@
     "emptyComments": "暂无评论，快来抢沙发",
     "noMoreData": "没有更多数据了",
     "loadError": "加载出错",
-    "loadComments": "加载评论"
+    "loadComments": "加载评论",
+    "toc": "目录",
+    "jumpToComments": "查看评论",
+    "failedTitle": "打不开这条动态",
+    "failedText": "它可能已被删除，或者只对部分人可见。如果是网络问题，再试一次就好。"
   },
-  "notFound": {
-    "resourceNotFound": "404 资源不存在",
-    "description": "再看看其他的吧",
-    "backHome": "回主页"
+  "confirm": {
+    "deleteTitle": "删除这条动态？",
+    "deleteText": "下面的评论也会一起删除，无法恢复。",
+    "lockTitle": "锁定这条动态？",
+    "lockText": "锁定后不能再评论，已有的评论会保留。",
+    "unlockTitle": "解除锁定？",
+    "unlockText": "大家可以继续评论。",
+    "stickTitle": "置顶这条动态？",
+    "stickText": "它会排在广场的最前面。",
+    "unstickTitle": "取消置顶？",
+    "unstickText": "它会回到原来的排序里。",
+    "highlightTitle": "设为亮点？",
+    "highlightText": "它会出现在作者主页的亮点里。",
+    "unhighlightTitle": "取消亮点？",
+    "unhighlightText": "它会从作者主页的亮点里移除。",
+    "visibilityTitle": "改为{visibility}？",
+    "visibilityPublic": "所有人都能看到这条动态。",
+    "visibilityPrivate": "只有作者自己能看到这条动态。",
+    "visibilityFollowing": "只有关注作者的人能看到这条动态。",
+    "change": "更改"
   }
 }

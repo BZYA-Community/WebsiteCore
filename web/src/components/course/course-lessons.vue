@@ -1,122 +1,101 @@
 <template>
-  <section class="lesson-section" :aria-label="t('courseEditor.directory')">
+<section class="lesson-section" :aria-label="t('courseEditor.directory')">
     <div v-if="!canView" class="lesson-access">
       <p>{{ accessMessage }}</p>
-      <n-button v-if="!storeUser.userLogined" secondary type="primary" @click="signIn">{{ t('course.action.login') }}</n-button>
-      <router-link v-else-if="!storeUser.userInfo.contact_verified" :to="{ name: 'setting' }">{{ t('courseEditor.verifyContact') }}</router-link>
+      <SButton v-if="!storeUser.userLogined" variant="prominent" @click="signIn">{{ t('course.action.login') }}</SButton>
+      <SButton v-else-if="!storeUser.userInfo.contact_verified" variant="prominent" :to="{ name: 'setting' }">{{ t('courseEditor.verifyContact') }}</SButton>
     </div>
     <template v-else>
       <div class="lesson-heading">
         <span>{{ t('courseEditor.lessonCount', { count: lessons.length }) }}</span>
-        <n-button v-if="canManage" secondary type="primary" :disabled="busy" @click="editLesson()">{{ t('course.lesson.create') }}</n-button>
+        <SButton v-if="canManage" size="sm" variant="tinted" :disabled="busy" @click="editLesson()"><template #icon><i-ph-plus-bold /></template>{{ t('course.lesson.create') }}</SButton>
       </div>
-      <p v-if="loading" class="lesson-status" role="status">{{ t('courseEditor.loading') }}</p>
+      <div v-if="loading && !lessons.length" class="lesson-status" role="status"><span class="sr-only">{{ t('courseEditor.loading') }}</span><SSkeleton v-for="n in 3" :key="n" :height="64" /></div>
       <div v-else-if="loadFailed" class="lesson-status" role="alert">
         <p>{{ t('courseEditor.loadFailed') }}</p>
-        <n-button size="small" @click="loadLessons">{{ t('courseEditor.retry') }}</n-button>
+        <SButton size="sm" @click="loadLessons">{{ t('courseEditor.retry') }}</SButton>
       </div>
       <p v-else-if="!lessons.length" class="lesson-status">{{ canManage ? t('courseEditor.emptyManaged') : t('course.lesson.empty') }}</p>
       <ol v-else class="lesson-list">
         <li v-for="(lesson, index) in lessons" :key="lesson.id" class="lesson-row">
           <router-link class="lesson-link" :to="{ name: 'course', query: { id: course.id, lesson: lesson.id } }">
-            <span class="lesson-number" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
+            <span class="lesson-number num" aria-hidden="true">{{ index + 1 }}</span>
             <span class="lesson-description">
               <span class="lesson-title">{{ lesson.title }}</span>
               <span class="lesson-meta">{{ lesson.attachments.some(isVideo) ? t('courseEditor.videoLesson') : t('courseEditor.readingLesson') }}</span>
             </span>
-            <span class="lesson-watch">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7z" fill="currentColor" /></svg>
-              <span>{{ t('courseEditor.startLesson') }}</span>
-            </span>
+            <span class="lesson-watch"><i-ph-play-fill v-if="lesson.attachments.some(isVideo)" aria-hidden="true" /><i-ph-book-open-text-fill v-else aria-hidden="true" /><span class="sr-only">{{ t('courseEditor.startLesson') }}</span></span>
           </router-link>
           <div v-if="canManage" class="lesson-controls">
-            <n-button size="small" :disabled="busy" :aria-label="t('courseEditor.editNamedLesson', { title: lesson.title })" @click="editLesson(lesson)">{{ t('common.edit') }}</n-button>
-            <n-popconfirm :positive-text="t('common.delete')" :negative-text="t('common.cancel')" @positive-click="removeLesson(lesson)">
-              <template #trigger><n-button size="small" quaternary type="error" :disabled="busy" :aria-label="t('courseEditor.deleteNamedLesson', { title: lesson.title })">{{ t('common.delete') }}</n-button></template>
+            <SButton icon variant="plain" tone="neutral" :disabled="busy" :aria-label="t('courseEditor.editNamedLesson', { title: lesson.title })" @click="editLesson(lesson)"><i-ph-pencil-simple-bold /></SButton>
+            <SConfirm :positive-text="t('common.delete')" :negative-text="t('common.cancel')" @positive-click="removeLesson(lesson)">
+              <template #trigger><SButton icon variant="plain" tone="danger" :disabled="busy" :aria-label="t('courseEditor.deleteNamedLesson', { title: lesson.title })"><i-ph-trash-bold /></SButton></template>
               {{ t('course.lesson.deleteConfirm', { title: lesson.title }) }}
-            </n-popconfirm>
+            </SConfirm>
           </div>
         </li>
       </ol>
     </template>
 
-    <n-modal v-model:show="editor" preset="card" class="course-lesson-editor" :title="draft.id ? t('course.lesson.edit') : t('course.lesson.create')" style="width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto" :closable="!busy" :mask-closable="!busy" :close-on-esc="!busy">
-      <n-form label-placement="top" @submit.prevent="saveLesson">
+    <SSheet v-model:show="editor" class="course-lesson-editor" :title="draft.id ? t('course.lesson.edit') : t('course.lesson.create')" :width="680" :closable="!busy" :mask-closable="!busy">
+      <SForm :id="formId" @submit.prevent="saveLesson">
         <fieldset class="editor-section video-section">
           <legend>{{ t('courseEditor.lessonVideo') }}</legend>
-          <p class="editor-help">{{ t('courseEditor.videoHelp', { limit: formatSize(uploadLimits.course_resource_max_bytes) }) }}</p>
-          <div v-if="primaryVideo" class="primary-video-file">
-            <n-form-item :label="t('courseEditor.videoName')">
-              <n-input v-model:value="primaryVideo.name" :input-props="{ 'aria-label': t('courseEditor.videoName') }" :maxlength="255" :disabled="busy" />
-            </n-form-item>
-            <span class="file-size">{{ formatSize(primaryVideo.file_size) }}</span>
+          <div v-if="primaryVideo" class="editor-file">
+            <span class="editor-file-icon" aria-hidden="true"><i-ph-film-strip-duotone /></span>
+            <div class="material-name"><SInput v-model:value="primaryVideo.name" size="sm" :input-props="{ 'aria-label': t('courseEditor.videoName') }" :maxlength="255" :disabled="busy" /><span class="file-size num">{{ formatSize(primaryVideo.file_size) }}</span></div>
             <div class="editor-file-actions">
-              <n-button v-if="canUpload" size="small" :loading="uploading && uploadTarget === 'video'" :disabled="busy" @click="chooseFiles('video')">{{ t('courseEditor.replaceVideo') }}</n-button>
-              <n-button size="small" quaternary :disabled="busy" @click="removeFile(primaryVideo)">{{ t('courseEditor.removeVideo') }}</n-button>
+              <SButton v-if="canUpload" size="sm" :loading="uploading && uploadTarget === 'video'" :disabled="busy" @click="chooseFiles('video')">{{ t('courseEditor.replaceVideo') }}</SButton>
+              <SButton size="sm" variant="plain" tone="danger" :disabled="busy" @click="removeFile(primaryVideo)">{{ t('courseEditor.removeVideo') }}</SButton>
             </div>
           </div>
-          <div v-else class="video-empty">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm4 4v10l8-5Z" fill="currentColor" /></svg>
-            <p>{{ t('courseEditor.noVideo') }}</p>
-            <n-button v-if="canUpload" type="primary" :loading="uploading && uploadTarget === 'video'" :disabled="busy" @click="chooseFiles('video')">{{ t('courseEditor.uploadVideo') }}</n-button>
-          </div>
+          <button v-else-if="canUpload && !uploading" type="button" class="s-upload-drop video-empty" :disabled="busy" @click="chooseFiles('video')"><i-ph-film-strip-duotone aria-hidden="true" /><span>{{ t('courseEditor.uploadVideo') }}</span></button>
+          <p v-else-if="!uploading || uploadTarget !== 'video'" class="editor-help">{{ t('courseEditor.noVideo') }}</p>
           <div v-if="uploading && uploadTarget === 'video'" class="upload-progress" role="status" aria-live="polite">
-            <p>{{ t('courseEditor.uploading', { name: uploadingName }) }}</p>
-            <n-progress type="line" :percentage="uploadProgress" />
-            <n-button size="small" @click="controller?.abort()">{{ t('courseEditor.cancelUpload') }}</n-button>
+            <div><b class="truncate">{{ t('courseEditor.uploading', { name: uploadingName }) }}</b><span class="num">{{ uploadProgress }}%</span></div>
+            <SProgress :value="uploadProgress" :label="t('courseEditor.uploading', { name: uploadingName })" />
+            <SButton size="sm" variant="gray" @click="controller?.abort()">{{ t('courseEditor.cancelUpload') }}</SButton>
           </div>
+          <p class="editor-help">{{ t('courseEditor.videoHelp', { limit: formatSize(uploadLimits.course_resource_max_bytes) }) }}</p>
         </fieldset>
 
-        <n-form-item :label="t('course.lesson.name')" required>
-          <n-input v-model:value="draft.title" :input-props="{ 'aria-label': t('course.lesson.name') }" :placeholder="t('courseEditor.titlePlaceholder')" :maxlength="128" :disabled="busy" />
-        </n-form-item>
-        <n-form-item :label="t('course.lesson.intro')">
-          <n-input v-model:value="draft.intro" :input-props="{ 'aria-label': t('course.lesson.intro') }" :placeholder="t('courseEditor.introPlaceholder')" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }" :maxlength="2000" :disabled="busy" />
-        </n-form-item>
+        <SField :label="t('course.lesson.name')" required><SInput v-model:value="draft.title" :input-props="{ 'aria-label': t('course.lesson.name') }" :placeholder="t('courseEditor.titlePlaceholder')" :maxlength="128" :disabled="busy" /></SField>
+        <SField :label="t('course.lesson.intro')"><SInput v-model:value="draft.intro" :input-props="{ 'aria-label': t('course.lesson.intro') }" :placeholder="t('courseEditor.introPlaceholder')" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }" :maxlength="2000" :disabled="busy" /></SField>
 
         <fieldset class="editor-section materials-section">
           <legend>{{ t('courseEditor.materials') }}</legend>
           <p class="editor-help">{{ t('courseEditor.materialsHelp') }}</p>
-          <p v-if="!materials.length" class="empty-materials">{{ t('courseEditor.noMaterials') }}</p>
-          <div v-for="file in materials" :key="file.attachment_id" class="material-row">
-            <div class="material-name">
-              <n-input v-model:value="file.name" :input-props="{ 'aria-label': t('course.lesson.fileName') }" :maxlength="255" :disabled="busy" />
-              <span class="file-size">{{ formatSize(file.file_size) }}</span>
-            </div>
+          <div v-for="file in materials" :key="file.attachment_id" class="editor-file material-row">
+            <span class="editor-file-icon" aria-hidden="true"><i-ph-film-strip-duotone v-if="isVideo(file)" /><i-ph-file-text-duotone v-else /></span>
+            <div class="material-name"><SInput v-model:value="file.name" size="sm" :input-props="{ 'aria-label': t('course.lesson.fileName') }" :maxlength="255" :disabled="busy" /><span class="file-size num">{{ formatSize(file.file_size) }}</span></div>
             <div class="editor-file-actions">
-              <n-button v-if="isVideo(file)" size="small" :disabled="busy" @click="setPrimaryVideo(file)">{{ t('courseEditor.useAsVideo') }}</n-button>
-              <n-button size="small" quaternary :disabled="busy" :aria-label="t('courseEditor.removeNamedFile', { name: file.name })" @click="removeFile(file)">{{ t('courseEditor.removeFile') }}</n-button>
+              <SButton v-if="isVideo(file)" size="sm" :disabled="busy" @click="setPrimaryVideo(file)">{{ t('courseEditor.useAsVideo') }}</SButton>
+              <SButton size="sm" variant="plain" tone="danger" :disabled="busy" :aria-label="t('courseEditor.removeNamedFile', { name: file.name })" @click="removeFile(file)">{{ t('courseEditor.removeFile') }}</SButton>
             </div>
           </div>
+          <p v-if="!materials.length" class="empty-materials">{{ t('courseEditor.noMaterials') }}</p>
+          <div v-if="uploading && uploadTarget !== 'video'" class="upload-progress" role="status" aria-live="polite">
+            <div><b class="truncate">{{ t('courseEditor.uploading', { name: uploadingName }) }}</b><span class="num">{{ uploadProgress }}%</span></div>
+            <SProgress :value="uploadProgress" :label="t('courseEditor.uploading', { name: uploadingName })" />
+            <SButton size="sm" variant="gray" @click="controller?.abort()">{{ t('courseEditor.cancelUpload') }}</SButton>
+          </div>
           <div v-if="canUpload" class="material-upload-actions">
-            <n-button :disabled="busy" @click="chooseFiles('attachment')">{{ t('courseEditor.uploadMaterial', { limit: formatSize(uploadLimits.course_attachment_max_bytes) }) }}</n-button>
-            <n-button quaternary :disabled="busy" @click="chooseFiles('resource')">{{ t('courseEditor.uploadResource', { limit: formatSize(uploadLimits.course_resource_max_bytes) }) }}</n-button>
+            <SButton size="sm" variant="tinted" :disabled="busy" @click="chooseFiles('attachment')">{{ t('courseEditor.uploadMaterial', { limit: formatSize(uploadLimits.course_attachment_max_bytes) }) }}</SButton>
+            <SButton size="sm" variant="plain" :disabled="busy" @click="chooseFiles('resource')">{{ t('courseEditor.uploadResource', { limit: formatSize(uploadLimits.course_resource_max_bytes) }) }}</SButton>
           </div>
           <p v-else class="editor-help">{{ t('courseEditor.uploadPermission') }}</p>
         </fieldset>
-        <input ref="videoPicker" type="file" accept="video/*" hidden @change="uploadFiles($event, 'video')" />
-        <input ref="materialPicker" type="file" multiple hidden @change="uploadFiles($event, materialKind)" />
-        <div v-if="uploading && uploadTarget !== 'video'" class="upload-progress" role="status" aria-live="polite">
-          <p>{{ t('courseEditor.uploading', { name: uploadingName }) }}</p>
-          <n-progress type="line" :percentage="uploadProgress" />
-          <n-button size="small" @click="controller?.abort()">{{ t('courseEditor.cancelUpload') }}</n-button>
-        </div>
-        <details class="lesson-order">
-          <summary>{{ t('courseEditor.order') }}</summary>
-          <n-form-item :label="t('courseEditor.orderHelp')">
-            <n-input-number v-model:value="draft.sort" :min="0" :precision="0" :disabled="busy" :input-props="{ 'aria-label': t('course.list.sortOrder') }" />
-          </n-form-item>
-        </details>
-        <n-alert v-if="error" type="error" class="editor-error">{{ error }}</n-alert>
-        <div class="editor-footer">
-          <p>{{ t('courseEditor.publishHelp') }}</p>
-          <div class="editor-file-actions">
-            <n-button :disabled="busy" @click="editor = false">{{ t('common.cancel') }}</n-button>
-            <n-button attr-type="submit" type="primary" :loading="saving" :disabled="uploading || deleting">{{ t('courseEditor.saveLesson') }}</n-button>
-          </div>
-        </div>
-      </n-form>
-    </n-modal>
+        <input ref="videoPicker" type="file" accept="video/*" hidden @change="uploadFiles($event, 'video')">
+        <input ref="materialPicker" type="file" multiple hidden @change="uploadFiles($event, materialKind)">
+        <SField class="lesson-order" :label="t('courseEditor.order')" :hint="t('courseEditor.orderHelp')"><SNumber v-model:value="draft.sort" :min="0" :precision="0" :disabled="busy" :aria-label="t('course.list.sortOrder')" /></SField>
+      </SForm>
+      <template #footer>
+        <SNotice v-if="error" tone="red" class="editor-error">{{ error }}</SNotice>
+        <p class="editor-publish">{{ t('courseEditor.publishHelp') }}</p>
+        <SButton :disabled="busy" @click="editor = false">{{ t('common.cancel') }}</SButton>
+        <SButton type="submit" :form="formId" variant="prominent" :loading="saving" :disabled="uploading || deleting">{{ t('courseEditor.saveLesson') }}</SButton>
+      </template>
+    </SSheet>
   </section>
 </template>
 
@@ -161,6 +140,8 @@ watch([() => props.course.id, canView], () => { lessons.value = []; void loadLes
 const formatSize = (size: number) => size >= 1024 ** 3 ? `${(size / 1024 ** 3).toFixed(1)} GB` : size >= 1024 ** 2 ? `${(size / 1024 ** 2).toFixed(1)} MB` : size >= 1024 ? `${(size / 1024).toFixed(1)} KB` : `${size} B`;
 const isVideo = (file: UploadedCourseFile) => file.mime_type.startsWith('video/');
 const editor = ref(false);
+// Several courses can be listed at once; the footer button needs to find its own form.
+const formId = computed(() => `lesson-form-${props.course.id}`);
 const saving = ref(false);
 const uploading = ref(false);
 const deleting = ref(false);
@@ -247,56 +228,20 @@ watch([() => props.course.id, canManage], () => { controller?.abort(); editor.va
 onBeforeUnmount(() => { loadRevision++; controller?.abort(); });
 </script>
 
-<style scoped lang="less">
-.lesson-section { color: var(--course-text, rgb(31, 34, 37)); }
-.lesson-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; color: var(--course-muted, rgb(118, 124, 130)); font-size: 13px; }
-.lesson-list { margin: 0; padding: 0; list-style: none; }
-.lesson-row { display: flex; align-items: center; border-top: 1px solid var(--course-line, rgb(239, 239, 245)); }
-.lesson-link { display: flex; flex: 1; align-items: center; gap: 16px; min-width: 0; padding: 16px 8px 16px 0; color: inherit; text-decoration: none; border-radius: 3px; }
-.lesson-link:hover { background: var(--course-tint, rgba(24, 160, 88, .08)); color: var(--course-accent, #18a058); }
-.lesson-link:focus-visible, .lesson-access a:focus-visible { outline: 2px solid var(--course-accent, #18a058); outline-offset: 3px; }
-.lesson-number { flex: 0 0 28px; font-variant-numeric: tabular-nums; color: var(--course-muted, rgb(118, 124, 130)); font-size: 14px; text-align: center; }
-.lesson-description { display: grid; gap: 4px; min-width: 0; }
-.lesson-title { font-size: 14px; font-weight: 500; line-height: 1.55; overflow-wrap: anywhere; }
-.lesson-meta { color: var(--course-muted, rgb(118, 124, 130)); font-size: 12px; }
-.lesson-watch { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; margin-left: auto; color: var(--course-accent, #18a058); font-size: 13px; }
-.lesson-watch svg { width: 18px; height: 18px; }
-.lesson-controls { display: flex; gap: 5px; padding-left: 16px; }
-.lesson-status, .lesson-access { margin: 0; padding: 16px 0; color: var(--course-muted, rgb(118, 124, 130)); line-height: 1.7; }
-.lesson-access p { margin: 0 0 12px; }
-.lesson-access a { color: var(--course-accent, #18a058); }
-.editor-section { min-width: 0; margin: 0 0 16px; padding: 16px; border: 1px solid var(--n-border-color); border-radius: 3px; }
-.editor-section legend { padding: 0 6px; font-size: 14px; font-weight: 500; }
-.editor-help { margin: 0 0 14px; opacity: .75; font-size: 13px; line-height: 1.65; }
-.video-section { background: transparent; }
-.video-empty { text-align: center; padding: 8px 0 12px; }
-.video-empty svg { width: 30px; height: 30px; opacity: .55; }
-.video-empty p { margin: 8px 0 16px; opacity: .75; font-size: 13px; }
-.primary-video-file .n-form-item { margin-bottom: -6px; }
-.primary-video-file > .editor-file-actions { margin-top: 12px; }
-.file-size { font-size: 12px; opacity: .65; white-space: nowrap; }
-.material-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--n-border-color); }
-.material-name { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.editor-file-actions, .material-upload-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.material-upload-actions { margin-top: 16px; }
-.empty-materials { margin: 12px 0; opacity: .6; font-size: 13px; }
-.upload-progress { margin: 0 0 16px; padding: 16px; border: 1px solid var(--n-border-color); border-radius: 3px; }
-.upload-progress p { margin: 0 0 8px; overflow-wrap: anywhere; }
-.upload-progress .n-button { margin-top: 8px; }
-.lesson-order { margin: 0 0 24px; }
-.lesson-order summary { cursor: pointer; font-size: 13px; opacity: .8; padding: 4px 0; }
-.lesson-order .n-form-item { margin-top: 12px; }
-.editor-error { margin-bottom: 16px; }
-.editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--n-border-color); padding-top: 16px; }
-.editor-footer p { max-width: 280px; margin: 0; opacity: .65; line-height: 1.6; font-size: 12px; }
-@media (max-width: 640px) {
-  .lesson-row { flex-wrap: wrap; }
-  .lesson-link { gap: 10px; padding: 16px 0; }
-  .lesson-controls { width: 100%; justify-content: flex-end; padding: 0 0 12px; }
-  .lesson-watch > span { display: none; }
-  .material-row { flex-direction: column; }
-  .material-name { width: 100%; }
-  .editor-footer { flex-direction: column; align-items: stretch; }
-  .editor-footer > .editor-file-actions { justify-content: flex-end; }
-}
+<style>
+.lesson-section { min-width: 0; margin-top: 28px; } .lesson-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; font: 600 1rem / 1.5 var(--font); }
+ol.lesson-list { border-top: 1px solid var(--label); } .lesson-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0% no-repeat; transition: background-size 460ms var(--ease-out), padding 460ms var(--ease-out); }
+.lesson-link { display: flex; flex: 1; align-items: center; gap: 18px; min-width: 0; min-height: 68px; padding: 11px 0; color: var(--label); } .lesson-number, .lesson-title { font: 600 1.1875rem / 1.35 var(--font-display); letter-spacing: -0.015em; } .lesson-number { flex: none; min-width: 1.3em; }
+.lesson-description { display: grid; flex: 1; min-width: 0; gap: 2px; } .lesson-meta { color: var(--label-2); font: 500 0.9375rem / 1.4 var(--font); } .lesson-watch { flex: none; font-size: 18px; transition: transform 460ms var(--ease-out); }
+@media (hover: hover) { .lesson-row:hover { padding-inline: 16px; background-size: 100% 100%; } .lesson-row:hover .lesson-watch { transform: scale(1.25); } } .lesson-controls { display: flex; flex: none; margin-left: 12px; }
+.lesson-status { display: grid; gap: 12px; justify-items: start; padding: 16px 0; border-top: 1px solid var(--line); color: var(--label-2); }
+.lesson-access { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; padding: 20px 24px; background: var(--accent); } .lesson-access p { flex: 1 1 200px; min-width: 0; font: 650 1.1875rem / 1.45 var(--font-display); letter-spacing: -0.015em; }
+
+/* Editor: sections divided by lines, files as rows. */
+.course-lesson-editor .s-form { gap: 32px; } .editor-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; } .editor-section legend { width: 100%; margin: 0 0 4px; padding: 14px 0 0; border-top: 1px solid var(--label); font: var(--text-title-3); } .editor-help, .empty-materials { margin: 0; color: var(--label-3); font: var(--text-subhead); }
+.editor-file { display: flex; align-items: flex-start; gap: 14px; padding: 6px 0 14px; border-bottom: 1px solid var(--line); } .editor-file-icon { flex: none; padding-top: 10px; font-size: 24px; } .material-name { display: grid; flex: 1; min-width: 0; gap: 6px; } .file-size { color: var(--label-3); font: var(--text-footnote); } .editor-file-actions { display: flex; flex: none; align-items: center; gap: 4px; min-height: 44px; } .material-upload-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-upload-drop.video-empty { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; width: 100%; min-height: 128px; padding: 16px 20px; border: 0; color: var(--label); background: linear-gradient(var(--accent-strong), var(--accent-strong)) 0 100% / 100% 0% no-repeat var(--accent); text-align: start; font: 700 1.5rem / 1.2 var(--font-display); letter-spacing: -0.025em; transition: background-size 520ms var(--ease-out); } .video-empty > svg { order: 1; flex: none; font-size: 32px; } @media (hover: hover) { .s-upload-drop.video-empty:hover:not(:disabled) { background-size: 100% 100%; } }
+.upload-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 16px; padding: 18px 20px; background: var(--accent); } .upload-progress > div:first-child { display: flex; align-items: flex-end; grid-column: 1 / -1; justify-content: space-between; gap: 16px; min-width: 0; } .upload-progress b { font-weight: 600; } .upload-progress .num { flex: none; font: 750 1.75rem / 1 var(--font-display); letter-spacing: -0.04em; }
+.editor-error { flex: 1 0 100%; } .editor-publish { flex: 1 1 200px; align-self: center; color: var(--label-3); font: var(--text-footnote); }
+@media (max-width: 600px) { .editor-file { flex-wrap: wrap; } .editor-file-actions { width: 100%; min-height: 0; padding-left: 38px; } .editor-publish { flex-basis: 100%; } .lesson-controls { margin-left: 4px; } .lesson-number { min-width: 1em; } .lesson-link { gap: 12px; } }
 </style>

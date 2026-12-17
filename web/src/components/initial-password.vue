@@ -1,37 +1,35 @@
 <template>
-  <div v-if="!phoneVerified" class="initial-password-notice">
-    <n-alert type="info">{{ t('setting.password.verifyPhoneFirst') }}</n-alert>
-    <n-button type="primary" @click="emit('bindPhone')">{{ t('setting.contact.phone') }}</n-button>
-  </div>
-  <n-alert v-else-if="!smsAvailable" type="warning">{{ t('setting.contact.smsUnavailable') }}</n-alert>
-  <n-form v-else @submit.prevent="save">
-    <p>{{ t('setting.password.initialHelp') }}</p>
-    <n-form-item :label="t('setting.password.newLabel')" required>
-      <n-input v-model:value="password" type="password" :disabled="saving" :input-props="{
-        autocomplete: 'new-password', 'aria-label': t('setting.password.newLabel'),
+  <SNotice v-if="!phoneVerified">
+    {{ t('setting.password.verifyPhoneFirst') }}
+    <template #action><SButton size="sm" variant="tinted" @click="emit('bindPhone')">{{ t('setting.contact.phone') }}</SButton></template>
+  </SNotice>
+  <SNotice v-else-if="!smsAvailable" tone="orange">{{ t('setting.contact.smsUnavailable') }}</SNotice>
+  <SForm v-else @submit.prevent="save">
+    <p class="initial-password-help">{{ t('setting.password.initialHelp') }}</p>
+    <SField :label="t('setting.password.newLabel')" :hint="t('auth.rule.passwordLength')" required>
+      <SInput v-model:value="password" type="password" :readonly="saving" :input-props="{
+        name: 'new-password', autocomplete: 'new-password', 'aria-label': t('setting.password.newLabel'),
       }" />
-    </n-form-item>
-    <n-form-item :label="t('setting.password.repeatLabel')" required
-      :validation-status="passwordMismatch ? 'error' : undefined"
-      :feedback="passwordMismatch ? t('setting.rule.passwordMismatch') : undefined">
-      <n-input v-model:value="repeat" type="password" :disabled="saving" :input-props="{
-        autocomplete: 'new-password', 'aria-label': t('setting.password.repeatLabel'),
+    </SField>
+    <SField :label="t('setting.password.repeatLabel')" required :error="passwordMismatch ? t('setting.rule.passwordMismatch') : undefined">
+      <SInput v-model:value="repeat" type="password" :readonly="saving" :invalid="passwordMismatch" :input-props="{
+        name: 'repeat-password', autocomplete: 'new-password', 'aria-label': t('setting.password.repeatLabel'),
       }" />
-    </n-form-item>
-    <n-form-item :label="t('setting.contact.code')" required>
-      <div class="initial-password-code">
-        <n-input v-model:value="code" :maxlength="6" :disabled="saving" :input-props="{
-          inputmode: 'numeric', autocomplete: 'one-time-code', 'aria-label': t('setting.contact.code'),
+    </SField>
+    <SField :label="t('setting.contact.code')" required>
+      <div class="verify-row">
+        <SInput v-model:value="code" :maxlength="6" :readonly="saving" :input-props="{
+          name: 'one-time-code', inputmode: 'numeric', autocomplete: 'one-time-code', 'aria-label': t('setting.contact.code'),
         }" />
-        <n-button :loading="sending" :disabled="saving || countdown > 0" @click="sendCode">
+        <SButton class="num" variant="tinted" :loading="sending" :disabled="saving || countdown > 0" @click="sendCode">
           {{ countdown ? t('setting.contact.resend', { seconds: countdown }) : t('setting.contact.send') }}
-        </n-button>
+        </SButton>
       </div>
-    </n-form-item>
-    <n-button attr-type="submit" type="primary" :loading="saving" :disabled="sending || !canSave">
+    </SField>
+    <SButton type="submit" class="verify-go" variant="prominent" size="lg" :loading="saving" :disabled="sending || !canSave">
       {{ t('setting.password.initialAction') }}
-    </n-button>
-  </n-form>
+    </SButton>
+  </SForm>
 </template>
 
 <script setup lang="ts">
@@ -63,6 +61,7 @@ async function sendCode() {
       method: 'post', url: '/v1/user/security/password/code', data: { captcha_verify_param: proof },
     }));
     window.$message.success(t('setting.password.initialCodeSent'));
+    clearInterval(timer);
     const deadline = Date.now() + 60000;
     countdown.value = 60;
     timer = setInterval(() => {
@@ -87,9 +86,9 @@ async function save() {
 }
 </script>
 
-<style scoped>
-.initial-password-notice { display: grid; justify-items: start; gap: 12px; }
-.initial-password-code { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
-.initial-password-code .n-input { flex: 1 1 140px; }
-p { line-height: 1.6; }
+<style>
+.initial-password-help { max-width: 34em; color: var(--label-2); font: var(--text-body); text-wrap: pretty; }
+/* The code and the button that asks for it share one line. */
+.verify-row { display: flex; align-items: flex-end; gap: 16px; } .verify-row .s-input { flex: 1 1 0; width: auto; } .verify-row .s-btn { flex: none; min-width: 116px; } .verify-go { justify-self: start; min-width: 180px; }
+@media (max-width: 821px) { .verify-go { justify-self: stretch; } }
 </style>

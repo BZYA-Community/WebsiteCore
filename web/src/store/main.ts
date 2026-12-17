@@ -1,22 +1,22 @@
 import { defineStore } from 'pinia';
-import { computed, onScopeDispose, ref } from 'vue';
+import { computed, ref } from 'vue';
+
+export interface ComposeStart { kind: 'poll' | 'question' | 'team' | 'update'; project?: { id: number; title: string } }
 
 export const useStoreMain = defineStore('main', () => {
   const refresh = ref(Date.now());
   const refreshTopicFollow = ref(Date.now());
-  const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
-  const systemDark = ref(colorScheme.matches);
-  const theme = computed(() => systemDark.value ? 'dark' : 'light');
-  const updateTheme = (event: MediaQueryListEvent) => { systemDark.value = event.matches; };
-  colorScheme.addEventListener('change', updateTheme);
-  onScopeDispose(() => colorScheme.removeEventListener('change', updateTheme));
+  // Starisle is designed as a light interface; editors and embeds read this.
+  const theme = computed<'light' | 'dark'>(() => 'light');
   const collapsedLeft = ref(window.innerWidth <= 821);
-  // 右侧栏较宽(240px), 窄于1140px时布局放不下会右侧被裁切, 提前隐藏
   const collapsedRight = ref(window.innerWidth <= 1140);
   const drawerModelShow = computed(() => collapsedLeft.value);
   const desktopModelShow = computed(() => !collapsedLeft.value);
   const authModalShow = ref(false);
   const authModelTab = ref('signin');
+  const composeShow = ref(false);
+  const composeStart = ref<ComposeStart>();
+  const searchShow = ref(false);
   const unreadMsgCount = ref(0);
   const unreadWhisperCount = ref(0);
 
@@ -41,6 +41,16 @@ export const useStoreMain = defineStore('main', () => {
     authModelTab.value = key;
   }
 
+  /** `start` opens the panel with a poll, question, team-up or project update already begun. */
+  function triggerCompose(status: boolean, start?: ComposeStart) {
+    composeStart.value = start;
+    composeShow.value = status;
+  }
+
+  function triggerSearch(status: boolean) {
+    searchShow.value = status;
+  }
+
   function triggerCollapsedLeft(status: boolean) {
     collapsedLeft.value = status;
   }
@@ -59,6 +69,9 @@ export const useStoreMain = defineStore('main', () => {
     desktopModelShow,
     authModalShow,
     authModelTab,
+    composeShow,
+    composeStart,
+    searchShow,
     unreadMsgCount,
     unreadWhisperCount,
     doRefresh,
@@ -66,6 +79,8 @@ export const useStoreMain = defineStore('main', () => {
     updateUnreadMsgCount,
     triggerAuth,
     triggerAuthKey,
+    triggerCompose,
+    triggerSearch,
     triggerCollapsedLeft,
     triggerCollapsedRight,
   };

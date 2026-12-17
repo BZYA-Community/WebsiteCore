@@ -1,21 +1,38 @@
+/* An open sheet turns pointer events off for the rest of the page. The challenge
+   is added to <body> outside that sheet, so it has to claim them back. */
+.write-captcha-host,
+[id^='aliyunCaptcha'] {
+  pointer-events: auto;
+}
+
 /* V2 has no consistent dismiss event across challenge types. Make retry/cancel
    available even when the provider closes its own panel without notifying us. */
 .write-captcha-cancel {
   position: fixed;
   z-index: 2147483647;
   left: 50%;
-  bottom: calc(14px + env(safe-area-inset-bottom));
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  padding: 7px 12px;
-  border: 1px solid currentColor;
-  border-radius: 5px;
+  min-height: var(--tap);
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--r-full);
   color: #fff;
-  background: #20242c;
-  font: inherit;
+  background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0% no-repeat var(--label);
+  font: 600 0.9375rem / 1.2 var(--font);
   cursor: pointer;
+  transition: background-size 420ms var(--ease-out), color 200ms ease;
+  animation: s-fade 220ms ease both;
+}
+
+@media (hover: hover) {
+  .write-captcha-cancel:hover:not(:disabled) {
+    color: var(--label);
+    background-size: 100% 100%;
+  }
 }
 
 .write-captcha-cancel:disabled {
-  opacity: 0.65;
+  background-color: var(--label-2);
   cursor: wait;
 }

@@ -152,7 +152,7 @@ The operator can update the same list live from the admin settings page. HTTP li
 | `LocalOSS` | `SavePath`, `Secure`, `Bucket`, `Domain` |
 | `AliOSS` | `Endpoint`, `AccessKeyID`, `AccessKeySecret`, `Bucket`, `Domain` |
 
-All of these are also manageable from the admin UI (storage group). `LocalOSS.SavePath` defaults to `custom/data/paopao-ce/oss` relative to the working directory — back this directory up. When no storage feature is enabled, `LocalOSS` is used automatically. Full setup guide — including AliOSS bucket/CORS preparation and browser-direct uploads — is in [object-storage.md](object-storage.md).
+All of these are also manageable from the admin UI (storage group). `LocalOSS.SavePath` defaults to `custom/data/paopao-ce/oss` relative to the working directory — back this directory up. With `LocalOSS` the server makes the smaller picture sizes the frontend asks for and keeps them in `SavePath/.thumbnails`; that folder can be deleted at any time and needs no backup. When no storage feature is enabled, `LocalOSS` is used automatically. Full setup guide — including AliOSS bucket/CORS preparation and browser-direct uploads — is in [object-storage.md](object-storage.md).
 
 ### SMS (`SmsAliyun`)
 
@@ -359,23 +359,8 @@ github_network:
   public_proxies: ['https://gh-proxy.org']
 ```
 
+每项最多四个候选，按配置顺序尝试。将 `public_proxies` 设为 `[]` 可关闭第三方回退。前缀代理会接收公开 GitHub 资源的 URL。配置在服务启动时读取。[GH-Proxy 前缀格式](https://gh-proxy.com/en/docs/quick-start)
+
 ### 账号找回
 
 配置完整的 [阿里云短信](sms.md) 和 `write_captcha.sms_scene_id` 后，登录窗口会显示「找回账号」。用户输入站内 `@用户名` 和已绑定的手机号，通过人机验证后申请短信。发送接口统一提示。验证码确认后只能在有效期内完成一次密码重置，之后重新登录。已有的 TOTP、Passkey 和第三方绑定继续生效。
-
-### Libera.Chat 登录
-
-启用 `account_security.totp_encryption_key` 后，可用独立的 Libera.Chat 机器人账号接收私聊验证。`password_file` 指向服务可读的一行文本文件，文件路径以服务工作目录为准。`realname` 应注明能在 Libera.Chat 联系到的机器人运营者或运营频道。生产部署中只启用一个使用同一机器人昵称的实例，并允许它出站连接 `irc.libera.chat:6697`。 [Libera.Chat 机器人规则](https://libera.chat/policies/)
-
-```yaml
-irc_login:
-  enabled: true
-  nickname: "StarisleBot"
-  account: "StarisleBot"
-  password_file: "custom/irc-bot.secret"
-  realname: "Starisle login bot (operator contact: #starisle)"
-```
-
-用户先在论坛开启两步验证，并在「设置 → 账户安全与登录 → Libera.Chat 账号」绑定已注册的 IRC 账号。之后可从登录窗口生成一次性指令，在已登录的 IRC 客户端私聊机器人，再完成论坛两步验证。机器人通过 Libera.Chat 的 SASL 验证自身身份，并使用服务器提供的 `account` 消息标签确认对方的已注册账号。 [Libera.Chat SASL](https://libera.chat/guides/sasl) [IRCv3 account-tag](https://ircv3.net/specs/extensions/account-tag)
-
-每项最多四个候选，按配置顺序尝试。将 `public_proxies` 设为 `[]` 可关闭第三方回退。前缀代理会接收公开 GitHub 资源的 URL。配置在服务启动时读取。[GH-Proxy 前缀格式](https://gh-proxy.com/en/docs/quick-start)

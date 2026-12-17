@@ -20,7 +20,9 @@
     "inputRequired": "Please enter a reply",
     "deleteConfirm": "Delete this reply?",
     "commentSuccess": "Reply submitted",
-    "auditSubmitted": "Reply submitted and will be visible after review"
+    "auditSubmitted": "Reply submitted and will be visible after review",
+    "expand": "Show more",
+    "collapse": "Show less"
   },
   "action": {
     "reply": "Reply",
@@ -28,7 +30,7 @@
     "login": "Log In",
     "register": "Sign Up"
   },
-  "loginBanner": "Log in for more content",
+  "loginBanner": "Sign in to ask and reply.",
   "deleteSuccess": "Deleted successfully",
   "upload": {
     "failed": "Upload failed"
@@ -90,5 +92,6 @@
     "saveFailed": "Could not save the lesson. Check your inputs and permissions, then try again.",
     "openFile": "Open or download attachment",
     "fileUnavailable": "This attachment is unavailable. Please try again later."
-  }
+  },
+  "deleteHint": "This cannot be undone."
 }

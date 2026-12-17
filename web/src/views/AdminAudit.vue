@@ -1,440 +1,188 @@
 <template>
-    <div>
-        <main-nav :title="t('adminAudit.pageTitle')" />
+    <SPage :title="t('adminAudit.pageTitle')" :large="false" width="content" class="rv-page">
+        <div class="rv-bench" :class="{ 'is-records': category === 'logs' }">
+            <header class="rv-top">
+                <SSegmented class="rv-cats" :value="category" :label="t('adminAudit.categories')" :options="categories" @update:value="handleCategoryChange(String($event))" />
+                <div class="rv-tools">
+                    <SPopover align="end" :width="320"><template #trigger><SButton icon size="lg" variant="plain" :aria-label="t('adminAudit.help')"><i-ph-question /></SButton></template><p class="rv-help">{{ t('adminAudit.task.assignmentHelp') }}</p></SPopover>
+                    <SButton icon size="lg" variant="plain" :loading="loading && category !== 'columns'" :aria-label="t('adminAudit.task.refresh')" @click="refresh"><i-ph-arrow-clockwise /></SButton>
+                </div>
+            </header>
 
-        <n-card :title="t('adminAudit.cardTitle')" size="small" class="setting-card">
-            <n-alert type="info" style="margin-bottom: 12px">{{ t('adminAudit.task.assignmentHelp') }}</n-alert>
-            <n-button size="small" :loading="loading" @click="loadActiveTab">{{ t('adminAudit.task.refresh') }}</n-button>
-            <n-collapse style="margin: 12px 0" @item-header-click="loadStatistics">
-                <n-collapse-item :title="t('adminAudit.task.statistics')" name="statistics">
-                    <n-data-table :columns="statisticsColumns" :data="statistics" size="small" />
-                </n-collapse-item>
-            </n-collapse>
-            <n-spin :show="loading">
-                <n-tabs
-                    :value="category"
-                    type="segment"
-                    @update:value="handleCategoryChange"
-                >
-                    <n-tab name="post">{{ t('adminAudit.tab.post') }}</n-tab>
-                    <n-tab name="columns">{{ t('columns.review') }}</n-tab>
-                    <n-tab name="comment">{{ t('adminAudit.tab.comment') }}</n-tab>
-                    <n-tab name="nickname">{{ t('adminAudit.tab.nickname') }}</n-tab>
-                    <n-tab name="avatar">{{ t('adminAudit.tab.avatar') }}</n-tab>
-                    <n-tab name="logs">{{ t('adminAudit.tab.logs') }}</n-tab>
-                </n-tabs>
+            <column-review-queue v-if="category === 'columns'" ref="columnQueue" @count="pending.columns = $event"><template #empty><audit-clear /></template></column-review-queue>
 
-                <column-review-queue v-if="category === 'columns'" ref="columnQueue" />
-                <!-- 帖子/评论: 状态子标签 -->
-                <template v-if="category === 'post' || category === 'comment'">
-                    <n-tabs
-                        :value="activeTab"
-                        type="line"
-                        size="small"
-                        class="status-tabs"
-                        @update:value="handleTabChange"
-                    >
-                        <n-tab name="pending">{{ t('adminAudit.status.pending') }}</n-tab>
-                        <n-tab name="approved">{{ t('adminAudit.status.approved') }}</n-tab>
-                        <n-tab name="rejected">{{ t('adminAudit.status.rejected') }}</n-tab>
-                    </n-tabs>
-
-                    <!-- 帖子队列 -->
-                    <div class="audit-cards" v-if="category === 'post'">
-                        <div class="empty-wrap audit-empty" v-if="!loading && postItems.length === 0">
-                            <n-empty size="large" :description="t('common.noData')" />
-                        </div>
-                        <div
-                            v-for="row in postItems"
-                            :key="row.id"
-                            class="audit-card"
-                            @click="openReview('post', row)"
-                        >
-                            <div class="audit-card-head">
-                                <span class="audit-card-id">#{{ row.id }}</span>
-                                <n-tag size="small" round :type="statusTagType(row.audit_status)">
-                                    {{ statusText(row.audit_status) }}
-                                </n-tag>
-                                <n-tag size="small" round :bordered="false">
-                                    {{ visibilityText(row.visibility) }}
-                                </n-tag>
-                                <span class="audit-card-time">
-                                    {{ formatTime(row.created_on) }}
-                                </span>
+            <review-inbox
+                v-else-if="queue" :key="category" v-model:selected="selectedKey" :items="queue.items" :present="present" :decide="decide" :can-decide="canReview" :note="reviewNote" :loading="loading" :error="loadError" :acting="acting"
+                :page="queue.pager.page" :page-size="queue.pager.pageSize" :total="queue.pager.itemCount" :reasons="phrases" @reload="loadActiveTab" @update:page="queue.turn"
+            >
+                <template v-if="category === 'post' || category === 'comment'" #filter>
+                    <SSegmented :value="activeTab" :label="t('adminAudit.statusFilter')" :options="[{ value: 'pending', label: t('adminAudit.status.pending') }, { value: 'approved', label: t('adminAudit.status.approved') }, { value: 'rejected', label: t('adminAudit.status.rejected') }]" @update:value="handleTabChange(String($event))" />
+                </template>
+                <template #empty><audit-clear /></template>
+                <template #detail>
+                    <template v-if="selectedReview">
+                        <section v-if="selectedProject" class="rv-project">
+                            <h2>{{ selectedProject.title }}</h2>
+                            <div v-if="selectedProject.tags.length" class="row wrap"><STag v-for="tag in selectedProject.tags" :key="tag" large tone="accent">{{ tag }}</STag></div>
+                            <div v-if="selectedProject.images.length" class="rv-images" :class="{ 'is-single': selectedProject.images.length === 1 }">
+                                <SImage v-for="(image, index) in selectedProject.images" :key="`${image}-${index}`" :src="image" :group="selectedProject.images" :alt="selectedProject.title" fit="contain" />
                             </div>
-                            <review-task-meta :task="row.review_task" />
-                            <div class="audit-card-summary">{{ postSummary(row) }}</div>
-                            <div class="audit-card-foot">
-                                <span class="audit-card-author">
-                                    {{ row.user?.nickname || '' }} @{{ row.user?.username || '' }}
-                                </span>
-                                <n-button
-                                    size="tiny"
-                                    quaternary
-                                    type="info"
-                                    @click.stop="openReview('post', row)"
-                                >
-                                    {{ t('adminAudit.action.viewPost') }}
-                                </n-button>
-                            </div>
-                        </div>
-                        <div
-                            class="audit-card-pager"
-                            v-if="postPagination.itemCount > postPagination.pageSize"
-                        >
-                            <n-pagination
-                                :page="postPagination.page"
-                                :page-size="postPagination.pageSize"
-                                :item-count="postPagination.itemCount"
-                                @update:page="handlePostPageChange"
-                            />
-                        </div>
+                            <md-preview :model-value="prepareMdRender(selectedProject.intro)" :theme="editorTheme" no-mermaid no-echarts no-html />
+                            <a class="rv-file" :href="selectedProject.url" target="_blank" rel="noopener noreferrer"><span><b>{{ t('adminAudit.project.address') }}</b><small>{{ selectedProject.url }}</small></span><i-ph-arrow-up-right /></a>
+                        </section>
+                        <review-content v-if="!selectedProject || reviewContents.length" :contents="reviewContents" :signed="selectedReview.kind === 'post'" />
+                    </template>
+                    <div v-else-if="selectedNickname" class="rv-swap is-name">
+                        <p><small>{{ t('adminAudit.change.current') }}</small><span>{{ selectedNickname.nickname || t('adminAudit.emptyText') }}</span></p>
+                        <p class="is-new"><small>{{ t('adminAudit.change.next') }}</small><span :style="{ '--n': Math.max(3, nameWidth(selectedNickname.pending_nickname)) }">{{ selectedNickname.pending_nickname }}</span></p>
                     </div>
-
-                    <!-- 评论队列 -->
-                    <div class="audit-cards" v-else>
-                        <div class="empty-wrap audit-empty" v-if="!loading && commentItems.length === 0">
-                            <n-empty size="large" :description="t('common.noData')" />
-                        </div>
-                        <div
-                            v-for="row in commentItems"
-                            :key="`${row.comment_type}-${row.id}`"
-                            class="audit-card"
-                            @click="openReview('comment', row)"
-                        >
-                            <div class="audit-card-head">
-                                <span class="audit-card-id">
-                                    {{ commentTypeText(row.comment_type) }}#{{ row.id }}
-                                </span>
-                                <n-tag size="small" round :type="statusTagType(row.audit_status)">
-                                    {{ statusText(row.audit_status) }}
-                                </n-tag>
-                                <span class="audit-card-time">
-                                    {{ formatTime(row.created_on) }}
-                                </span>
-                            </div>
-                            <review-task-meta :task="row.review_task" />
-                            <div class="audit-card-summary">{{ row.content || t('adminAudit.noTextContent') }}</div>
-                            <div class="audit-card-foot">
-                                <span class="audit-card-author">
-                                    {{ row.user?.nickname || '' }} @{{ row.user?.username || '' }}
-                                </span>
-                                <n-button
-                                    size="tiny"
-                                    quaternary
-                                    type="info"
-                                    @click.stop="openReview('comment', row)"
-                                >
-                                    {{ t('adminAudit.action.viewType', { type: commentTypeText(row.comment_type) }) }}
-                                </n-button>
-                                <n-button
-                                    v-if="canReview(row)" size="tiny"
-                                    quaternary
-                                    type="success"
-                                    :loading="acting"
-                                    @click.stop="approveComment(row)"
-                                >
-                                    {{ t('adminAudit.action.approve') }}
-                                </n-button>
-                                <n-button
-                                    v-if="canReview(row)" size="tiny"
-                                    quaternary
-                                    type="error"
-                                    @click.stop="openReject('comment', row)"
-                                >
-                                    {{ t('adminAudit.action.reject') }}
-                                </n-button>
-                            </div>
-                        </div>
-                        <div
-                            class="audit-card-pager"
-                            v-if="commentPagination.itemCount > commentPagination.pageSize"
-                        >
-                            <n-pagination
-                                :page="commentPagination.page"
-                                :page-size="commentPagination.pageSize"
-                                :item-count="commentPagination.itemCount"
-                                @update:page="handleCommentPageChange"
-                            />
-                        </div>
+                    <div v-else-if="selectedAvatar" class="rv-swap is-avatar">
+                        <figure class="is-new"><SImage :src="selectedAvatar.pending_avatar" :alt="t('adminAudit.change.next')" /><figcaption>{{ t('adminAudit.change.next') }}</figcaption></figure>
+                        <figure><SImage v-if="selectedAvatar.avatar" :src="selectedAvatar.avatar" :alt="t('adminAudit.change.current')" /><SAvatar v-else :name="selectedAvatar.username" :size="132" /><figcaption>{{ t('adminAudit.change.current') }}</figcaption></figure>
                     </div>
                 </template>
+            </review-inbox>
 
-                <!-- 昵称队列 -->
-                <template v-else-if="category === 'nickname'">
-                    <div class="audit-cards">
-                        <div class="empty-wrap audit-empty" v-if="!loading && nicknameItems.length === 0">
-                            <n-empty size="large" :description="t('common.noData')" />
-                        </div>
-                        <div
-                            v-for="row in nicknameItems"
-                            :key="row.user_id"
-                            class="audit-card"
-                            @click="openUserInNewTab(row.username)"
-                        >
-                            <div class="audit-card-head">
-                                <span class="audit-card-id">@{{ row.username }}</span>
-                                <n-tag size="small" round type="warning">{{ t('adminAudit.status.pending') }}</n-tag>
-                                <span class="audit-card-time">
-                                    {{ formatTime(row.created_on) }}
-                                </span>
-                            </div>
-                            <review-task-meta :task="row.review_task" />
-                            <div class="audit-card-summary nickname-change-wrap">
-                                <span class="nickname-old">{{ row.nickname || t('adminAudit.emptyText') }}</span>
-                                <span class="nickname-arrow">→</span>
-                                <span class="nickname-new">{{ row.pending_nickname }}</span>
-                            </div>
-                            <div class="audit-card-foot">
-                                <span class="audit-card-author">{{ t('adminAudit.nicknameChangeRequest') }}</span>
-                                <n-button
-                                    size="tiny"
-                                    quaternary
-                                    type="info"
-                                    @click.stop="openUserInNewTab(row.username)"
-                                >
-                                    {{ t('adminAudit.action.viewHome') }}
-                                </n-button>
-                                <n-button
-                                    v-if="canReview(row)" size="tiny"
-                                    quaternary
-                                    type="success"
-                                    :loading="acting"
-                                    @click.stop="approveNickname(row)"
-                                >
-                                    {{ t('adminAudit.action.approve') }}
-                                </n-button>
-                                <n-button
-                                    v-if="canReview(row)" size="tiny"
-                                    quaternary
-                                    type="error"
-                                    @click.stop="openReject('nickname', row)"
-                                >
-                                    {{ t('adminAudit.action.reject') }}
-                                </n-button>
-                            </div>
-                        </div>
-                        <div
-                            class="audit-card-pager"
-                            v-if="nicknamePagination.itemCount > nicknamePagination.pageSize"
-                        >
-                            <n-pagination
-                                :page="nicknamePagination.page"
-                                :page-size="nicknamePagination.pageSize"
-                                :item-count="nicknamePagination.itemCount"
-                                @update:page="handleNicknamePageChange"
-                            />
-                        </div>
+            <div v-else class="rv-records">
+                <section class="rv-stats">
+                    <h2 class="sr-only">{{ t('adminAudit.task.statistics') }}</h2>
+                    <div v-for="(item, i) in outcomes" :key="item.label" class="rv-outcome" :style="{ '--i': i }">
+                        <h3>{{ item.label }}</h3>
+                        <p class="rv-big"><span class="lift"><span><b class="num">{{ item.approved }}</b></span></span>{{ t('adminAudit.status.approved') }}</p>
+                        <div class="rv-bar" aria-hidden="true"><i :style="{ width: `${(item.approved / Math.max(1, item.approved + item.rejected)) * 100}%` }" /></div>
+                        <p class="rv-rest"><b class="num">{{ item.rejected }}</b>{{ t('adminAudit.status.rejected') }}</p>
                     </div>
-                </template>
-
-                <!-- 头像队列 -->
-                <template v-else-if="category === 'avatar'">
-                    <div class="audit-cards">
-                        <div class="empty-wrap audit-empty" v-if="!loading && avatarItems.length === 0">
-                            <n-empty size="large" :description="t('common.noData')" />
-                        </div>
-                        <div
-                            v-for="row in avatarItems"
-                            :key="row.user_id"
-                            class="audit-card"
-                            @click="openUserInNewTab(row.username)"
-                        >
-                            <div class="audit-card-head">
-                                <span class="audit-card-id">@{{ row.username }}</span>
-                                <n-tag size="small" round type="warning">{{ t('adminAudit.status.pending') }}</n-tag>
-                                <span class="audit-card-time">
-                                    {{ formatTime(row.created_on) }}
-                                </span>
-                            </div>
-                            <review-task-meta :task="row.review_task" />
-                            <div class="audit-card-summary avatar-change-wrap">
-                                <n-avatar :size="64" :src="row.avatar" />
-                                <span class="nickname-arrow">→</span>
-                                <n-avatar :size="64" :src="row.pending_avatar" />
-                            </div>
-                            <div class="audit-card-foot">
-                                <span class="audit-card-author">{{ t('adminAudit.avatarChangeRequest') }}</span>
-                                <n-button
-                                    size="tiny"
-                                    quaternary
-                                    type="info"
-                                    @click.stop="openUserInNewTab(row.username)"
-                                >
-                                    {{ t('adminAudit.action.viewHome') }}
-                                </n-button>
-                                <n-button
-                                    v-if="canReview(row)" size="tiny"
-                                    quaternary
-                                    type="success"
-                                    :loading="acting"
-                                    @click.stop="approveAvatar(row)"
-                                >
-                                    {{ t('adminAudit.action.approve') }}
-                                </n-button>
-                                <n-button
-                                    v-if="canReview(row)" size="tiny"
-                                    quaternary
-                                    type="error"
-                                    @click.stop="openReject('avatar', row)"
-                                >
-                                    {{ t('adminAudit.action.reject') }}
-                                </n-button>
-                            </div>
-                        </div>
-                        <div
-                            class="audit-card-pager"
-                            v-if="avatarPagination.itemCount > avatarPagination.pageSize"
-                        >
-                            <n-pagination
-                                :page="avatarPagination.page"
-                                :page-size="avatarPagination.pageSize"
-                                :item-count="avatarPagination.itemCount"
-                                @update:page="handleAvatarPageChange"
-                            />
-                        </div>
+                    <div class="rv-outcome" :style="{ '--i': 2 }">
+                        <h3>{{ t('adminAudit.task.timeouts') }}</h3>
+                        <template v-if="statisticsFailed && !statistics.length"><p class="rv-rest">{{ t('adminAudit.inbox.loadFailed') }}</p><SButton variant="prominent" @click="loadStatistics">{{ t('common.retry') }}</SButton></template>
+                        <template v-else>
+                            <p class="rv-big"><span class="lift"><span><b class="num">{{ statistics.reduce((sum, item) => sum + item.timeout_count, 0) }}</b></span></span></p>
+                            <template v-if="!statistics.length"><div class="rv-bar" aria-hidden="true" /><p class="rv-rest">{{ t('adminAudit.log.noTimeouts') }}</p></template>
+                            <ul v-else class="rv-late"><li v-for="item in lateRanking" :key="item.user_id"><span>{{ personName(item.user_id) }}</span><b class="num">{{ item.timeout_count }}</b><div class="rv-bar" aria-hidden="true"><i :style="{ width: `${item.share}%` }" /></div></li></ul>
+                        </template>
                     </div>
-                </template>
-
-                <!-- 审核日志 -->
-                <template v-else-if="category === 'logs'">
-                    <n-data-table
-                        remote
-                        size="small"
-                        class="audit-table"
-                        :columns="logColumns"
-                        :data="logItems"
-                        :loading="loading"
-                        :pagination="logPagination"
-                        :scroll-x="960"
-                        :row-key="(row: Api.Admin.NetReq.AuditLogItem) => row.id"
-                        @update:page="handleLogPageChange"
-                    />
-                </template>
-            </n-spin>
-        </n-card>
-
-        <n-modal v-model:show="showReview" preset="card" :title="t('adminAudit.task.fullContent')" style="width: min(840px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto">
-            <template v-if="selectedReview">
-                <review-task-meta :task="selectedReview.row.review_task" />
-                <review-content :contents="reviewContents" />
-                <section v-if="selectedProject" class="audit-project">
-                    <n-divider>{{ t('adminAudit.project.fullContent') }}</n-divider>
-                    <h2>{{ selectedProject.title }}</h2>
-                    <n-space v-if="selectedProject.tags.length" size="small">
-                        <n-tag v-for="tag in selectedProject.tags" :key="tag" size="small" round>{{ tag }}</n-tag>
-                    </n-space>
-                    <div class="audit-project-images">
-                        <n-image
-                            v-for="(image, index) in selectedProject.images"
-                            :key="`${image}-${index}`"
-                            :src="image"
-                            :alt="selectedProject.title"
-                            width="240"
-                        />
-                    </div>
-                    <md-preview
-                        :model-value="prepareMdRender(selectedProject.intro)"
-                        :theme="editorTheme"
-                        no-mermaid
-                        no-html
-                    />
-                    <a :href="selectedProject.url" target="_blank" rel="noopener noreferrer">{{ selectedProject.url }}</a>
                 </section>
-                <n-space v-if="canReview(selectedReview.row)" justify="end" style="margin-top: 20px">
-                    <n-button type="error" secondary :disabled="acting" @click="openReject(selectedReview.kind, selectedReview.row)">{{ t('adminAudit.action.reject') }}</n-button>
-                    <n-button type="primary" :loading="acting" @click="approveReview">{{ t('adminAudit.action.approve') }}</n-button>
-                </n-space>
-            </template>
-        </n-modal>
-
-        <!-- 拒绝原因弹窗(评论/昵称共用) -->
-        <n-modal
-            v-model:show="showRejectModal"
-            preset="dialog"
-            :title="t('adminAudit.rejectTitle')"
-            :positive-text="t('adminAudit.confirmReject')"
-            :negative-text="t('common.cancel')"
-            @positive-click="confirmReject"
-        >
-            <div class="reject-modal-body">
-                <n-input
-                    v-model:value="rejectReason"
-                    type="textarea"
-                    :placeholder="t('adminAudit.rejectPlaceholder')"
-                    :autosize="{ minRows: 2, maxRows: 4 }"
-                    maxlength="120"
-                    show-count
-                />
+                <section class="rv-log" :aria-busy="loading">
+                    <div v-if="loading && !logItems.length" class="rv-log-wait"><SSkeleton v-for="n in 8" :key="n" :height="44" :radius="0" /></div>
+                    <SEmpty v-else-if="loadError && !logItems.length" :title="t('adminAudit.inbox.loadFailed')" :description="t('adminAudit.inbox.loadFailedHint')"><template #action><SButton variant="prominent" @click="loadLogs">{{ t('common.retry') }}</SButton></template></SEmpty>
+                    <SEmpty v-else-if="!logItems.length" :title="t('adminAudit.log.empty')" :description="t('adminAudit.log.emptyHint')" />
+                    <template v-else>
+                        <section v-for="day in logDays" :key="day.date" class="rv-day">
+                            <h2 :aria-label="day.date"><span aria-hidden="true">{{ Number(day.date.slice(5, 7)) }}.{{ Number(day.date.slice(8)) }}</span><small aria-hidden="true">{{ day.date.slice(0, 4) }}</small></h2>
+                            <ul>
+                                <li v-for="row in day.rows" :key="row.id" :class="`is-${logTone(row)}`">
+                                    <time>{{ formatTime(row.created_on).slice(11) }}</time>
+                                    <div>
+                                        <p><b>{{ actionText(row.action) }}</b><a v-if="row.post_id > 0" class="tide-link" :href="row.action.startsWith('course_') ? router.resolve({ name: 'course', query: { id: row.post_id } }).href : postHref(row.post_id)" target="_blank" rel="noopener noreferrer">{{ row.action.startsWith('course_') ? `${t('adminAudit.action.viewCourse')} #${row.post_id}` : t('adminAudit.log.post', { id: row.post_id }) }}</a><a v-if="row.column_id" class="tide-link" :href="router.resolve({ name: 'columns', query: { view: 'read', id: row.column_id } }).href" target="_blank" rel="noopener noreferrer">{{ t('nav.columns') }} #{{ row.column_id }}</a></p>
+                                        <p v-if="row.reason" class="rv-log-reason">{{ row.reason }}</p>
+                                    </div>
+                                    <p class="rv-log-sub">{{ operatorName(row) }}<span v-if="row.old_status !== row.new_status">{{ statusText(row.old_status) }} → {{ statusText(row.new_status) }}</span></p>
+                                </li>
+                            </ul>
+                        </section>
+                        <SPagination :page="logPagination.page" :page-size="logPagination.pageSize" :item-count="logPagination.itemCount" :disabled="loading" @update:page="handleLogPageChange" />
+                    </template>
+                </section>
             </div>
-        </n-modal>
-
-    </div>
+        </div>
+    </SPage>
 </template>
 
 <script setup lang="ts">
 import ColumnReviewQueue from '@/components/columns/column-review-queue.vue';
-import { useRouter } from 'vue-router';
-import { computed, h, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { defineAsyncComponent, computed, defineComponent, h, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { NTag } from 'naive-ui';
-import type { DataTableColumns } from 'naive-ui';
 import { formatTime } from '@/utils/formatTime';
-import { mdPlainText, mdTheme, prepareMdRender } from '@/utils/markdown';
+import { mdPlainText, mdTheme, prepareMdRender } from '@/utils/md-text';
 import { Api, request } from '@/utils/request';
-import ReviewTaskMeta from '@/components/review-task-meta.vue';
+import { listColumnReviews } from '@/api/columns';
+import ReviewInbox, { type ReviewCard } from '@/components/review-inbox.vue';
 import ReviewContent from '@/components/review-content.vue';
-import { MdPreview } from 'md-editor-v3';
 import { useStoreMain } from '@/store/main';
+import { useStoreProfile } from '@/store/profile';
 import { useStoreUser } from '@/store/user';
+import SButton from '@/ui/SButton.vue';
+import SEmpty from '@/ui/SEmpty.vue';
+
+const MdPreview = defineAsyncComponent(() => import('@/utils/md-render'));
 
 type AuditPostItem = Api.Admin.NetReq.AuditPostItem;
 type AuditCommentItem = Api.Admin.NetReq.AuditCommentItem;
 type AuditNicknameItem = Api.Admin.NetReq.AuditNicknameItem;
 type AuditAvatarItem = Api.Admin.NetReq.AuditAvatarItem;
 type AuditLogItem = Api.Admin.NetReq.AuditLogItem;
+type AuditRow = AuditPostItem | AuditCommentItem | AuditNicknameItem | AuditAvatarItem;
 
 const { t } = useI18n();
 const storeMain = useStoreMain();
+const route = useRoute();
 const router = useRouter();
 const storeUser = useStoreUser();
+const storeProfile = useStoreProfile();
 const editorTheme = computed(() => mdTheme(storeMain.theme));
 const canReview = (row: { review_task?: Api.Admin.NetReq.ReviewTask }) => {
     const task = row.review_task;
     return !!task && task.state === 'pending' && storeUser.hasPermission('content.review') && (task.assignee_id === storeUser.userInfo.id || storeUser.userInfo.is_operator);
 };
-const showReview = ref(false);
-const selectedReview = ref<{ kind: 'post' | 'comment'; row: AuditPostItem | AuditCommentItem }>();
+const selectedKey = ref('');
+const keyOf = (kind: string, row: { id?: number; user_id?: number; comment_type?: number; review_task?: Api.Admin.NetReq.ReviewTask }) =>
+    `${kind}:${row.comment_type ?? 0}:${row.id ?? row.user_id}:${row.review_task?.revision ?? 0}`;
+// What is on screen is always the loaded row itself, so a decision carries the revision that was read.
+const selectedReview = computed<{ kind: 'post' | 'comment'; row: AuditPostItem | AuditCommentItem } | undefined>(() => {
+    const kind = category.value;
+    if (kind !== 'post' && kind !== 'comment') return undefined;
+    const row = (kind === 'post' ? postItems.value : commentItems.value).find((item) => keyOf(kind, item) === selectedKey.value);
+    return row && { kind, row };
+});
+const selectedNickname = computed(() => category.value === 'nickname' ? nicknameItems.value.find((row) => keyOf('nickname', row) === selectedKey.value) : undefined);
+const selectedAvatar = computed(() => category.value === 'avatar' ? avatarItems.value.find((row) => keyOf('avatar', row) === selectedKey.value) : undefined);
 const reviewContents = computed(() => {
     const selected = selectedReview.value;
     if (!selected) return [];
-    if (selected.kind === 'post') return (selected.row as AuditPostItem).contents || [];
+    if (selected.kind === 'post') {
+        const post = selected.row as AuditPostItem;
+        // The project block below already shows what this internal marker points to.
+        return (post.contents || []).filter((item) => !(post.project && item.type === 6 && /^project:\d+$/.test(item.content)));
+    }
     const row = selected.row as AuditCommentItem;
     return row.contents?.length ? row.contents : [{ id: row.id, content: row.content, type: 2, sort: 0 }];
 });
 const selectedProject = computed(() => selectedReview.value?.kind === 'post'
     ? (selectedReview.value.row as AuditPostItem).project
     : undefined);
-function openReview(kind: 'post' | 'comment', row: AuditPostItem | AuditCommentItem) { selectedReview.value = { kind, row }; showReview.value = true; }
-async function approveReview() {
-    if (!selectedReview.value) return;
-    if (selectedReview.value.kind === 'post') await approvePost(selectedReview.value.row as AuditPostItem);
-    else await approveComment(selectedReview.value.row as AuditCommentItem);
-}
 const statistics = ref<{ user_id: number; timeout_count: number }[]>([]);
+const statisticsFailed = ref(false);
 async function loadStatistics() {
+    statisticsFailed.value = false;
     try { statistics.value = (await request<unknown, { items: typeof statistics.value }>({ method: 'get', url: '/v1/admin/audit/statistics' })).items || []; }
-    catch { /* Request errors preserve the last successful statistics. */ }
+    catch { statisticsFailed.value = true; /* Request errors preserve the last successful statistics. */ }
 }
-const statisticsColumns = computed(() => [
-    { title: t('adminAudit.task.assignee'), key: 'user_id' },
-    { title: t('adminAudit.task.timeouts'), key: 'timeout_count' },
-]);
+const lateRanking = computed(() => {
+    const most = Math.max(1, ...statistics.value.map((item) => item.timeout_count));
+    return [...statistics.value].sort((a, b) => b.timeout_count - a.timeout_count).map((item) => ({ ...item, share: (item.timeout_count / most) * 100 }));
+});
+const outcomes = ref<{ label: string; approved: number; rejected: number }[]>([]);
+async function loadOutcomes() {
+    const count = async (kind: 'posts' | 'comments', status: number) => (await Api.v1.admin.get.audit[kind]({ status, page: 1, page_size: 1 })).pager?.total_rows || 0;
+    try {
+        const [posts, refusedPosts, comments, refusedComments] = await Promise.all([count('posts', 1), count('posts', 2), count('comments', 1), count('comments', 2)]);
+        outcomes.value = [
+            { label: t('adminAudit.tab.post'), approved: posts, rejected: refusedPosts },
+            { label: t('adminAudit.tab.comment'), approved: comments, rejected: refusedComments },
+        ];
+    } catch { /* The log itself stays readable without totals. */ }
+}
 
-const loading = ref(false);
+const loading = ref(true);
+const loadError = ref(false);
 let listRequestRevision = 0;
 const acting = ref(false);
-const category = ref<'post' | 'comment' | 'nickname' | 'avatar' | 'logs' | 'columns'>('post');
+type Category = 'post' | 'comment' | 'nickname' | 'avatar' | 'logs' | 'columns';
+const categoryKeys: Category[] = ['post', 'comment', 'nickname', 'avatar', 'columns', 'logs'];
+const category = ref<Category>(categoryKeys.find((key) => key === route.query.tab) ?? 'post');
+/** Open tasks per queue, shown beside each category. */
+const pending = reactive<Record<Exclude<Category, 'logs'>, number>>({ post: 0, comment: 0, nickname: 0, avatar: 0, columns: 0 });
 const activeTab = ref('pending');
 const postItems = ref<AuditPostItem[]>([]);
 const commentItems = ref<AuditCommentItem[]>([]);
@@ -442,8 +190,6 @@ const nicknameItems = ref<AuditNicknameItem[]>([]);
 const avatarItems = ref<AuditAvatarItem[]>([]);
 const logItems = ref<AuditLogItem[]>([]);
 
-// 拒绝原因弹窗
-const showRejectModal = ref(false);
 const rejectReason = ref('');
 const rejectTarget = ref<{ kind: 'post' | 'comment' | 'nickname' | 'avatar'; row: AuditPostItem | AuditCommentItem | AuditNicknameItem | AuditAvatarItem } | null>(null);
 
@@ -457,56 +203,31 @@ const postPagination = reactive({
     page: 1,
     pageSize: 10,
     itemCount: 0,
-    showSizePicker: false,
-    prefix: ({ itemCount }: { itemCount: number }) => t('adminAudit.paginationPrefix', { count: itemCount }),
 });
 
 const commentPagination = reactive({
     page: 1,
     pageSize: 10,
     itemCount: 0,
-    showSizePicker: false,
-    prefix: ({ itemCount }: { itemCount: number }) => t('adminAudit.paginationPrefix', { count: itemCount }),
 });
 
 const nicknamePagination = reactive({
     page: 1,
     pageSize: 10,
     itemCount: 0,
-    showSizePicker: false,
-    prefix: ({ itemCount }: { itemCount: number }) => t('adminAudit.paginationPrefix', { count: itemCount }),
 });
 
 const avatarPagination = reactive({
     page: 1,
     pageSize: 10,
     itemCount: 0,
-    showSizePicker: false,
-    prefix: ({ itemCount }: { itemCount: number }) => t('adminAudit.paginationPrefix', { count: itemCount }),
 });
 
 const logPagination = reactive({
     page: 1,
     pageSize: 10,
     itemCount: 0,
-    showSizePicker: false,
-    prefix: ({ itemCount }: { itemCount: number }) => t('adminAudit.paginationPrefix', { count: itemCount }),
 });
-
-const statusTagType = (
-    status: number
-): 'warning' | 'success' | 'error' | 'default' => {
-    switch (status) {
-        case 0:
-            return 'warning';
-        case 1:
-            return 'success';
-        case 2:
-            return 'error';
-        default:
-            return 'default';
-    }
-};
 
 const statusText = (status: number) => {
     switch (status) {
@@ -569,12 +290,16 @@ const actionText = (action: string) => {
             return t('adminAudit.action.avatarApprove');
         case 'avatar_reject':
             return t('adminAudit.action.avatarReject');
+        case 'course_question_approve':
         case 'course_comment_approve':
             return t('adminAudit.action.courseCommentApprove');
+        case 'course_question_reject':
         case 'course_comment_reject':
             return t('adminAudit.action.courseCommentReject');
+        case 'course_answer_approve':
         case 'course_reply_approve':
             return t('adminAudit.action.courseReplyApprove');
+        case 'course_answer_reject':
         case 'course_reply_reject':
             return t('adminAudit.action.courseReplyReject');
         case 'course_delete':
@@ -642,9 +367,15 @@ const postSummary = (row: AuditPostItem) => {
     return t('adminAudit.noContent');
 };
 
-// 昵称审核条目: 跳转对应用户主页
-const openUserInNewTab = (username: string) => {
-    window.open(`/#/u?s=${encodeURIComponent(username)}`, '_blank', 'noopener');
+const postHref = (id: number) => router.resolve({ name: 'post', query: { id } }).href;
+const homeHref = (username: string) => router.resolve({ name: 'user', query: { s: username } }).href;
+
+// Deciding the last item of the last page would otherwise leave an empty page behind.
+const stepBack = (list: unknown[], pager: { page: number; pageSize: number; itemCount: number }) => {
+    const last = Math.max(1, Math.ceil(pager.itemCount / pager.pageSize));
+    if (list.length || pager.page <= last) return false;
+    pager.page = last;
+    return true;
 };
 
 const loadPosts = async () => {
@@ -655,13 +386,17 @@ const loadPosts = async () => {
         page_size: postPagination.pageSize,
     };
     loading.value = true;
+    loadError.value = false;
     try {
         const resp = await Api.v1.admin.get.audit.posts(params);
         if (revision !== listRequestRevision) return;
         postItems.value = resp.list || [];
         postPagination.itemCount = resp.pager?.total_rows || 0;
+        if (params.status === 0) pending.post = postPagination.itemCount;
+        if (stepBack(postItems.value, postPagination)) void loadPosts();
     } catch {
-        // do nothing
+        // The interceptor reports the reason; the page keeps what it had and offers a retry.
+        if (revision === listRequestRevision) loadError.value = true;
     } finally {
         if (revision === listRequestRevision) loading.value = false;
     }
@@ -675,13 +410,17 @@ const loadComments = async () => {
         page_size: commentPagination.pageSize,
     };
     loading.value = true;
+    loadError.value = false;
     try {
         const resp = await Api.v1.admin.get.audit.comments(params);
         if (revision !== listRequestRevision) return;
         commentItems.value = resp.list || [];
         commentPagination.itemCount = resp.pager?.total_rows || 0;
+        if (params.status === 0) pending.comment = commentPagination.itemCount;
+        if (stepBack(commentItems.value, commentPagination)) void loadComments();
     } catch {
-        // do nothing
+        // The interceptor reports the reason; the page keeps what it had and offers a retry.
+        if (revision === listRequestRevision) loadError.value = true;
     } finally {
         if (revision === listRequestRevision) loading.value = false;
     }
@@ -694,13 +433,17 @@ const loadNicknames = async () => {
         page_size: nicknamePagination.pageSize,
     };
     loading.value = true;
+    loadError.value = false;
     try {
         const resp = await Api.v1.admin.get.audit.nicknames(params);
         if (revision !== listRequestRevision) return;
         nicknameItems.value = resp.list || [];
         nicknamePagination.itemCount = resp.pager?.total_rows || 0;
+        pending.nickname = nicknamePagination.itemCount;
+        if (stepBack(nicknameItems.value, nicknamePagination)) void loadNicknames();
     } catch {
-        // do nothing
+        // The interceptor reports the reason; the page keeps what it had and offers a retry.
+        if (revision === listRequestRevision) loadError.value = true;
     } finally {
         if (revision === listRequestRevision) loading.value = false;
     }
@@ -713,13 +456,17 @@ const loadAvatars = async () => {
         page_size: avatarPagination.pageSize,
     };
     loading.value = true;
+    loadError.value = false;
     try {
         const resp = await Api.v1.admin.get.audit.avatars(params);
         if (revision !== listRequestRevision) return;
         avatarItems.value = resp.list || [];
         avatarPagination.itemCount = resp.pager?.total_rows || 0;
+        pending.avatar = avatarPagination.itemCount;
+        if (stepBack(avatarItems.value, avatarPagination)) void loadAvatars();
     } catch {
-        // do nothing
+        // The interceptor reports the reason; the page keeps what it had and offers a retry.
+        if (revision === listRequestRevision) loadError.value = true;
     } finally {
         if (revision === listRequestRevision) loading.value = false;
     }
@@ -732,13 +479,16 @@ const loadLogs = async () => {
         page_size: logPagination.pageSize,
     };
     loading.value = true;
+    loadError.value = false;
     try {
         const resp = await Api.v1.admin.get.audit.logs(params);
         if (revision !== listRequestRevision) return;
         logItems.value = resp.list || [];
         logPagination.itemCount = resp.pager?.total_rows || 0;
+        if (stepBack(logItems.value, logPagination)) void loadLogs();
     } catch {
-        // do nothing
+        // The interceptor reports the reason; the page keeps what it had and offers a retry.
+        if (revision === listRequestRevision) loadError.value = true;
     } finally {
         if (revision === listRequestRevision) loading.value = false;
     }
@@ -770,8 +520,12 @@ const loadActiveTab = () => {
 
 const handleCategoryChange = (tab: string) => {
     category.value = tab as typeof category.value;
+    selectedKey.value = '';
+    void router.replace({ query: tab === 'post' ? {} : { tab } });
     if (tab === 'logs') {
         logPagination.page = 1;
+        void loadStatistics();
+        void loadOutcomes();
     } else if (tab === 'nickname') {
         nicknamePagination.page = 1;
     } else if (tab === 'avatar') {
@@ -786,11 +540,14 @@ const handleCategoryChange = (tab: string) => {
 
 const handleTabChange = (tab: string) => {
     activeTab.value = tab;
+    selectedKey.value = '';
     if (category.value === 'comment') {
         commentPagination.page = 1;
+        commentItems.value = [];
         loadComments();
     } else {
         postPagination.page = 1;
+        postItems.value = [];
         loadPosts();
     }
 };
@@ -820,20 +577,27 @@ const handleLogPageChange = (page: number) => {
     loadLogs();
 };
 
+// The person may have moved on while the request was in flight; never supersede the queue they opened.
+const afterDecision = (kind: Exclude<Category, 'logs' | 'columns'>) => {
+    if (category.value === kind) loadActiveTab();
+    else pending[kind] = Math.max(0, pending[kind] - 1);
+};
+
 const approvePost = async (row: AuditPostItem) => {
-    if (!canReview(row)) return;
+    if (!canReview(row)) return false;
     acting.value = true;
     try {
         await Api.v1.admin.post.audit.post({ post_id: row.id, task_id: row.review_task!.id, revision: row.review_task!.revision, action: 'approve' });
-        showReview.value = false;
         window.$message.success(t('adminAudit.msg.approved'));
-        loadPosts();
-    } catch { /* The request interceptor displays stale or reassigned tasks. */ }
+        postItems.value = postItems.value.filter((item) => item !== row);
+        afterDecision('post');
+        return true;
+    } catch { /* The request interceptor displays stale or reassigned tasks. */ return false; }
     finally { acting.value = false; }
 };
 
 const approveComment = async (row: AuditCommentItem) => {
-    if (!canReview(row)) return;
+    if (!canReview(row)) return false;
     acting.value = true;
     try {
         await Api.v1.admin.post.audit.comment({
@@ -842,18 +606,20 @@ const approveComment = async (row: AuditCommentItem) => {
             comment_type: row.comment_type,
             action: 'approve',
         });
-        showReview.value = false;
         window.$message.success(t('adminAudit.msg.approved'));
-        loadComments();
+        commentItems.value = commentItems.value.filter((item) => item !== row);
+        afterDecision('comment');
+        return true;
     } catch {
         // 错误提示由请求拦截器统一处理
+        return false;
     } finally {
         acting.value = false;
     }
 };
 
 const approveNickname = async (row: AuditNicknameItem) => {
-    if (!canReview(row)) return;
+    if (!canReview(row)) return false;
     acting.value = true;
     try {
         await Api.v1.admin.post.audit.nickname({
@@ -862,16 +628,19 @@ const approveNickname = async (row: AuditNicknameItem) => {
             action: 'approve',
         });
         window.$message.success(t('adminAudit.msg.nicknameApproved'));
-        loadNicknames();
+        nicknameItems.value = nicknameItems.value.filter((item) => item !== row);
+        afterDecision('nickname');
+        return true;
     } catch {
         // 错误提示由请求拦截器统一处理
+        return false;
     } finally {
         acting.value = false;
     }
 };
 
 const approveAvatar = async (row: AuditAvatarItem) => {
-    if (!canReview(row)) return;
+    if (!canReview(row)) return false;
     acting.value = true;
     try {
         await Api.v1.admin.post.audit.avatar({
@@ -880,21 +649,15 @@ const approveAvatar = async (row: AuditAvatarItem) => {
             action: 'approve',
         });
         window.$message.success(t('adminAudit.msg.avatarApproved'));
-        loadAvatars();
+        avatarItems.value = avatarItems.value.filter((item) => item !== row);
+        afterDecision('avatar');
+        return true;
     } catch {
         // 错误提示由请求拦截器统一处理
+        return false;
     } finally {
         acting.value = false;
     }
-};
-
-const openReject = (
-    kind: 'post' | 'comment' | 'nickname' | 'avatar',
-    row: AuditPostItem | AuditCommentItem | AuditNicknameItem | AuditAvatarItem
-) => {
-    rejectTarget.value = { kind, row };
-    rejectReason.value = '';
-    showRejectModal.value = true;
 };
 
 const confirmReject = async () => {
@@ -910,39 +673,41 @@ const confirmReject = async () => {
         if (target.kind === 'post') {
             const row = target.row as AuditPostItem;
             await Api.v1.admin.post.audit.post({ post_id: row.id, task_id: row.review_task!.id, revision: row.review_task!.revision, action: 'reject', reason });
-            loadPosts();
+            postItems.value = postItems.value.filter((item) => item !== row);
+            afterDecision('post');
         } else if (target.kind === 'comment') {
             const row = target.row as AuditCommentItem;
             await Api.v1.admin.post.audit.comment({
-            task_id: row.review_task!.id, revision: row.review_task!.revision,
+                task_id: row.review_task!.id, revision: row.review_task!.revision,
                 id: row.id,
                 comment_type: row.comment_type,
                 action: 'reject',
                 reason,
             });
-            loadComments();
+            commentItems.value = commentItems.value.filter((item) => item !== row);
+            afterDecision('comment');
         } else if (target.kind === 'nickname') {
             const row = target.row as AuditNicknameItem;
             await Api.v1.admin.post.audit.nickname({
-            task_id: row.review_task!.id, revision: row.review_task!.revision,
+                task_id: row.review_task!.id, revision: row.review_task!.revision,
                 user_id: row.user_id,
                 action: 'reject',
                 reason,
             });
-            loadNicknames();
+            nicknameItems.value = nicknameItems.value.filter((item) => item !== row);
+            afterDecision('nickname');
         } else {
             const row = target.row as AuditAvatarItem;
             await Api.v1.admin.post.audit.avatar({
-            task_id: row.review_task!.id, revision: row.review_task!.revision,
+                task_id: row.review_task!.id, revision: row.review_task!.revision,
                 user_id: row.user_id,
                 action: 'reject',
                 reason,
             });
-            loadAvatars();
+            avatarItems.value = avatarItems.value.filter((item) => item !== row);
+            afterDecision('avatar');
         }
         window.$message.success(t('adminAudit.msg.rejected'));
-        showRejectModal.value = false;
-        showReview.value = false;
     } catch {
         return false;
     } finally {
@@ -951,217 +716,168 @@ const confirmReject = async () => {
     return true;
 };
 
-const logColumns = computed<DataTableColumns<AuditLogItem>>(() => [
-    {
-        title: 'ID',
-        key: 'id',
-        width: 70,
-    },
-    {
-        title: t('adminAudit.table.postId'),
-        key: 'post_id',
-        width: 90,
-        render: (row) =>
-            row.post_id > 0
-                ? h(
-                      'span',
-                      {
-                          class: 'post-id-link',
-                          onClick: () => openInNewTab(row.post_id),
-                      },
-                      { default: () => `#${row.post_id}` }
-                  )
-                : '-',
-    },
-    {
-        title: t('nav.columns'), key: 'column_id', width: 90,
-        render: row => row.column_id ? h('a', { href: router.resolve({ name: 'columns', query: { view: 'read', id: row.column_id } }).href, target: '_blank', rel: 'noopener noreferrer' }, `#${row.column_id}`) : '-',
-    },
-    {
-        title: t('adminAudit.table.operator'),
-        key: 'operator_name',
-        width: 120,
-        ellipsis: { tooltip: true },
-        render: (row) => row.operator_name || `#${row.operator_id}`,
-    },
-    {
-        title: t('adminAudit.table.action'),
-        key: 'action',
-        width: 100,
-        render: (row) =>
-            h(
-                NTag,
-                {
-                    round: true,
-                    size: 'small',
-                    type: row.action.endsWith('approve')
-                        ? 'success'
-                        : row.action.endsWith('reject')
-                          ? 'warning'
-                          : 'error',
-                },
-                { default: () => actionText(row.action) }
-            ),
-    },
-    {
-        title: t('adminAudit.table.statusChange'),
-        key: 'status',
-        width: 130,
-        render: (row) => `${statusText(row.old_status)} → ${statusText(row.new_status)}`,
-    },
-    {
-        title: t('adminAudit.table.reason'),
-        key: 'reason',
-        ellipsis: { tooltip: true },
-        render: (row) => row.reason || '-',
-    },
-    {
-        title: t('adminAudit.table.time'),
-        key: 'created_on',
-        width: 150,
-        render: (row) => formatTime(row.created_on),
-    },
-]);
+/** One entry point for the inbox: both verdicts resolve to whether the server accepted them. */
+const decide = async (row: AuditRow, action: 'approve' | 'reject', reason: string) => {
+    if (acting.value) return false;
+    const kind = category.value;
+    if (kind === 'logs' || kind === 'columns') return false;
+    if (action === 'reject') {
+        rejectTarget.value = { kind, row };
+        rejectReason.value = reason;
+        return confirmReject();
+    }
+    if (kind === 'post') return approvePost(row as AuditPostItem);
+    if (kind === 'comment') return approveComment(row as AuditCommentItem);
+    if (kind === 'nickname') return approveNickname(row as AuditNicknameItem);
+    return approveAvatar(row as AuditAvatarItem);
+};
 
-onMounted(async () => {
-    loadActiveTab();
+const reviewNote = (row: AuditRow) => {
+    const task = row.review_task;
+    if (!task || task.state !== 'pending') return t('adminAudit.note.done');
+    if (!storeUser.hasPermission('content.review')) return t('adminAudit.note.noPermission');
+    return task.assignee_id ? t('adminAudit.note.assigned', { id: task.assignee_id }) : t('adminAudit.note.unassigned');
+};
+
+const phrases = computed(() => {
+    if (category.value === 'nickname') return [t('adminAudit.phrase.nameWords'), t('adminAudit.phrase.impersonate'), t('adminAudit.phrase.nameAds')];
+    if (category.value === 'avatar') return [t('adminAudit.phrase.avatarUnfit'), t('adminAudit.phrase.avatarCode'), t('adminAudit.phrase.impersonate')];
+    return [t('adminAudit.phrase.ads'), t('adminAudit.phrase.attack'), t('adminAudit.phrase.minors'), t('adminAudit.phrase.privacy'), t('adminAudit.phrase.offTopic'), t('adminAudit.phrase.broken')];
 });
+
+const statusTags = (status: number): NonNullable<ReviewCard['tags']> => status === 0 ? [] : [{ label: statusText(status), tone: status === 1 ? 'accent' : 'red' }];
+const present = (row: AuditRow): ReviewCard => {
+    const task = row.review_task;
+    const key = keyOf(category.value, row);
+    if (category.value === 'post') {
+        const post = row as AuditPostItem;
+        return {
+            key, task, time: post.created_on,
+            name: post.user?.nickname || post.user?.username || `#${post.id}`,
+            username: post.user?.username,
+            avatar: (post.user as { avatar?: string } | undefined)?.avatar,
+            text: post.project ? post.project.title : postSummary(post),
+            label: `#${post.id}`,
+            thumb: post.project?.images[0] ?? post.contents?.find((item) => item.type === 3)?.content,
+            tags: [...statusTags(post.audit_status), ...(post.project ? [{ label: t('adminAudit.project.badge'), tone: 'accent' as const }] : []), ...(post.visibility === 90 ? [] : [{ label: visibilityText(post.visibility) }])],
+            links: [{ label: t('adminAudit.action.viewPost'), href: postHref(post.id) }, ...(post.user?.username ? [{ label: t('adminAudit.action.viewHome'), href: homeHref(post.user.username) }] : [])],
+        };
+    }
+    if (category.value === 'comment') {
+        const comment = row as AuditCommentItem;
+        // For course discussions the same field carries the course id.
+        const course = comment.comment_type >= 2;
+        return {
+            key, task, time: comment.created_on,
+            name: comment.user?.nickname || comment.user?.username || `#${comment.id}`,
+            username: comment.user?.username,
+            text: comment.content || t('adminAudit.noTextContent'),
+            label: `${commentTypeText(comment.comment_type)} #${comment.id}`,
+            thumb: comment.contents?.find((item) => item.type === 3)?.content,
+            tags: [...statusTags(comment.audit_status), ...(comment.comment_type ? [{ label: commentTypeText(comment.comment_type) }] : [])],
+            links: [
+                ...(course ? (storeProfile.profile.coursesEnabled ? [{ label: t('adminAudit.action.viewCourse'), href: router.resolve({ name: 'course', query: { id: comment.post_id } }).href }] : []) : [{ label: t('adminAudit.action.viewPost'), href: postHref(comment.post_id) }]),
+                ...(comment.user?.username ? [{ label: t('adminAudit.action.viewHome'), href: homeHref(comment.user.username) }] : []),
+            ],
+        };
+    }
+    // These rows carry the account's sign-up time; the task knows when the change was requested.
+    const asked = (task as { modified_on?: number } | undefined)?.modified_on || row.created_on;
+    const links = [{ label: t('adminAudit.action.viewHome'), href: homeHref((row as AuditNicknameItem).username) }];
+    if (category.value === 'nickname') {
+        const name = row as AuditNicknameItem;
+        return { key, task, links, time: asked, name: name.nickname || name.username, username: name.username, text: `${name.nickname || t('adminAudit.emptyText')} → ${name.pending_nickname}`, label: t('adminAudit.nicknameChangeRequest') };
+    }
+    const avatar = row as AuditAvatarItem;
+    return { key, task, links, time: asked, name: avatar.username, username: avatar.username, avatar: avatar.avatar, text: avatar.username, label: t('adminAudit.avatarChangeRequest'), thumb: avatar.pending_avatar };
+};
+
+const queue = computed<{ items: AuditRow[]; pager: typeof postPagination; turn: (page: number) => void } | undefined>(() => {
+    switch (category.value) {
+        case 'post': return { items: postItems.value, pager: postPagination, turn: handlePostPageChange };
+        case 'comment': return { items: commentItems.value, pager: commentPagination, turn: handleCommentPageChange };
+        case 'nickname': return { items: nicknameItems.value, pager: nicknamePagination, turn: handleNicknamePageChange };
+        case 'avatar': return { items: avatarItems.value, pager: avatarPagination, turn: handleAvatarPageChange };
+        default: return undefined;
+    }
+});
+const categories = computed(() => categoryKeys.map((key) => ({ value: key, key, label: t(`adminAudit.tab.${key}`), count: (key !== 'logs' && pending[key]) || undefined })));
+/** Roughly how many full-width characters a name takes up, to set it as large as it fits. */
+const nameWidth = (name: string) => [...name].reduce((sum, char) => sum + (char.codePointAt(0)! > 0x2e7f ? 1 : 0.6), 0);
+
+// An empty queue points at the next one that still has work.
+const AuditClear = defineComponent(() => () => {
+    const filtered = ['post', 'comment'].includes(category.value) && activeTab.value !== 'pending';
+    const next = categories.value.find((item) => !!item.count && item.key !== category.value);
+    return h(SEmpty, {
+        title: t(filtered ? 'adminAudit.inbox.nothing' : 'adminAudit.inbox.clear'),
+        description: t(filtered ? 'adminAudit.inbox.nothingHint' : next ? 'adminAudit.inbox.elsewhere' : 'adminAudit.inbox.clearHint'),
+    }, filtered || !next ? {} : { action: () => h(SButton, { variant: 'prominent', size: 'lg', onClick: () => handleCategoryChange(next.key) }, () => t('adminAudit.inbox.goTo', { name: next.label, count: next.count })) });
+});
+
+const logTone = (row: AuditLogItem) => row.action.endsWith('approve') ? 'good' : row.action.endsWith('reject') ? 'bad' : 'plain';
+// Automatic review writes its decisions without an operator.
+const operatorName = (row: AuditLogItem) => row.operator_name || (row.operator_id ? `#${row.operator_id}` : t('adminAudit.task.system'));
+const personName = (id: number) => id === storeUser.userInfo.id ? t('adminAudit.task.me') : logItems.value.find((row) => row.operator_id === id)?.operator_name || `#${id}`;
+const logDays = computed(() => {
+    const days: { date: string; rows: AuditLogItem[] }[] = [];
+    for (const row of logItems.value) {
+        const date = formatTime(row.created_on).slice(0, 10);
+        if (days[days.length - 1]?.date === date) days[days.length - 1].rows.push(row);
+        else days.push({ date, rows: [row] });
+    }
+    return days;
+});
+
+async function refreshCounts() {
+    const one = { page: 1, page_size: 1 };
+    const readers: Record<keyof typeof pending, () => Promise<number>> = {
+        post: async () => (await Api.v1.admin.get.audit.posts({ status: 0, ...one })).pager?.total_rows || 0,
+        comment: async () => (await Api.v1.admin.get.audit.comments({ status: 0, ...one })).pager?.total_rows || 0,
+        nickname: async () => (await Api.v1.admin.get.audit.nicknames(one)).pager?.total_rows || 0,
+        avatar: async () => (await Api.v1.admin.get.audit.avatars(one)).pager?.total_rows || 0,
+        columns: async () => (await listColumnReviews(1)).total,
+    };
+    await Promise.allSettled((Object.keys(readers) as (keyof typeof pending)[]).map(async (key) => {
+        // The open queue reports its own, fresher total.
+        const listed = () => key === category.value && (activeTab.value === 'pending' || !['post', 'comment'].includes(key));
+        if (listed()) return;
+        const total = await readers[key]();
+        if (!listed()) pending[key] = total;
+    }));
+}
+const refresh = () => {
+    loadActiveTab();
+    void refreshCounts();
+    if (category.value === 'logs') { void loadStatistics(); void loadOutcomes(); }
+};
+
+onMounted(refresh);
 </script>
 
-<style lang="less" scoped>
-.setting-card {
-    margin-top: -1px;
-    border-radius: 0;
-}
+<style>
+.s-page.rv-page { max-width: none; padding: 0; } .rv-help { color: var(--label-2); font: var(--text-subhead); line-height: 1.65; }
+.rv-bench { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: var(--view-h-full); min-height: 540px; } .rv-bench.is-records { display: block; height: auto; }
+.rv-top { display: flex; align-items: flex-end; gap: 24px; padding: clamp(8px, 1.6vw, 24px) var(--gutter) 0; border-bottom: 1px solid var(--label); } .rv-tools { display: flex; flex: none; margin: 0 -12px 8px auto; } .rv-top .s-btn { font-size: 24px; }
+.rv-cats.s-seg { min-width: 0; gap: clamp(20px, 2.9vw, 48px); } .rv-cats.s-seg:lang(en), :lang(en) .rv-cats.s-seg { gap: clamp(20px, 2.2vw, 40px); } .rv-cats.s-seg button { align-items: flex-start; gap: 6px; min-height: 0; padding: 4px 0 16px; font: 800 clamp(2.25rem, 4.1vw, 4.25rem) / 1.1 var(--font-display); letter-spacing: -0.045em; } .rv-cats.s-seg:lang(en) button, :lang(en) .rv-cats.s-seg button { font-size: clamp(2rem, 2.75vw, 3rem); } .rv-cats.s-seg small { align-self: flex-start; margin: 0.3em 0 0; font: 700 clamp(1rem, 1.5vw, 1.5rem) / 1 var(--font-display); letter-spacing: 0; } .rv-cats .s-seg-thumb::after { height: 6px; }
 
-.status-tabs {
-    margin-top: 8px;
-}
+.rv-project { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); } .rv-project > h2 { font: 800 clamp(2.25rem, 9.2cqi, 5.5rem) / 1.06 var(--font-display); letter-spacing: -0.05em; } .rv-project + .rv-content { margin-top: 28px; } .rv-project .md-editor-preview { font-size: 1.25rem; }
+/* The requested name or face is the picture; what it replaces stays small beside it. */
+.rv-swap small, .rv-swap figcaption { display: block; color: var(--label-2); font: 500 1rem / 1.5 var(--font); } .rv-swap.is-name { display: grid; align-content: space-between; gap: 40px; min-height: 100%; } .rv-swap.is-name p > span { display: block; overflow-wrap: anywhere; font: 600 clamp(1.5rem, 5cqi, 2.5rem) / 1.2 var(--font-display); letter-spacing: -0.03em; } .rv-swap.is-name .is-new > span { width: fit-content; max-width: 100%; padding: 0 0.04em; font-size: clamp(2.75rem, calc(96cqi / var(--n)), 13rem); font-weight: 800; line-height: 1.16; letter-spacing: -0.05em; background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0.42em no-repeat; animation: rv-level 900ms var(--tide) 160ms backwards; } @keyframes rv-level { from { background-size: 0% 0.42em; } }
+.rv-swap.is-avatar { display: flex; align-items: flex-end; gap: clamp(20px, 5cqi, 56px); } .rv-swap figure { display: grid; gap: 14px; min-width: 0; } .rv-swap .s-image { width: clamp(72px, 16cqi, 132px); aspect-ratio: 1; border-radius: 50%; } .rv-swap .is-new .s-image { width: min(70cqi, 100dvh - 430px); min-width: 200px; } .rv-swap .is-new figcaption { color: var(--label); font-weight: 600; }
 
-.audit-cards {
-    margin-top: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+/* Records: the totals fill a plane, then one line per decision. */
+.rv-stats { display: grid; grid-template-columns: 1.15fr 1.15fr 1fr; gap: 32px clamp(28px, 5vw, 88px); padding: clamp(28px, 3.6vw, 56px) var(--gutter) clamp(32px, 4vw, 64px); background: var(--accent); } .rv-outcome { display: flex; flex-direction: column; align-items: stretch; min-width: 0; } .rv-outcome > .s-btn { align-self: flex-start; margin-top: 16px; } .rv-outcome h3 { font: var(--text-title-3); letter-spacing: -0.01em; }
+.rv-big { display: flex; align-items: baseline; gap: 12px; font: 600 1rem / 1.4 var(--font); } .rv-big .lift { flex: none; } .rv-big b { display: block; padding-right: 0.07em; font: 800 clamp(5.5rem, 13.5vw, 12.5rem) / 1 var(--font-display); letter-spacing: -0.065em; } .rv-bar { height: 5px; margin-top: 10px; background: linear-gradient(var(--label), var(--label)) 0 100% / 100% 1px no-repeat; } .rv-bar i { display: block; height: 100%; background: var(--label); transform-origin: 0 50%; animation: s-draw 1100ms var(--tide) calc(200ms + var(--i, 0) * 90ms) both; transition: width 620ms var(--tide); } .rv-rest { margin-top: 12px; font: 500 1rem / 1.5 var(--font); } .rv-rest b { margin-right: 8px; font: 750 1.5rem / 1.2 var(--font-display); }
+.rv-late li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding-top: 12px; font: 600 1rem / 1.4 var(--font); } .rv-late .rv-bar { grid-column: 1 / -1; margin-top: 6px; }
+.rv-log { padding: 0 var(--gutter) 120px; } .rv-log-wait { display: grid; gap: 12px; padding: 48px 0; } .rv-day { display: grid; grid-template-columns: var(--q, clamp(220px, 27vw, 400px)) minmax(0, 1fr); padding-top: clamp(36px, 4.4vw, 72px); } .rv-day > h2 { position: sticky; top: calc(var(--nav-h) + 20px); align-self: start; font: 800 clamp(3.5rem, 7.4vw, 7rem) / 0.95 var(--font-display); letter-spacing: -0.06em; font-variant-numeric: tabular-nums; } .rv-day > h2 small { display: block; margin-top: 10px; color: var(--label-2); font: 600 1rem / 1.4 var(--font); letter-spacing: 0; }
+.rv-log ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--label); } .rv-log li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: baseline; gap: 4px 20px; padding: 18px 0; border-bottom: 1px solid var(--line); } .rv-log li p:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; } .rv-log li b { font: 650 1.1875rem / 1.4 var(--font-display); letter-spacing: -0.015em; } .rv-log time, .rv-log-sub { color: var(--label-2); font: var(--text-subhead); font-variant-numeric: tabular-nums; } .rv-log-sub span { margin-left: 16px; } .rv-log-reason { margin-top: 4px; color: var(--label-2); font: var(--text-callout); } .rv-log .s-pages { justify-content: flex-start; margin-left: var(--q, clamp(220px, 27vw, 400px)); padding-top: 28px; }
 
-    .audit-empty {
-        padding: 24px 0;
-    }
-
-    .audit-card {
-        border: 1px solid rgba(128, 128, 128, 0.18);
-        border-radius: 6px;
-        padding: 12px 14px;
-        cursor: pointer;
-        transition: border-color 0.2s, box-shadow 0.2s;
-
-        &:hover {
-            border-color: rgba(24, 160, 88, 0.4);
-            box-shadow: 0 1px 6px rgba(24, 160, 88, 0.12);
-        }
-
-        .audit-card-head {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-
-            .audit-card-id {
-                font-weight: 600;
-                color: #18a058;
-            }
-
-            .audit-card-time {
-                margin-left: auto;
-                font-size: 12px;
-                opacity: 0.65;
-            }
-        }
-
-        .audit-card-summary {
-            margin: 8px 0;
-            font-size: 14px;
-            line-height: 1.6;
-            opacity: 0.9;
-            display: -webkit-box;
-            -webkit-line-clamp: 3;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-
-        .nickname-change-wrap {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-
-            .nickname-old {
-                opacity: 0.6;
-                text-decoration: line-through;
-            }
-
-            .nickname-arrow {
-                opacity: 0.5;
-            }
-
-            .nickname-new {
-                color: #18a058;
-                font-weight: 600;
-            }
-        }
-
-        .avatar-change-wrap {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-
-            .nickname-arrow {
-                opacity: 0.5;
-            }
-        }
-
-        .audit-card-foot {
-            display: flex;
-            align-items: center;
-
-            .audit-card-author {
-                flex: 1;
-                font-size: 13px;
-                opacity: 0.7;
-            }
-        }
-    }
-
-    .audit-card-pager {
-        display: flex;
-        justify-content: center;
-        margin-top: 6px;
-    }
-}
-
-.reject-modal-body {
-    padding: 8px 0;
-}
-
-.audit-project {
-    h2 { margin: 0 0 12px; }
-
-    .audit-project-images {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin: 16px 0;
-    }
-
-    :deep(.md-editor) { --md-bk-color: transparent; }
-    :deep(.md-editor-preview-wrapper) { padding: 12px 0; }
-    a { overflow-wrap: anywhere; }
-}
-
-.post-id-link {
-    color: #18a058;
-    cursor: pointer;
-
-    &:hover {
-        text-decoration: underline;
-    }
+@media (max-width: 1180px) { .rv-swap .is-new .s-image { width: min(64cqi, 100dvh - 540px); } }
+@media (max-width: 821px) {
+    .s-page.rv-page { padding-bottom: calc(var(--tabbar-h) + 40px + var(--safe-b)); } .rv-bench { display: block; height: auto; min-height: 0; } .rv-top { flex-direction: column-reverse; align-items: stretch; gap: 0; padding-top: calc(8px + var(--safe-t)); } .rv-cats.s-seg { gap: 24px; max-width: none; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); } .rv-cats.s-seg button { padding-bottom: 12px; font-size: 2.75rem; } .rv-cats.s-seg small { font-size: 1.125rem; } .rv-tools { margin-bottom: 4px; }
+    .rv-swap.is-name { gap: 28px; min-height: 0; } .rv-swap.is-avatar { align-items: flex-end; gap: 18px; } .rv-swap .is-new .s-image { width: 68cqi; }
+    .rv-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 20px; } .rv-stats > :last-child { grid-column: 1 / -1; } .rv-big { gap: 4px; } .rv-big b { font-size: 5.5rem; }
+    .rv-day { grid-template-columns: minmax(0, 1fr); gap: 16px; } .rv-day > h2 { position: static; } .rv-log { padding-bottom: 20px; } .rv-log li { grid-template-columns: 52px minmax(0, 1fr); gap: 2px 12px; } .rv-log-sub { grid-column: 2; } .rv-log .s-pages { margin-left: 0; }
 }
 </style>

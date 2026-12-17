@@ -22,14 +22,21 @@ const syntax = HighlightStyle.define([
 ]);
 
 const theme = EditorView.theme({
-    '&': { fontSize: '14px' },
-    '.cm-scroller': { minHeight: '10em', maxHeight: 'min(40vh, 24em)' },
-    '.cm-gutters': { backgroundColor: 'var(--sql-gutter)', color: 'var(--sql-comment)', borderColor: 'var(--sql-border)' },
+    '&': { color: 'var(--label)', backgroundColor: 'transparent', fontSize: '16px' },
+    '&.cm-focused': { outline: 'none' },
+    '.cm-scroller': { minHeight: '10em', maxHeight: 'min(40vh, 24em)', fontFamily: 'var(--font-mono)', lineHeight: '1.65' },
+    '.cm-content': { padding: '12px 0', caretColor: 'var(--label)' },
+    '.cm-line': { padding: '0 16px' },
+    '.cm-gutters': { backgroundColor: 'var(--sql-gutter)', color: 'var(--sql-comment)', border: '0' },
     '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--sql-active-line)' },
-    '.cm-cursor': { borderLeftColor: 'currentColor' },
-    '.cm-content': { caretColor: 'currentColor' },
-    '.cm-focused': { outline: 'none' },
-});
+    '.cm-cursor': { borderLeft: '2px solid var(--label)' },
+    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--accent)' },
+    '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--accent)' },
+    '.cm-tooltip': { border: '0', borderRadius: '0', backgroundColor: 'var(--surface)', boxShadow: 'var(--shadow-3)', overflow: 'hidden' },
+    '.cm-tooltip-autocomplete > ul > li': { padding: '5px 10px !important', fontFamily: 'var(--font-mono)' },
+    '.cm-tooltip-autocomplete > ul > li[aria-selected]': { color: 'var(--on-accent)', backgroundColor: 'var(--accent)' },
+    '.cm-panels': { color: 'var(--label)', backgroundColor: 'var(--surface-2)' },
+}, { dark: false });
 
 onMounted(() => {
     if (!editor.value) return;
@@ -58,33 +65,8 @@ watch(model, (value) => {
 onBeforeUnmount(() => view?.destroy());
 </script>
 
-<style scoped>
-.sql-editor {
-    --sql-border: #d7d7d7;
-    --sql-gutter: #f7f7f7;
-    --sql-active-line: #80808014;
-    --sql-keyword: #732f95;
-    --sql-string: #1b6647;
-    --sql-literal: #944514;
-    --sql-comment: #666;
-    border: 1px solid var(--sql-border);
-    border-radius: 4px;
-    overflow: hidden;
-}
-
-.sql-editor:focus-within {
-    border-color: #639782;
-}
-
-@media (prefers-color-scheme: dark) {
-    .sql-editor {
-        --sql-border: #484848;
-        --sql-gutter: #222;
-        --sql-active-line: #ffffff12;
-        --sql-keyword: #d8abef;
-        --sql-string: #94d7b1;
-        --sql-literal: #efb787;
-        --sql-comment: #aaa;
-    }
-}
+<style>
+/* Ruled above and below; focus runs an ink line along the bottom. */
+.sql-editor { --sql-keyword: var(--mint-700); --sql-string: var(--blue); --sql-literal: var(--orange); --sql-comment: var(--label-3); --sql-gutter: var(--surface); --sql-active-line: color-mix(in srgb, var(--accent) 24%, transparent); padding-bottom: 3px; overflow: hidden; border-top: 1px solid var(--label); border-bottom: 1px solid var(--line-strong); background: linear-gradient(var(--label), var(--label)) 0 100% / 0% 3px no-repeat; transition: background-size 560ms var(--tide); }
+.sql-editor:focus-within { background-size: 100% 3px; }
 </style>

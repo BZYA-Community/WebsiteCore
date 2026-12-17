@@ -59,12 +59,11 @@ async function main() {
 
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const profileTab = label => page.locator('.profile-tabs-wrap .n-tabs-tab').filter({ hasText: new RegExp(`^${label}$`) });
+    const profileTab = label => page.locator('.me-tabs').getByRole('tab', { name: label, exact: true });
     const rows = page.locator('.author-column-row');
     async function settled() {
       await page.waitForLoadState('networkidle');
-      await expect(page.locator('.n-spin-body:visible')).toHaveCount(0);
-      await expect(page.locator('.n-spin-content--spinning')).toHaveCount(0);
+      await expect(page.locator('main [aria-busy="true"]:visible')).toHaveCount(0);
     }
     async function identity(token, target) {
       await page.goto(fixture.base + '/v1/');
@@ -76,18 +75,18 @@ async function main() {
     await expect(rows).toHaveCount(20);
     await settled();
     await page.screenshot({ path: path.join(output, 'profile-public-articles.png'), fullPage: false });
-    await page.locator('.author-columns .n-pagination-item').filter({ hasText: /^2$/ }).click();
+    await page.locator('.author-columns .s-pages').getByRole('button', { name: '2', exact: true }).click();
     await expect(rows).toHaveCount(Math.min(20, operatorArticleCount + 1));
     checks++;
     await profileTab('合集').click();
     await expect(rows).toHaveCount(20);
     await settled();
     await page.screenshot({ path: path.join(output, 'profile-public-collections.png'), fullPage: false });
-    await page.locator('.author-columns .n-pagination-item').filter({ hasText: /^2$/ }).click();
+    await page.locator('.author-columns .s-pages').getByRole('button', { name: '2', exact: true }).click();
     await expect(rows).toHaveCount(Math.min(20, operatorCollectionCount + 1));
     checks++;
     await rows.getByRole('link').first().click();
-    await expect(page.locator('article > h1')).toHaveText(collections[0].title);
+    await expect(page.locator('.col-title h1')).toHaveText(collections[0].title);
     checks++;
 
     await page.goto(`${fixture.base}/#/u?s=${fixture.names.a}`);
@@ -142,11 +141,11 @@ async function main() {
 
     await page.route('**/v1/columns?**', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 50000, msg: 'Temporary test failure' }) }));
     await profileTab('专栏').click();
-    await expect(page.locator('.author-columns .n-alert')).toBeVisible();
+    await expect(page.locator('.author-columns-error')).toBeVisible();
     await page.unroute('**/v1/columns?**');
     await page.locator('.author-columns').getByRole('button', { name: '重试', exact: true }).click();
     await expect(rows).toHaveCount(Math.min(20, authorArticleCount));
-    await expect(page.locator('.author-columns .n-alert')).toHaveCount(0);
+    await expect(page.locator('.author-columns-error')).toHaveCount(0);
     await profileTab('合集').click();
     await expect(rows.filter({ hasText: ownerCollectionTitle })).toHaveCount(1);
     await expect(page.getByText('Temporary test failure', { exact: true })).toHaveCount(0);
@@ -164,12 +163,12 @@ async function main() {
     const search = page.getByPlaceholder('搜索合集名称或简介'), results = page.locator('.column-row');
     async function searchFor(keyword) {
       await search.fill(keyword);
-      await page.getByRole('button', { name: '搜索合集', exact: true }).click();
+      await search.press('Enter');
       await settled();
     }
     await searchFor(intro);
     await expect(results).toHaveCount(20);
-    await page.locator('.n-pagination-item').filter({ hasText: /^2$/ }).click();
+    await page.locator('.s-pages').getByRole('button', { name: '2', exact: true }).click();
     await expect(results).toHaveCount(1);
     checks++;
     await searchFor(collections[0].title);

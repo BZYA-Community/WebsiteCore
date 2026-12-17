@@ -4,6 +4,8 @@
  * 新增 namespace JSON 后需在此登记。
  */
 import type common from '../locales/zh-CN/common.json';
+import type home from '../locales/zh-CN/home.json';
+import type shell from '../locales/zh-CN/shell.json';
 import type nav from '../locales/zh-CN/nav.json';
 import type sidebar from '../locales/zh-CN/sidebar.json';
 import type project from '../locales/zh-CN/project.json';
@@ -26,6 +28,8 @@ import type identity from '../locales/zh-CN/identity.json';
 declare module 'vue-i18n' {
   interface DefineLocaleMessage {
     common: typeof common;
+    home: typeof home;
+    shell: typeof shell;
     nav: typeof nav;
     sidebar: typeof sidebar;
     project: typeof project;

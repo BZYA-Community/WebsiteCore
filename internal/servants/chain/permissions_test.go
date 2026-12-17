@@ -103,13 +103,13 @@ func TestEveryProtectedRouteHasPolicy(t *testing.T) {
 		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
 		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove",
 		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink", "POST /v1/user/github/avatar",
-		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink",
-		"GET /v1/user/irc", "POST /v1/user/irc/start", "POST /v1/user/irc/finish", "POST /v1/user/irc/unlink"} {
+		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink"} {
 		found[route] = true
 		if !routeRules[route].Login {
 			t.Errorf("account route does not require login: %s", route)
 		}
 	}
+	found["GET /v1/event/calendar"] = true
 	for _, route := range []string{"GET /v1/admin/ops", "POST /v1/admin/ops/cache/refresh", "POST /v1/admin/ops/sql"} {
 		found[route] = true
 		if rule := routeRules[route]; !rule.Login || !rule.OperatorOnly {

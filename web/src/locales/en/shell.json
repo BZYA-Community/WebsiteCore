@@ -1,0 +1,14 @@
+{
+  "discover": "Discover",
+  "mine": "You",
+  "manage": "Manage",
+  "searchOpen": "Search",
+  "searchPlaceholder": "Search posts, topics or people",
+  "searchFor": "Search “{q}”",
+  "searchTopics": "Topics",
+  "searchUsers": "People",
+  "searchPages": "Go to",
+  "searchEmpty": "Type to search all of Starisle",
+  "skip": "Skip to content",
+  "mainNav": "Main navigation"
+}

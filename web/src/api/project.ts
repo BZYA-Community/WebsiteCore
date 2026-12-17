@@ -39,6 +39,8 @@ export interface CreateProjectInput {
   intro?: string;
   images?: string[];
   tags?: string[];
+  /** The team-up post this project grows out of. */
+  team_post_id?: number;
 }
 
 export const getProjects = (params: {

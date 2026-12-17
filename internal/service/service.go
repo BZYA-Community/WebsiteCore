@@ -66,9 +66,6 @@ func newService() ([]Service, error) {
 		if err := conf.CodebergOAuthSetting.LoadClientSecret(); err != nil {
 			logrus.WithError(err).Warn("Codeberg OAuth is unavailable")
 		}
-		if err := conf.IRCLoginSetting.LoadPassword(); err != nil {
-			logrus.WithError(err).Warn("Libera.Chat login is unavailable")
-		}
 		if err := githubnet.Configure(conf.GitHubNetworkSetting); err != nil {
 			return nil, err
 		}

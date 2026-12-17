@@ -104,7 +104,6 @@ func setupSetting(suite []string, noDefault bool) error {
 		"account_security":  &AccountSecuritySetting,
 		"github_oauth":      &GitHubOAuthSetting,
 		"codeberg_oauth":    &CodebergOAuthSetting,
-		"irc_login":         &IRCLoginSetting,
 		"github_network":    &GitHubNetworkSetting,
 		"uploads":           &UploadSetting,
 		"ai_moderation":     AIModerationSetting,

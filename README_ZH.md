@@ -45,6 +45,8 @@ WebsiteCore 是一个自托管的微社区/论坛系统：Go 后端（Gin + GORM
 - **站内私信（B站式）**：消息中心 = 会话列表（系统联系人置顶）+ 独立聊天窗；已读/未读、历史分页、按身份组控制私信权限
 - **系统通知会话**：关注 / 评论 / 回复 / 审核 / 管理通知统一归入「系统通知」会话，可跳转到帖子与用户主页
 - **课程与长文**：课程分组、播放量、签名播放、Markdown 长文、话题标签、热搜趋势
+- **一起做事**：动态里可以发投票、求助（可采纳回答）和招募队友，与正文走同一套审核；组好的队伍可以直接变成项目，项目有进展时间线，并自动同步 GitHub / Codeberg 的新版本
+- **活动与每周精选**：活动可报名、会提醒、能加进手机日历；每周自动整理一期精选草稿，由编辑确认后发布
 - **关注与可见性**：单向关注、帖子可见性分级（公开 / 关注可见 / 私密）
 - **可插拔特性**：存储（LocalOSS/阿里OSS）、搜索（Meilisearch 或 SQL 直查回退）、数据库（PostgreSQL）等均通过 `Features` 开关装配
 
@@ -53,7 +55,7 @@ WebsiteCore 是一个自托管的微社区/论坛系统：Go 后端（Gin + GORM
 | 层 | 技术 |
 | --- | --- |
 | 后端 | Go · Gin · GORM · Redis(rueidis) · go-mir(接口代码生成) · golang-migrate(数据库迁移) |
-| 前端 | Vue 3 · Vite · Naive UI · Pinia · vue-i18n(国际化) · vue-advanced-chat(私信) · md-editor-v3(长文) · Artplayer |
+| 前端 | Vue 3 · Vite · Reka UI · Pinia · vue-i18n(国际化) · md-editor-v3(长文) · Artplayer |
 | 依赖服务 | PostgreSQL · Redis · Meilisearch(可选) |
 
 ## 快速开始
@@ -161,6 +163,8 @@ cd web && npm run i18n:check   # 语言包校验(缺失/未使用/中英结构�
 ## 开源协议
 
 [MIT](LICENSE)
+
+Design by [jmr](https://github.com/jiangmuran)
 
 <br>
 

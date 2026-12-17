@@ -33,7 +33,7 @@ def main(args):
             raise AssertionError("Preview API request failed")
         return result.get("data")
 
-    token = api("POST", "/v1/auth/login", {"username": accounts["MemberUsername"], "password": accounts["OperatorPassword"]})["token"]
+    token = api("POST", "/v1/auth/login", {"username": accounts["MemberUsername"], "password": accounts.get("MemberPassword", accounts["OperatorPassword"])})["token"]
     checks = []
 
     def check(name, condition):
@@ -51,13 +51,11 @@ def main(args):
             page.screenshot(path=str(output / "overflow.png"), full_page=True)
         check(name, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
         if page.viewport_size["width"] > 821:
-            page.locator('.sidebar-wrap').wait_for()
-            check(name + "; sidebar stays visible and clear of content", page.evaluate("""() => {
-                const sidebar = document.querySelector('.sidebar-wrap').getBoundingClientRect();
-                const content = document.querySelector('.content-wrap').getBoundingClientRect();
-                const rightbar = document.querySelector('.rightbar-wrap')?.getBoundingClientRect();
-                return sidebar.left >= 0 && sidebar.right <= content.left + 1 &&
-                    (!rightbar || (rightbar.left >= content.right - 1 && rightbar.right <= innerWidth));
+            page.locator('.nav').wait_for()
+            check(name + "; navigation stays visible and clear of content", page.evaluate("""() => {
+                const nav = document.querySelector('.nav').getBoundingClientRect();
+                const content = document.querySelector('.s-page').getBoundingClientRect();
+                return nav.top === 0 && nav.left >= 0 && nav.right <= innerWidth && content.top + scrollY >= nav.height - 1 && content.right <= innerWidth;
             }"""))
 
     screenshots = []
@@ -74,9 +72,8 @@ def main(args):
                 const rect = document.querySelector(selector).getBoundingClientRect();
                 return [rect.x, rect.width];
             };
-            const style = getComputedStyle(document.querySelector('.app-container'));
-            return {content: bounds('.content-wrap'), sidebar: bounds('.sidebar-wrap'),
-                rightbar: bounds('.rightbar-wrap'), font: style.fontFamily,
+            const style = getComputedStyle(document.querySelector('.app'));
+            return {content: bounds('.s-page'), nav: bounds('.nav'), font: style.fontFamily,
                 background: getComputedStyle(document.body).backgroundColor};
         }"""
         home_style = page.evaluate(shell_style)
@@ -85,21 +82,20 @@ def main(args):
         page.goto(f"{base}/#/courses", wait_until="networkidle")
         page.locator(f'.subcategory-link[href*="category={fixtures["category"]}"]').wait_for()
         check("Catalog preserves the home page columns, font and background", page.evaluate(shell_style) == home_style)
-        # Wait for the existing menu's color transition after hash navigation.
-        accent_matches = "getComputedStyle(document.querySelector('.major-nav a.active')).color === getComputedStyle(document.querySelector('.n-menu-item-content--selected .n-menu-item-content-header')).color"
-        page.wait_for_function(accent_matches)
-        check("Catalog accent matches the existing selected sidebar item", page.evaluate(accent_matches))
+        check("Catalog marks the current category for assistive technology", page.locator('.major-nav a[aria-current="page"]').inner_text() == "全部分类")
+        check("Catalog opens with one featured course", page.locator(".course-feature").count() == 1)
+        check("Course shelves scroll sideways and snap", page.locator(".course-shelf-track").first.evaluate("node => getComputedStyle(node).overflowX === 'auto' && getComputedStyle(node).scrollSnapType.startsWith('x')"))
         check("Catalog exposes major categories and subcategory links", page.locator(".major-section").count() >= 1)
         check("Learner catalog hides edit controls", page.get_by_role("button", name="管理课程", exact=True).count() == 0)
         no_overflow(page, "1366px category catalog has no horizontal overflow")
         page.screenshot(path=str(output / "catalog-desktop-zh.png"), full_page=True)
         screenshots.append("catalog-desktop-zh.png")
-        direct_link = page.locator('.subcategory-link[href*="course="]').first
+        direct_link = page.locator('.course-card a[href*="course="]').first
         if direct_link.count():
             title = direct_link.locator("strong").inner_text()
             direct_link.click()
-            page.locator(".course-outline h3").first.wait_for()
-            check("Existing direct course keeps its named entry and outline", page.locator(".course-outline h3").first.inner_text() == title)
+            page.locator(".course-outline .outline-title").first.wait_for()
+            check("Existing direct course keeps its named entry and outline", page.locator(".course-outline .outline-title").first.text_content() == title)
             page.screenshot(path=str(output / "direct-course-desktop-zh.png"), full_page=True)
             screenshots.append("direct-course-desktop-zh.png")
             page.goto(f"{base}/#/courses", wait_until="networkidle")
@@ -118,13 +114,13 @@ def main(args):
         page.go_forward(wait_until="networkidle")
         page.wait_for_url(f"**lesson={fixtures['lessons'][0]['id']}")
         page.reload(wait_until="networkidle")
-        check("Reload keeps the chosen lesson", page.locator("h1").inner_text() == fixtures["lessons"][0]["title"])
+        check("Reload keeps the chosen lesson", page.locator("h1").text_content() == fixtures["lessons"][0]["title"])
         page.locator(".watch-screen").wait_for()
         check("Catalog lesson opens dedicated player page", page.locator(".watch-screen").is_visible())
         check("Watch page inherits the site font", page.locator('.course-watch').evaluate("node => getComputedStyle(node).fontFamily") == home_style["font"])
         page.goto(f"{base}/#/course?id={fixtures['course']}", wait_until="networkidle")
         page.wait_for_url(f"**lesson={fixtures['lessons'][0]['id']}")
-        check("Legacy course link selects first lesson", page.locator("h1").inner_text() == fixtures["lessons"][0]["title"])
+        check("Legacy course link selects first lesson", page.locator("h1").text_content() == fixtures["lessons"][0]["title"])
         check("Lesson outline has two real links", page.locator(".lesson-playlist a").count() == 2)
         check("Learner watch has no management controls", page.get_by_text("管理课节", exact=True).count() == 0)
         page.wait_for_function("document.querySelector('video')?.readyState >= 1")
@@ -140,27 +136,34 @@ def main(args):
         page.get_by_role("button", name="下一节", exact=True).click()
         page.wait_for_url(f"**lesson={fixtures['lessons'][1]['id']}")
         page.wait_for_function("document.querySelector('video')?.readyState >= 1")
-        check("Next lesson updates heading", page.locator("h1").inner_text() == fixtures["lessons"][1]["title"])
+        check("Next lesson updates heading", page.locator("h1").text_content() == fixtures["lessons"][1]["title"])
         check("Lesson switch destroys old player", page.locator("video").count() == 1 and page.locator("video").get_attribute("src") != first_src)
         check("Last lesson disables next", page.get_by_role("button", name="下一节", exact=True).is_disabled())
         page.get_by_role("button", name="上一节", exact=True).click()
         page.wait_for_url(f"**lesson={fixtures['lessons'][0]['id']}")
         check("Previous lesson returns correctly", page.locator(".lesson-playlist a[aria-current=true]").inner_text().find(fixtures["lessons"][0]["title"]) >= 0)
-        page.get_by_role("tab", name="课程介绍", exact=True).focus()
+        page.get_by_role("button", name="课程介绍", exact=True).focus()
         page.keyboard.press("ArrowRight")
-        check("Tabs support keyboard navigation", page.get_by_role("tab", name="课节资料 (2)", exact=True).get_attribute("aria-selected") == "true")
+        page.wait_for_function("document.querySelector('.watch-sections [aria-current]')?.textContent === '课节资料 (2)'")
+        # The page glides there; wait until the section has arrived under the navigation.
+        page.wait_for_function("(() => { const top = document.querySelector('#course-panel-attachments').getBoundingClientRect().top; return top >= 0 && top < innerHeight * .4; })()")
+        check("Section navigation supports the keyboard", page.evaluate("document.activeElement.textContent") == "课节资料 (2)")
         check("Materials belong to selected lesson", page.locator(".file-list li").count() == 2)
         downloads = []
         context.on("page", lambda tab: tab.on("download", lambda download: downloads.append(download)))
         page.locator(".file-list li").filter(has_text="course-notes.txt").get_by_role("button").click()
         deadline = time.monotonic() + 15
         while not downloads and time.monotonic() < deadline:
+            # Storage on another origin goes through the outgoing-link page first.
+            warning = next((tab for tab in context.pages if "#/external-link" in tab.url), None)
+            if warning and warning.locator(".external-link-actions .is-prominent").count():
+                warning.locator(".external-link-actions .is-prominent").click()
             page.wait_for_timeout(100)
         check("Attachment opens a browser download", len(downloads) == 1)
         check("Attachment download uses the lesson display filename", downloads[0].suggested_filename == "course-notes.txt")
         download_path = Path(downloads[0].path())
         check("Downloaded handout contains real text", "WebsiteCore 体验课程讲义" in download_path.read_text(encoding="utf-8"))
-        page.get_by_role("tab", name="课程问答", exact=True).click()
+        page.get_by_role("button", name="课程问答", exact=True).click()
         page.get_by_placeholder("写下你的课程问题…").wait_for()
         check("Moderation notice remains visible", page.get_by_text("所有问题和回复均需审核，通过后对外可见。", exact=True).is_visible())
         question = fixtures.get("question")
@@ -174,11 +177,15 @@ def main(args):
             fixtures["question"] = question
             fixture_path.write_text(json.dumps(fixtures, ensure_ascii=False, indent=2), encoding="utf-8")
         page.get_by_text(question, exact=True).wait_for()
-        check("Own pending question is visible", page.locator(".comment-item").filter(has_text=question).get_by_text("审核中", exact=True).is_visible())
+        check("Own pending question is visible", page.locator(".course-comment").filter(has_text=question).get_by_text("审核中", exact=True).is_visible())
         page.set_viewport_size({"width": 390, "height": 844})
-        page.get_by_role("tab", name="课程介绍", exact=True).click()
+        page.get_by_role("button", name="课程介绍", exact=True).click()
         no_overflow(page, "390px Chinese watch has no horizontal overflow")
-        check("Mobile playlist remains reachable", page.locator(".lesson-sidebar").is_visible())
+        check("Mobile playlist remains reachable", page.locator(".lesson-playlist a").first.is_visible())
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_function("window.scrollY > 0 && Math.abs(document.querySelector('.player-stage').getBoundingClientRect().top) <= 1")
+        check("Mobile player stays pinned while the page scrolls", True)
+        page.evaluate("window.scrollTo(0, 0)")
         page.screenshot(path=str(output / "watch-mobile-zh.png"), full_page=True)
         screenshots.append("watch-mobile-zh.png")
         page.goto(f"{base}/#/courses", wait_until="networkidle")
@@ -198,18 +205,18 @@ def main(args):
             page.reload(wait_until="networkidle")
             page.locator(".watch-screen").wait_for()
             no_overflow(page, f"{width}px watch has no horizontal overflow")
-            check(f"{width}px player has usable width", page.evaluate("document.querySelector('.player-stage').getBoundingClientRect().width >= Math.min(document.querySelector('.learning-layout').getBoundingClientRect().width, 450) - 1"))
+            check(f"{width}px player has usable width", page.evaluate("document.querySelector('.player-stage').getBoundingClientRect().width >= Math.min(document.querySelector('.course-watch').getBoundingClientRect().width, 450) - 1"))
             if width in [822, 1000, 1920]:
                 name = f"watch-{width}-zh.png"
                 page.screenshot(path=str(output / name), full_page=True)
                 screenshots.append(name)
-        # Start mobile with no sidebar mounted; resize without reload across both breakpoints.
+        # Start mobile with the tab bar mounted; resize without reload across both breakpoints.
         page.set_viewport_size({"width": 390, "height": 844})
         page.goto(f"{base}/#/courses", wait_until="networkidle")
         page.reload(wait_until="networkidle")
-        for width in [822, 1000, 1140, 1141, 1366, 821, 390, 1000]:
+        for width in [822, 1000, 1100, 1101, 1366, 821, 390, 1000]:
             page.set_viewport_size({"width": width, "height": 844})
-            page.wait_for_function("document.querySelectorAll('.sidebar-wrap').length === (innerWidth > 821 ? 1 : 0) && document.querySelectorAll('.rightbar-wrap').length === (innerWidth > 1140 ? 1 : 0)")
+            page.wait_for_function("document.querySelectorAll('.nav').length === (innerWidth > 821 ? 1 : 0) && document.querySelectorAll('.tabs').length === (innerWidth > 821 ? 0 : 1)")
             no_overflow(page, f"{width}px catalog resize without reload has no horizontal overflow")
         context.close()
         for width in [1366, 390]:
@@ -217,26 +224,26 @@ def main(args):
             themed.add_init_script(storage("en"))
             view = themed.new_page()
             view.goto(f"{base}/#/course?id={fixtures['course']}&lesson={fixtures['lessons'][0]['id']}", wait_until="networkidle")
-            view.get_by_role("tab", name="Introduction", exact=True).wait_for()
+            view.get_by_role("button", name="Introduction", exact=True).wait_for()
             check(f"{width}px English labels loaded", view.get_by_text("Current lesson", exact=True).is_visible())
-            check(f"{width}px dark theme loaded", view.locator(".course-shell.dark").count() == 1)
-            no_overflow(view, f"{width}px dark English watch has no horizontal overflow")
-            name = f"watch-{width}-en-dark.png"
+            check(f"{width}px stays light when the system prefers dark", view.evaluate("getComputedStyle(document.documentElement).colorScheme") == "light")
+            no_overflow(view, f"{width}px English watch has no horizontal overflow")
+            name = f"watch-{width}-en.png"
             view.screenshot(path=str(output / name), full_page=True)
             screenshots.append(name)
-            view.get_by_role("tab", name="Materials (2)", exact=True).click()
+            view.get_by_role("button", name="Materials (2)", exact=True).click()
             check(f"{width}px English attachment actions remain readable", view.get_by_role("button", name="Open / download", exact=True).first.is_visible() and view.locator(".file-info strong").first.is_visible())
             no_overflow(view, f"{width}px English attachments have no horizontal overflow")
             view.goto(f"{base}/#/courses", wait_until="networkidle")
             view.locator(f'.subcategory-link[href*="category={fixtures["category"]}"]').wait_for()
-            no_overflow(view, f"{width}px dark English catalog has no horizontal overflow")
-            name = f"catalog-{width}-en-dark.png"
+            no_overflow(view, f"{width}px English catalog has no horizontal overflow")
+            name = f"catalog-{width}-en.png"
             view.screenshot(path=str(output / name), full_page=True)
             screenshots.append(name)
             view.locator(f'.subcategory-link[href*="category={fixtures["category"]}"]').click()
             view.locator(f'#course-{fixtures["course"]} .lesson-link').first.wait_for()
-            no_overflow(view, f"{width}px dark English subcategory has no horizontal overflow")
-            name = f"subcategory-{width}-en-dark.png"
+            no_overflow(view, f"{width}px English subcategory has no horizontal overflow")
+            name = f"subcategory-{width}-en.png"
             view.screenshot(path=str(output / name), full_page=True)
             screenshots.append(name)
             themed.close()
@@ -265,23 +272,23 @@ def main(args):
             manager = manager_context.new_page()
             manager.goto(f"{base}/#/courses?category={fixtures['category']}&manage=1", wait_until="networkidle")
             manager.get_by_role("button", name=f"编辑课节：{before['title']}", exact=True).click()
-            manager.get_by_label("课节标题", exact=True).wait_for()
+            manager.get_by_role("textbox", name="课节标题", exact=True).wait_for()
             manager.screenshot(path=str(output / "editor-desktop-zh.png"), full_page=True)
             screenshots.append("editor-desktop-zh.png")
             with manager.expect_response(lambda response: "/v1/admin/course/upload/complete" in response.url and response.request.method == "POST") as upload_response:
                 manager.locator('.course-lesson-editor input[type="file"][accept="video/*"]').set_input_files(args.video)
             check("Teacher uploads replacement video through UI", upload_response.value.json().get("code") == 0)
             manager.get_by_role("button", name="保存课节", exact=True).wait_for(state="visible")
-            manager.get_by_label("视频名称", exact=True).fill("experience-replacement.mp4")
+            manager.get_by_role("textbox", name="视频名称", exact=True).fill("experience-replacement.mp4")
             draft_intro = before["intro"] + "\n此视频已通过体验编辑器替换，讲义保持不变。"
-            manager.get_by_label("课节简介", exact=True).fill(draft_intro)
+            manager.get_by_role("textbox", name="课节简介", exact=True).fill(draft_intro)
             def reject_save(route):
                 route.fulfill(status=503, content_type="application/json", body=json.dumps({"code": 50000, "msg": "Simulated preview save failure"}))
             manager.route("**/v1/admin/course/lesson/update", reject_save)
             manager.get_by_role("button", name="保存课节", exact=True).click()
             manager.locator(".editor-error").wait_for()
-            check("Save failure preserves teacher draft and new video", manager.get_by_label("课节简介", exact=True).input_value() == draft_intro and manager.get_by_label("视频名称", exact=True).input_value() == "experience-replacement.mp4")
-            check("Save failure preserves existing handout", manager.get_by_label("附件名称", exact=True).input_value() == "course-notes.txt")
+            check("Save failure preserves teacher draft and new video", manager.get_by_role("textbox", name="课节简介", exact=True).input_value() == draft_intro and manager.get_by_role("textbox", name="视频名称", exact=True).input_value() == "experience-replacement.mp4")
+            check("Save failure preserves existing handout", manager.get_by_role("textbox", name="附件名称", exact=True).input_value() == "course-notes.txt")
             manager.unroute("**/v1/admin/course/lesson/update", reject_save)
             with manager.expect_response(lambda response: "/v1/admin/course/lesson/update" in response.url and response.request.method == "POST") as save_response:
                 manager.get_by_role("button", name="保存课节", exact=True).click()

@@ -6,7 +6,8 @@
     "notPassed": "Not Passed",
     "friendVisible": "Friends Only",
     "followingVisible": "Followers Only",
-    "public": "Public"
+    "public": "Public",
+    "essence": "Highlight"
   },
   "action": {
     "delete": "Delete",
@@ -24,7 +25,8 @@
     "follow": "Follow",
     "unfollow": "Unfollow",
     "pin": "Pin",
-    "unpin": "Unpin"
+    "unpin": "Unpin",
+    "like": "Like"
   },
   "dialog": {
     "tipTitle": "Notice",
@@ -68,7 +70,8 @@
     "loadError": "Loading error",
     "loadMore": "Load more",
     "squareTitle": "Starisle Square",
-    "searchPrefix": "Search: "
+    "searchPrefix": "Search: ",
+    "filterQuestion": "Questions"
   },
   "topic": {
     "title": "Topics",
@@ -76,7 +79,25 @@
     "tabNew": "New",
     "tabFollow": "Following",
     "tabPin": "Pinned",
-    "saveSuccess": "Saved successfully"
+    "followLabel": "Follow topic {tag}",
+    "followedLabel": "Following {tag}, more actions",
+    "seeHot": "See popular topics",
+    "seeFollowed": "Go to followed topics",
+    "empty": {
+      "hot": "No topics yet",
+      "new": "No new topics yet",
+      "follow": "No followed topics yet",
+      "pin": "No pinned topics yet"
+    },
+    "emptyHint": {
+      "hot": "Add a # to a post to start one.",
+      "new": "Add a # to a post to start one.",
+      "follow": "Pick a few popular topics and tap Follow.",
+      "pin": "Open the menu of a followed topic and choose Pin."
+    },
+    "pinLocked": "Pinning topics needs the content management permission. Topics you follow stay under Followed.",
+    "posts": "{count} posts",
+    "hottest": "Talked about most"
   },
   "postDetail": {
     "title": "Post Detail",
@@ -87,11 +108,31 @@
     "emptyComments": "No comments yet. Be the first!",
     "noMoreData": "No more data",
     "loadError": "Loading error",
-    "loadComments": "Load comments"
+    "loadComments": "Load comments",
+    "toc": "Contents",
+    "jumpToComments": "Go to comments",
+    "failedTitle": "This post can’t be opened",
+    "failedText": "It may have been deleted or have limited visibility. If your connection dropped, try again."
   },
-  "notFound": {
-    "resourceNotFound": "404 Resource Not Found",
-    "description": "Try looking at something else",
-    "backHome": "Back to Home"
+  "confirm": {
+    "deleteTitle": "Delete this post?",
+    "deleteText": "Its comments are deleted too. This can’t be undone.",
+    "lockTitle": "Lock this post?",
+    "lockText": "No one can add comments. Existing ones stay.",
+    "unlockTitle": "Unlock this post?",
+    "unlockText": "People can comment again.",
+    "stickTitle": "Pin this post?",
+    "stickText": "It appears at the top of the feed.",
+    "unstickTitle": "Unpin this post?",
+    "unstickText": "It goes back to its usual place in the feed.",
+    "highlightTitle": "Highlight this post?",
+    "highlightText": "It appears under Highlights on the author’s profile.",
+    "unhighlightTitle": "Remove this highlight?",
+    "unhighlightText": "It’s removed from Highlights on the author’s profile.",
+    "visibilityTitle": "Change to {visibility}?",
+    "visibilityPublic": "Everyone can see this post.",
+    "visibilityPrivate": "Only the author can see this post.",
+    "visibilityFollowing": "Only people who follow the author can see this post.",
+    "change": "Change"
   }
 }

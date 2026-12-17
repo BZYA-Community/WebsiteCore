@@ -1,44 +1,11 @@
 <template>
-    <div class="attachment-wrap">
-        <div
-            class="attach-item"
-            v-for="attachment in attachments"
-            :key="attachment.id"
-        >
-            <n-button
-                @click.stop="download(attachment)"
-                type="primary"
-                size="tiny"
-                dashed
-            >
-                <template #icon>
-                    <n-icon>
-                        <cloud-download-outline />
-                    </n-icon>
-                </template>
-                {{ t('post.attachment') }}
-            </n-button>
-        </div>
-
-        <!-- 删除确认 -->
-        <n-modal
-            v-model:show="showDownloadModal"
-            :mask-closable="false"
-            preset="dialog"
-            :title="t('post.downloadTipTitle')"
-            :content="downloadTip"
-            :positive-text="t('post.action.confirmDownload')"
-            :negative-text="t('common.cancel')"
-            icon-placement="top"
-            @positive-click="execDownloadAction"
-        />
-    </div>
+  <ul class="post-files"><li v-for="attachment in attachments" :key="attachment.id"><button type="button" @click.stop="download(attachment)"><span><i-ph-file-zip-duotone /></span><b>{{ t('post.attachment') }}</b><i-ph-download-simple-bold /></button></li></ul>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { CloudDownloadOutline } from '@vicons/ionicons5';
+import { useDialog } from '@/ui';
 import { Api } from '@/utils/request';
 import { normalizeHttpUrl, openExternalLink } from '@/utils/external-link';
 import { useRouter } from 'vue-router';
@@ -56,17 +23,15 @@ withDefaults(
     attachments: () => [],
   },
 );
-const showDownloadModal = ref(false);
-const downloadTip = ref<string>('');
+const dialog = useDialog();
 const attachmentID = ref(0);
 
 const download = (attachment: Item.PostItemProps) => {
-  showDownloadModal.value = true;
   attachmentID.value = attachment.id;
-  downloadTip.value = t('post.downloadTipContent');
+  dialog.info({ title: t('post.downloadTipTitle'), content: t('post.downloadTipContent'), positiveText: t('post.action.confirmDownload'), negativeText: t('common.cancel'), onPositiveClick: execDownloadAction });
 };
 const execDownloadAction = () => {
-  Api.v1.attachment.get._self({
+  return Api.v1.attachment.get._self({
     id: attachmentID.value,
   })
     .then((res) => {
@@ -81,8 +46,6 @@ const execDownloadAction = () => {
 };
 </script>
 
-<style lang="less" scoped>
-.attach-item {
-    margin: 10px 0;
-}
+<style>
+.post-files { display: grid; } .post-files button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; border-block: 1px solid var(--line); text-align: start; background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0% no-repeat; transition: background-size 360ms var(--ease-out), padding 420ms var(--ease-out); } .post-files li + li button { border-top: 0; } .post-files button > span { font-size: 24px; } .post-files b { flex: 1; font: 600 1rem / 1.4 var(--font); } .post-files button > svg { font-size: 19px; } @media (hover: hover) { .post-files button:hover { padding-inline: 12px; background-size: 100% 100%; } }
 </style>

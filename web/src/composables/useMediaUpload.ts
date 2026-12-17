@@ -1,6 +1,6 @@
 import { onBeforeUnmount, ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { UploadFileInfo } from 'naive-ui';
+import type { UploadFileInfo } from '@/ui';
 import { compressVideo, MAX_ATTACHMENT_SIZE, MAX_VIDEO_INPUT } from '@/utils/compressVideo';
 import { isZipFile } from '@/utils/isZipFile';
 import { useStoreProfile } from '@/store/profile';

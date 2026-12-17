@@ -20,5 +20,8 @@
   "following": "关注",
   "pageNotFound": "404",
   "columns": "专栏",
-  "openMenu": "打开导航菜单"
+  "openMenu": "打开导航菜单",
+  "teams": "找队友",
+  "events": "活动",
+  "digest": "每周精选"
 }

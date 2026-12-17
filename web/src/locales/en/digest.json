@@ -1,0 +1,29 @@
+{
+  "title": "Weekly",
+  "issue": "Week {n}",
+  "draft": "Draft",
+  "kind": {
+    "post": "Post",
+    "project": "Project",
+    "column": "Column"
+  },
+  "picture": "A photograph",
+  "earlier": "Earlier issues",
+  "empty": "The first issue is on its way",
+  "emptyHint": "Every Monday: the best posts, new projects and new columns of the week before.",
+  "gather": "Gather last week",
+  "nothingLeft": "Nothing from this issue is visible any more",
+  "titlePlaceholder": "A headline for this issue",
+  "introPlaceholder": "A few opening words",
+  "notePlaceholder": "Why it is here",
+  "up": "Move up",
+  "down": "Move down",
+  "edit": "Edit issue",
+  "editHint": "Reorder and add notes. The first item leads.",
+  "publish": "Publish",
+  "published": "Published. The home page now links to it.",
+  "withdraw": "Withdraw",
+  "isDraft": "Draft. Only managers can see it.",
+  "isPublic": "Published",
+  "read": "Read it"
+}

@@ -1,12 +1,10 @@
 {
-  "title": "Identity groups and permissions",
-  "help": "Group permissions are combined. Group configuration is limited to your granted permissions. Administrators can appoint other users to the default reviewer group and oversee the queues with audit access. Only eligible reviewers receive assignments. Operator accounts are independent of groups.",
-  "groupCount": "{count} identity groups",
+  "help": "A member can belong to several groups and gets the permissions of all of them. You can only grant permissions you have. Operators are not part of any group.",
   "create": "Create identity group",
   "edit": "Edit identity group",
-  "builtin": "Default group",
+  "builtin": "Default",
   "permissionCount": "{count} permissions",
-  "deleteConfirm": "Delete 「{name}」? Groups with members cannot be deleted. Reassign their members first.",
+  "deleteConfirm": "This cannot be undone. Groups with members cannot be deleted; reassign them first.",
   "name": "Group name",
   "key": "Group key",
   "keyHint": "Start with a lowercase letter; use letters, digits or underscores",
@@ -24,7 +22,6 @@
   "membershipHelp": "The system assigns the base guest or member identity automatically. Select additional groups here; permissions from all groups are combined.",
   "operatorSeparate": "Operators do not belong to groups. Operator access cannot be granted or removed here.",
   "selfReadonly": "You cannot change your own groups here, to prevent losing administrative access.",
-  "selectGroups": "Select identity groups",
   "accessDenied": "Your current identity does not have permission to perform this action.",
   "guestHint": "Your account is not verified yet, so you have guest access. Verify your email or phone to unlock posting and commenting.",
   "guestVerifyAction": "Go verify",
@@ -59,6 +56,33 @@
     "groupDelete": "Delete identity group",
     "membership": "Change user groups",
     "status": "Change user status",
-    "userDelete": "Delete user"
-  }
+    "userDelete": "Delete user",
+    "bootstrap": "Set up operator"
+  },
+  "empty": "No identity groups yet",
+  "builtinDesc": {
+    "guest": "Given automatically to anonymous and unverified visitors",
+    "member": "Given automatically after contact verification",
+    "admin": "Manages the community; publishing still requires review",
+    "reviewer": "Reviews assigned content; cannot manage users or groups"
+  },
+  "cannotManage": "Includes permissions you do not have",
+  "deleteTitle": "Delete “{name}”?",
+  "permissionLocked": "Permissions you do not have are dimmed and cannot be granted.",
+  "catalogFailed": "Permissions could not be loaded. Retry before saving.",
+  "sensitive": "High privilege",
+  "selectedOf": "{count} / {total}",
+  "domain": {
+    "community": "Community",
+    "content": "Content",
+    "course": "Courses",
+    "message": "Messages and profile",
+    "admin": "Administration",
+    "other": "Other"
+  },
+  "logsEmpty": "No permission activity yet",
+  "logsFailed": "Activity could not be loaded",
+  "logDetail": "Change details",
+  "logUser": "User #{id}",
+  "logGroup": "Group #{id}"
 }

@@ -40,6 +40,9 @@ type dataSrv struct {
 	core.CourseManageService
 	core.CourseUploadService
 	core.ProjectService
+	core.PostPanelService
+	core.EventService
+	core.DigestService
 	core.TrendsManageServantA
 	core.UserManageService
 	core.IdentityService
@@ -89,6 +92,9 @@ func NewDataService() (core.DataService, core.VersionInfo) {
 		CourseManageService:    newCourseManageService(db),
 		CourseUploadService:    &courseUploadSrv{db: db},
 		ProjectService:         newProjectService(db),
+		PostPanelService:       &postPanelSrv{db: db},
+		EventService:           &eventSrv{db: db},
+		DigestService:          &digestSrv{db: db},
 		TrendsManageServantA:   newTrendsManageServentA(db),
 		UserManageService:      newUserManageService(db, ums),
 		IdentityService:        newIdentityService(db),

@@ -4,17 +4,29 @@ The Vue 3 single-page application served by the Starisle backend. In production 
 
 ## Stack
 
-Vue 3 (script setup, TypeScript) · Vite · Naive UI (auto-imported via unplugin) · Pinia · vue-router (hash history) · vue-advanced-chat (private messaging, registered as a custom element) · md-editor-v3 (Markdown long-form posts) · Artplayer (video playback).
+Vue 3 (script setup, TypeScript) · Vite · Pinia · vue-router (hash history) · Reka UI (accessible overlay primitives) · Phosphor icons inlined at build time (unplugin-icons) · md-editor-v3 (Markdown long-form posts) · Artplayer (video playback).
+
+## Design system
+
+The interface is light only and follows Apple's Human Interface Guidelines. The visual idea is the waterline from the logo: flat planes of light green (`--accent`) and white, ink type, and one line that moves. Pictures and planes have square corners; only buttons are capsules and people are circles. There are no cards, shadows or glass. Keep one oversized element per screen and let photographs and text lead.
+
+- `src/design/` holds tokens (`tokens.css`), base styles, shared surfaces, motion and Markdown typography. Use the tokens instead of literal colours, radii or easings.
+- `src/ui/` holds the components (`SButton`, `SSheet`, `SList`, `SPage`, …). They are auto-imported, and each file documents its props. Inputs use `v-model:value`, overlays `v-model:show`.
+- Icons are SVG: `<i-ph-heart />`, with `-fill` for the selected state. Give icon-only buttons an `aria-label`.
+- Messages go through `window.$message`; confirmations use `useDialog()` from `@/ui`.
+- `src/composables/useNavigation.ts` is the single list behind the sidebar, the phone tab bar and the ⌘K palette.
+- Route changes run in a View Transition (`src/router/transition.ts`). All motion respects `prefers-reduced-motion`.
 
 ## Commands
 
 ```sh
 corepack enable
 yarn install --frozen-lockfile
-npm run dev        # Vite dev server
+npm run dev        # Vite dev server; proxies /v1 and /oss to VITE_DEV_API (default http://127.0.0.1:8008)
 npm run build      # production bundle -> dist/ (embedded by `make build-web` from the repo root)
 npm run preview    # preview a production build
 npm run lint       # ESLint (quality rules)
+npm run typecheck  # vue-tsc
 npm run lint:fix
 npm run format     # Biome (formatting only)
 npm run check      # Biome check --write

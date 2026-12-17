@@ -7,7 +7,7 @@
   "comment": {
     "auditing": "审核中",
     "auditRejected": "未通过审核",
-    "deleteConfirm": "是否删除这个问题？",
+    "deleteConfirm": "删除这个问题？",
     "invalidTag": "问题内的无效话题",
     "placeholder": "写下你的课程问题…",
     "publishSuccess": "问题已提交",
@@ -16,11 +16,13 @@
   },
   "reply": {
     "label": "回复",
-    "placeholder": "请输入回复内容..",
+    "placeholder": "写下你的回复…",
     "inputRequired": "请输入回复内容",
-    "deleteConfirm": "是否删除这条回复？",
+    "deleteConfirm": "删除这条回复？",
     "commentSuccess": "回复已提交",
-    "auditSubmitted": "回复已提交，审核通过后对外可见"
+    "auditSubmitted": "回复已提交，审核通过后对外可见",
+    "expand": "展开",
+    "collapse": "收起"
   },
   "action": {
     "reply": "回复",
@@ -28,7 +30,7 @@
     "login": "登录",
     "register": "注册"
   },
-  "loginBanner": "登录后，精彩更多",
+  "loginBanner": "登录后就能提问和回复。",
   "deleteSuccess": "删除成功",
   "upload": {
     "failed": "上传失败"
@@ -90,5 +92,6 @@
     "saveFailed": "课节未能保存，请检查输入和权限后重试。",
     "openFile": "打开或下载附件",
     "fileUnavailable": "附件暂时无法打开，请稍后重试。"
-  }
+  },
+  "deleteHint": "删除后无法恢复。"
 }

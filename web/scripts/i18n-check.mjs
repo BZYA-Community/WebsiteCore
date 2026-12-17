@@ -84,9 +84,9 @@ for (const loc of TARGET_LOCALES) {
   }
 }
 
-// 3. unused: error codes and permission catalog labels are resolved dynamically.
+// 3. unused: error codes, setting labels and permission catalog labels are resolved dynamically.
 const unused = [...sourceKeys.keys()]
-  .filter((k) => !usedKeys.has(k) && !k.startsWith('errors.') && !k.startsWith('identity.permission.'))
+  .filter((k) => !usedKeys.has(k) && !k.startsWith('errors.') && !k.startsWith('identity.permission.') && !/^adminSettings\.(field|option)\./.test(k))
   .sort();
 if (unused.length) {
   console.warn(`\n⚠️  [unused] 语言包存在但代码未引用 (${unused.length}):`);

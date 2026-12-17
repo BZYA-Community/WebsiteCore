@@ -1,83 +1,27 @@
 <template>
-    <div class="reply-item" :id="`reply-${props.reply.id}`" :class="{ 'reply-pending': props.reply.audit_status === AuditStatusEnum.PENDING }">
-        <div class="header-wrap">
-            <div class="username">
-                <router-link class="user-link" :to="{
-                    name: 'user',
-                    query: { s: props.reply.user.username },
-                }">
-                    {{ props.reply.user.username }}
-                </router-link>
-                <span class="reply-name">
-                    {{ props.reply.at_user_id > 0 ? t('course.reply.label') : ':' }}
-                </span>
-
-                <router-link class="user-link" :to="{
-                    name: 'user',
-                    query: { s: props.reply.at_user.username },
-                }" v-if="props.reply.at_user_id > 0">
-                    {{ props.reply.at_user.username }}
-                </router-link>
-                <n-tag
-                    v-if="props.reply.audit_status === AuditStatusEnum.PENDING"
-                    class="audit-tag"
-                    type="warning"
-                    size="small"
-                    round
-                >
-                    {{ t('course.comment.auditing') }}
-                </n-tag>
-                <n-tag
-                    v-else-if="props.reply.audit_status === AuditStatusEnum.REJECTED"
-                    class="audit-tag"
-                    type="error"
-                    size="small"
-                    round
-                >
-                    {{ t('course.comment.auditRejected') }}
-                </n-tag>
-            </div>
-            <div class="timestamp">
-                {{ props.reply.ip_loc }}
-                <n-popconfirm v-if="
-                    storeUser.hasPermission('content.manage') ||
-                    (storeUser.hasPermission('comment.create') && userInfo.id === props.reply.user.id)
-                " :negative-text="t('common.cancel')" :positive-text="t('common.confirm')" @positive-click="execDelAction">
-                    <template #trigger>
-                        <n-button quaternary circle size="tiny" class="del-btn">
-                            <template #icon>
-                                <n-icon>
-                                    <trash />
-                                </n-icon>
-                            </template>
-                        </n-button>
-                    </template>
-                    {{ t('course.reply.deleteConfirm') }}
-                </n-popconfirm>
-            </div>
-        </div>
-
-        <div class="base-wrap">
-            <div class="content">
-                <n-ellipsis expand-trigger="click" :line-clamp="5" :tooltip="false">
-                    {{ props.reply.content }}
-                </n-ellipsis>
-            </div>
-            <div class="reply-switch">
-                <span class="time-item">
-                    {{ formatPrettyTime(props.reply.created_on) }}
-                </span>
-
-                <div class="actions">
-                    <span v-if="userLogined" class="show opacity-item reply-btn" @click="focusReply"> {{ t('course.action.reply') }} </span>
-                </div>
-            </div>
-        </div>
+<div :id="`reply-${props.reply.id}`" class="course-reply" :class="{ 'is-pending': props.reply.audit_status === AuditStatusEnum.PENDING }">
+    <router-link :to="{ name: 'user', query: { s: props.reply.user.username } }" tabindex="-1" aria-hidden="true"><SAvatar :src="props.reply.user.avatar" :name="props.reply.user.nickname || props.reply.user.username" :size="28" /></router-link>
+    <div class="cq-body">
+      <header class="cq-head">
+        <p class="cq-who">
+          <router-link class="username-link" :to="{ name: 'user', query: { s: props.reply.user.username } }">{{ props.reply.user.nickname || props.reply.user.username }}</router-link>
+          <template v-if="props.reply.at_user_id > 0"><span class="cq-handle">{{ t('course.reply.label') }}</span><router-link class="username-link" :to="{ name: 'user', query: { s: props.reply.at_user.username } }">{{ props.reply.at_user.nickname || props.reply.at_user.username }}</router-link></template>
+          <STag v-if="props.reply.audit_status === AuditStatusEnum.PENDING" tone="orange">{{ t('course.comment.auditing') }}</STag>
+          <STag v-else-if="props.reply.audit_status === AuditStatusEnum.REJECTED" tone="red">{{ t('course.comment.auditRejected') }}</STag>
+        </p>
+        <SMenu v-if="canDelete" :options="[{ key: 'delete', label: t('common.delete'), icon: Trash, danger: true }]" @select="confirmDelete"><SButton class="cq-more" icon size="sm" variant="plain" tone="neutral" :aria-label="t('common.more')"><i-ph-dots-three-bold /></SButton></SMenu>
+      </header>
+      <p ref="textRef" class="cq-text" :class="{ 'is-clamped': !expanded }">{{ props.reply.content }}</p>
+      <button v-if="overflowing" type="button" class="cq-fold" :aria-expanded="expanded" @click="expanded = !expanded">{{ t(expanded ? 'course.reply.collapse' : 'course.reply.expand') }}</button>
+      <footer class="cq-acts"><span>{{ formatPrettyTime(props.reply.created_on) }}<template v-if="props.reply.ip_loc"> · {{ props.reply.ip_loc }}</template></span><SButton v-if="userLogined && storeUser.hasPermission('comment.create')" size="sm" variant="plain" tone="neutral" @click="focusReply">{{ t('course.action.reply') }}</SButton></footer>
     </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { Trash } from '@vicons/tabler';
+import { computed, onMounted, ref } from 'vue';
+import Trash from '~icons/ph/trash';
+import { useDialog } from '@/ui';
 import { formatPrettyTime } from '@/utils/formatTime';
 import { deleteCourseCommentReply, type CourseReply } from '@/api/course';
 import { AuditStatusEnum } from '@/utils/IEnum';
@@ -86,6 +30,7 @@ import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
+const dialog = useDialog();
 
 const props = withDefaults(
   defineProps<{
@@ -105,7 +50,25 @@ const emit = defineEmits<{
 const focusReply = () => {
   emit('focusReply', props.reply);
 };
-const execDelAction = () => {
+// Replies longer than five lines start folded.
+const textRef = ref<HTMLElement | null>(null);
+const expanded = ref(false);
+const overflowing = ref(false);
+onMounted(() => {
+  const el = textRef.value;
+  overflowing.value = !!el && el.scrollHeight > el.clientHeight + 2;
+});
+const canDelete = computed(() => storeUser.hasPermission('content.manage') || (storeUser.hasPermission('comment.create') && userInfo.value.id === props.reply.user.id));
+const confirmDelete = () => {
+  dialog.warning({
+    title: t('course.reply.deleteConfirm'),
+    content: t('course.deleteHint'),
+    positiveText: t('common.delete'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: execDelAction,
+  });
+};
+const execDelAction = () =>
   deleteCourseCommentReply({
     id: props.reply.id,
   })
@@ -119,106 +82,9 @@ const execDelAction = () => {
     .catch((err) => {
       console.log(err);
     });
-};
 </script>
 
-
-<style lang="less" scoped>
-.reply-item {
-    display: flex;
-    flex-direction: column;
-    font-size: 12px;
-    padding: 8px;
-    border-bottom: 1px solid #f3f3f3;
-
-    &.reply-pending {
-        opacity: 0.75;
-    }
-
-    .header-wrap {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-
-        .username {
-            max-width: 50%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-
-            .reply-name {
-                margin: 0 3px;
-                opacity: 0.75;
-            }
-
-            .audit-tag {
-                transform: scale(0.75);
-                margin-left: 2px;
-            }
-        }
-
-        .timestamp {
-            opacity: 0.75;
-            text-align: right;
-            max-width: 50%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-    }
-
-    .base-wrap {
-        display: block;
-
-        .content {
-            min-width: 0;
-            overflow-wrap: anywhere;
-            margin-top: 4px;
-            font-size: 12px;
-            text-align: justify;
-            line-height: 2;
-        }
-
-        .reply-switch {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 12px;
-
-            .actions {
-                display: flex;
-                align-items: center;
-                text-align: right;
-                font-size: 12px;
-                margin: 10px 0;
-            }
-
-            .time-item {
-                font-size: 12px;
-                opacity: 0.75;
-                margin-right: 18px;
-            }
-
-            .opacity-item {
-                opacity: 0.75;
-            }
-
-            .reply-btn {
-                margin-left: 18px;
-             }
-
-            .show {
-                color: #18a058;
-                cursor: pointer;
-            }
-        }
-    }
-}
-
-.dark {
-    .reply-item {
-        border-bottom: 1px solid var(--dark-line);
-        background-color: var(--dark-surface);
-    }
-}
+<style>
+.course-reply { display: flex; gap: 12px; width: 100%; }
+.cq-text.is-clamped { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; } .cq-fold { min-height: 44px; font: 600 0.9375rem / 1.4 var(--font); text-decoration: underline; text-underline-offset: 4px; }
 </style>

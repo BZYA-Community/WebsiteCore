@@ -45,6 +45,8 @@ WebsiteCore is a self-hosted micro-community / forum system: a Go backend (Gin +
 - **In-site messaging (Bilibili-style)**: session list with pinned system contacts, standalone chat window, read/unread state, paginated history, and messaging rules derived from identity groups
 - **System notification session**: follow / comment / reply / moderation / management notices unified into one conversation, with jump links to posts and profiles
 - **Courses and long-form content**: course groups, play counts, signed playback, Markdown long-form posts, topics, trending searches
+- **Doing things together**: polls, questions with an accepted answer, and calls for teammates live inside posts and go through the same review; a finished team turns into a project, and a project keeps a timeline of updates and GitHub / Codeberg releases
+- **Events and a weekly digest**: an event calendar with signup, reminders and calendar files, and a weekly issue that is gathered automatically and published by an editor
 - **Follow and visibility**: one-way following, post visibility levels (public / following / private)
 - **Pluggable capabilities**: storage (LocalOSS / AliOSS), search (Meilisearch or SQL fallback), database (PostgreSQL) and more, assembled via `Features` flags
 
@@ -53,7 +55,7 @@ WebsiteCore is a self-hosted micro-community / forum system: a Go backend (Gin +
 | Layer | Technology |
 | --- | --- |
 | Backend | Go · Gin · GORM · Redis (rueidis) · go-mir (API codegen) · golang-migrate |
-| Frontend | Vue 3 · Vite · Naive UI · Pinia · vue-i18n (i18n) · vue-advanced-chat · md-editor-v3 · Artplayer |
+| Frontend | Vue 3 · Vite · Reka UI · Pinia · vue-i18n (i18n) · md-editor-v3 · Artplayer |
 | Infrastructure | PostgreSQL · Redis · Meilisearch (optional) |
 
 ## Quick start
@@ -151,6 +153,8 @@ Full index: [docs/README.md](docs/README.md).
 ## License
 
 [MIT](LICENSE)
+
+Design by [jmr](https://github.com/jiangmuran)
 
 <br>
 

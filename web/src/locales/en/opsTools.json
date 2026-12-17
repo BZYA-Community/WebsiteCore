@@ -3,9 +3,10 @@
   "cache": {
     "title": "Redis cache",
     "description": "Clear rebuildable forum caches. Requests rebuild them as needed.",
-    "action": "Force refresh",
+    "action": "Clear cache",
     "success": "Cache refresh completed. Removed {count} cache keys.",
-    "partial": "Cache refresh stopped early after removing {count} cache keys."
+    "partial": "Cache refresh stopped early after removing {count} cache keys.",
+    "confirm": "The first requests will be slower while caches rebuild. Clear them now?"
   },
   "sql": {
     "title": "SQL workbench",
@@ -27,6 +28,10 @@
       "timeout": "The SQL operation timed out. Query the database to check the previous result before retrying a write.",
       "postgres": "PostgreSQL returned SQLSTATE {code} at statement position {position} (0 means position was not provided).",
       "unavailable": "The SQL workbench is unavailable."
-    }
+    },
+    "modeLabel": "Mode",
+    "writeWarning": "Write mode changes the production database directly and cannot be undone.",
+    "hint": "Press Ctrl or ⌘ + Enter to run the query",
+    "null": "Null"
   }
 }

@@ -1,6 +1,5 @@
 {
   "followed": "Following",
-  "joined": "Joined",
   "actionFollow": "Follow {'@'}{username}",
   "actionUnfollow": "Unfollow {'@'}{username}",
   "actionWhisper": "Message {'@'}{username}",
@@ -9,12 +8,11 @@
   "hotTopics": "Trending Topics",
   "siteInfo": "{registered} registered users, {online} online, peak {maxOnline}, site up for {uptime}",
   "userPage": {
-    "title": "User Profile",
     "joinedDate": "Joined {date}",
     "follows": "Following",
     "followers": "Followers",
     "tweets": "Posts",
-    "tabActivity": "Posts and comments",
+    "tabActivity": "Profile content",
     "unavailable": "This profile is unavailable.",
     "tabPost": "Posts",
     "tabComment": "Comments",
@@ -22,53 +20,42 @@
     "tabMedia": "Media",
     "tabStar": "Likes",
     "noMorePosts": "No more posts",
-    "loadError": "Failed to load",
-    "loadMore": "Load more",
+    "loadError": "The content did not load",
     "actionSetting": "Settings",
     "actionWhisperLabel": "Message",
-    "actionBan": "Mute",
-    "actionUnban": "Unmute",
+    "actionBan": "Ban",
+    "actionUnban": "Lift ban",
     "follow": "Follow",
-    "unfollow": "Unfollow",
-    "dialogWarningTitle": "Warning",
-    "dialogBanContent": "Are you sure you want to mute this user?",
-    "dialogUnbanContent": "Are you sure you want to unmute this user?",
-    "banSuccess": "User muted",
-    "unbanSuccess": "User unmuted"
-  },
-  "profile": {
-    "title": "Profile",
-    "joinedDate": "Joined {date}",
-    "follows": "Following",
-    "followers": "Followers",
-    "tweets": "Posts",
-    "tabPost": "Posts",
-    "tabComment": "Comments",
-    "tabHighlight": "Highlights",
-    "tabMedia": "Media",
-    "tabStar": "Likes",
-    "noMorePosts": "No more posts",
-    "loadError": "Failed to load",
-    "loadMore": "Load more",
-    "actionSetting": "Settings"
+    "dialogWarningTitle": "Are you sure?",
+    "dialogBanContent": "A banned member can't sign in. Ban this member?",
+    "dialogUnbanContent": "They will be able to sign in again. Lift the ban?",
+    "banSuccess": "Member banned",
+    "unbanSuccess": "Ban lifted"
   },
   "collection": {
     "title": "Favorites",
-    "tabPosts": "Saved posts",
-    "tabProjects": "Followed projects",
+    "tabPosts": "Posts",
+    "tabProjects": "Projects",
     "projectEmpty": "You are not following any projects yet",
     "noMore": "No more favorites",
-    "loadError": "Failed to load",
-    "loadMore": "Load more"
+    "loadError": "Your favorites did not load",
+    "postEmpty": "Nothing saved yet",
+    "postEmptyHint": "Tap the bookmark under a post to keep it here.",
+    "browsePosts": "Browse posts",
+    "projectEmptyHint": "Follow a project to come back to its progress from here.",
+    "browseProjects": "Browse projects"
   },
   "following": {
-    "titleDefault": "Followers",
+    "titleDefault": "Following and followers",
     "tabFollowing": "Following",
     "tabFollowers": "Followers",
     "noMoreFollowing": "No more following",
     "noMoreFollowers": "No more followers",
-    "loadError": "Failed to load",
-    "loadMore": "Load more"
+    "loadError": "The list did not load",
+    "emptyFollowing": "Not following anyone yet",
+    "emptyFollowers": "No followers yet",
+    "emptyFollowingHint": "Follow people you find interesting and they will be listed here.",
+    "emptyFollowersHint": "Post and join discussions so people can find you."
   },
   "followAction": "Follow",
   "unfollowAction": "Unfollow",
@@ -81,5 +68,39 @@
     "mentor": "Mentor",
     "fellow": "Fellow",
     "guest": "Guest"
+  },
+  "hero": {
+    "viewAvatar": "View {name}'s avatar",
+    "toTop": "Back to top",
+    "loadErrorHint": "The connection may be unstable. Try again in a moment.",
+    "unavailableHint": "The account may not exist or may be disabled. If it was a network problem, try again."
+  },
+  "empty": {
+    "browseColumns": "Browse columns",
+    "own": {
+      "post": "You have not posted yet",
+      "media": "No photo posts yet",
+      "highlight": "No highlights yet",
+      "comment": "You have not commented yet",
+      "star": "You have not liked any posts yet",
+      "columns": "You have no public columns yet",
+      "collections": "You have no public collections yet"
+    },
+    "other": {
+      "post": "No posts yet",
+      "media": "No photo posts yet",
+      "highlight": "No highlights yet",
+      "comment": "No comments yet",
+      "star": "No liked posts yet",
+      "columns": "No public columns yet",
+      "collections": "No public collections yet"
+    },
+    "hint": {
+      "post": "Share a post. Anything will do.",
+      "media": "Posts with pictures show up here.",
+      "highlight": "Posts marked as highlights are kept here.",
+      "comment": "Find a topic you care about and join in.",
+      "star": "Tap the heart on a post you like to keep it here."
+    }
   }
 }

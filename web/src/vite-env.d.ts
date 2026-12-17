@@ -1,11 +1,10 @@
 /// <reference types="vite/client" />
-/// <reference types="naive-ui/volar" />
+/// <reference types="unplugin-icons/types/vue" />
 
 interface ImportMetaEnv {
   readonly VITE_HOST: string;
   readonly VITE_ISSUES_URL?: string;
   readonly VITE_STATUS_URL?: string;
-  readonly VITE_IRC_URL?: string;
   readonly VITE_USE_FRIENDSHIP: string;
   readonly VITE_USE_WEB_PROFILE: string;
   readonly VITE_ENABLE_TRENDS_BAR: string;

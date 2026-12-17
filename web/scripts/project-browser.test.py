@@ -32,6 +32,8 @@ GITHUB_REPOSITORY = "https://github.com/BZYA-Community/WebsiteCore"
 REPOSITORY_LABEL = "GitHub or Codeberg repository"
 TAGS = ["AI/ML", "Web", "Mobile", "Hardware", "Data", "In Progress", "Completed", "Recruiting"]
 IMAGE_ORIGIN = "https://images.example.test"
+IMAGE_URL_HINT = "Or paste an image URL"
+UPLOADED = ".s-uploads > li:not(.list-leave-active)"
 PERMISSIONS = ["post.view", "post.create", "content.upload", "community.interact", "profile.edit"]
 OWNER = {
     "id": 1, "username": "fixture-owner", "nickname": "Community Owner",
@@ -144,7 +146,9 @@ class Fixtures:
 GEOMETRY = """({selectors, modal}) => {
     const errors = [];
     const boxes = [];
-    const width = document.documentElement.clientWidth;
+    const width = document.body.clientWidth;
+    // Full-bleed planes are 100vw wide: half of the reserved scrollbar gutter hangs off either side.
+    const bleed = (innerWidth - width) / 2 + 1;
     if (document.documentElement.scrollWidth > innerWidth + 1)
         errors.push('document horizontal overflow');
     for (const selector of selectors) {
@@ -155,7 +159,7 @@ GEOMETRY = """({selectors, modal}) => {
             const r = el.getBoundingClientRect();
             boxes.push({selector, x: r.x, y: r.y, width: r.width, height: r.height,
                 clientWidth: el.clientWidth, scrollWidth: el.scrollWidth});
-            if (r.left < -1 || r.right > width + 1)
+            if (r.left < -bleed || r.right > width + bleed)
                 errors.push(selector + ' outside horizontal viewport');
             if (el.scrollWidth > el.clientWidth + 1)
                 errors.push(selector + ' clipped/scrolling horizontally');
@@ -169,7 +173,7 @@ GEOMETRY = """({selectors, modal}) => {
                 errors.push('modal outside vertical viewport');
         }
     } else {
-        const a = document.querySelector('.detail-heading')?.getBoundingClientRect();
+        const a = document.querySelector('.detail-heading h1')?.getBoundingClientRect();
         const b = document.querySelector('.detail-header > .project-actions')?.getBoundingClientRect();
         if (a && b && Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 &&
             Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1)
@@ -230,7 +234,7 @@ class BVT:
             await page.set_viewport_size({"width": width, "height": 900 if width > 821 else 844})
             arguments = {"selectors": selectors, "modal": modal}
             try:
-                # Retry through Vue's resize render and Naive UI's modal transition.
+                # Retry through Vue's resize render and the sheet transition.
                 await page.wait_for_function(
                     f"args => ({GEOMETRY})(args).errors.length === 0", arg=arguments, timeout=5000
                 )
@@ -247,40 +251,39 @@ class BVT:
 async def open_create(page):
     await page.get_by_role("button", name="Share a project", exact=True).click()
     modal = page.locator(".project-editor")
-    await expect(modal).to_be_visible()
+    # The form (with its Markdown editor) is a lazy chunk.
+    await expect(modal.locator("form")).to_be_visible()
     return modal
 
 
 async def open_edit(page):
     await page.get_by_role("button", name="Edit", exact=True).click()
     modal = page.locator(".project-editor-modal")
-    await expect(modal).to_be_visible()
+    # The form (with its Markdown editor) is a lazy chunk.
+    await expect(modal.locator("form")).to_be_visible()
     return modal
 
 
 async def add_image(modal, name):
     url = f"{IMAGE_ORIGIN}/{name}.png"
-    field = modal.get_by_placeholder("Paste an image URL and press Enter or click Add", exact=True)
-    before = await modal.locator(".n-upload-file").count()
+    field = modal.get_by_placeholder(IMAGE_URL_HINT, exact=True)
+    before = await modal.locator(UPLOADED).count()
     await field.fill(url)
     await modal.get_by_role("button", name="Add", exact=True).click()
-    await expect(modal.locator(".n-upload-file")).to_have_count(before + 1)
+    await expect(modal.locator(UPLOADED)).to_have_count(before + 1)
     await expect(field).to_have_value("")
     return url
 
 
 async def remove_first_image(modal):
-    files = modal.locator(".n-upload-file")
+    files = modal.locator(UPLOADED)
     before = await files.count()
-    await files.first.hover()
-    # Naive UI image-card actions render Preview followed by Remove (no label).
-    await files.first.locator(".n-upload-file-info__action button").last.click()
+    await files.first.get_by_role("button", name=re.compile("^Delete")).click()
     await expect(files).to_have_count(before - 1)
 
 
 def repository_field(modal):
-    # Naive UI renders the label as a sibling without a form-control association.
-    return modal.locator(".n-form-item").filter(has_text=REPOSITORY_LABEL).get_by_role("textbox")
+    return modal.get_by_role("textbox", name=REPOSITORY_LABEL, exact=True)
 
 
 async def fill_create(page, modal):
@@ -288,22 +291,27 @@ async def fill_create(page, modal):
     editor = modal.locator(".cm-content[contenteditable='true']")
     await editor.fill(PROJECT["intro"])
     await repository_field(modal).fill(PROJECT["url"])
-    # Exercise the actual Naive UI tag picker, not component internals.
+    # Half of the tags are typed, half picked from the presets.
     tag_input = modal.locator(".tags-select input")
-    for tag in TAGS:
-        await modal.locator(".tags-select .n-base-selection").click(position={"x": 5, "y": 5})
-        await tag_input.fill(tag)
-        await page.locator(".n-base-select-option__content").filter(has_text=re.compile("^" + re.escape(tag) + "$")).click()
-    await modal.get_by_placeholder("Give your project a clear name", exact=True).click()
-    await expect(modal.locator(".tags-select .n-tag")).to_have_count(8)
+    for index, tag in enumerate(TAGS):
+        if index % 2:
+            await modal.locator(".project-form-presets").get_by_role("button", name=tag, exact=True).click()
+        else:
+            await tag_input.fill(tag)
+            await tag_input.press("Enter")
+    await expect(modal.locator(".tags-select .s-tag")).to_have_count(8)
+    # A ninth tag is refused and the accepted eight stay.
+    await modal.locator(".project-form-presets").get_by_role("button", name="Beginner", exact=True).click()
+    await expect(page.get_by_text("Add no more than 8 project tags", exact=True)).to_be_visible()
+    await expect(modal.locator(".tags-select .s-tag")).to_have_count(8)
 
 
 async def assert_limit(page, modal):
-    field = modal.get_by_placeholder("Paste an image URL and press Enter or click Add", exact=True)
+    field = modal.get_by_placeholder(IMAGE_URL_HINT, exact=True)
     await field.fill(f"{IMAGE_ORIGIN}/seventh-rejected.png")
     await modal.get_by_role("button", name="Add", exact=True).click()
     await expect(page.get_by_text("Maximum 6 images allowed", exact=True)).to_be_visible()
-    await expect(modal.locator(".n-upload-file")).to_have_count(6)
+    await expect(modal.locator(UPLOADED)).to_have_count(6)
     await field.fill("")
 
 
@@ -330,27 +338,27 @@ async def create_flow(bvt, page, fixtures):
     await page.goto(bvt.base + "/#/projects")
     await expect(page.locator(".project-card")).to_have_count(2)
     await bvt.widths(page, "Projects", [
-        ".project-hero", ".project-search", ".project-card", ".project-body h3",
+        ".project-search-field", ".project-card", ".project-name a", ".project-body",
         ".project-tags", ".project-card .project-actions",
     ])
     modal = await open_create(page)
-    await modal.locator("summary").click()
+    await modal.locator(".s-disc-btn").click()
     await add_image(modal, "cancelled-create")
-    await modal.get_by_placeholder("Paste an image URL and press Enter or click Add", exact=True).fill(
+    await modal.get_by_placeholder(IMAGE_URL_HINT, exact=True).fill(
         f"{IMAGE_ORIGIN}/unadded-create.png"
     )
     await modal.get_by_role("button", name="Cancel", exact=True).click()
     await expect(modal).not_to_be_visible()
     modal = await open_create(page)
-    await modal.locator("summary").click()
-    await expect(modal.locator(".n-upload-file")).to_have_count(0)
-    await expect(modal.get_by_placeholder("Paste an image URL and press Enter or click Add", exact=True)).to_have_value("")
+    await modal.locator(".s-disc-btn").click()
+    await expect(modal.locator(UPLOADED)).to_have_count(0)
+    await expect(modal.get_by_placeholder(IMAGE_URL_HINT, exact=True)).to_have_value("")
     await fill_create(page, modal)
     await add_image(modal, "create-removed")
     retained = await add_image(modal, "create-retained")
     await bvt.widths(page, "Create modal", [
         ".project-editor", ".project-editor .project-markdown-editor", ".project-editor .tags-select",
-        ".project-editor .url-input-row", ".project-editor .editor-actions",
+        ".project-editor .url-input-row", ".project-editor .s-sheet-foot",
     ], ".project-editor")
     await remove_first_image(modal)
     images = [retained]
@@ -378,7 +386,7 @@ async def repository_url_flow(bvt, page, fixtures, provider, domain, submitted):
     publish = modal.get_by_role("button", name="Publish project", exact=True)
     await field.fill(f"https://{domain}.example.test/acme/repo")
     await publish.click()
-    await expect(modal.get_by_text("Enter a GitHub or Codeberg repository URL", exact=True)).to_be_visible()
+    await expect(modal.get_by_text("No repository recognised. Enter a GitHub or Codeberg repository address", exact=True)).to_be_visible()
     assert not fixtures.writes
     await field.fill(submitted)
     card_selector = f'[data-provider="{provider.lower()}"]'
@@ -393,35 +401,36 @@ async def repository_url_flow(bvt, page, fixtures, provider, domain, submitted):
         "url": canonical, "title": "", "intro": "", "images": [], "tags": [],
     }}]
     card = page.locator(".project-card").filter(has_text="example-repo")
-    await assert_repository_link(card.locator(card_selector), provider, canonical)
-    await card.get_by_role("button", name="View project", exact=True).click()
+    await assert_repository_link(card, provider, canonical)
+    await card.get_by_role("link", name="example-repo", exact=True).click()
     await expect(page.get_by_role("heading", name="example-repo", exact=True)).to_be_visible()
-    await assert_repository_link(page.locator(card_selector), provider, canonical)
+    source = page.locator(".project-detail .detail-part").filter(has=page.locator(card_selector))
+    await assert_repository_link(source, provider, canonical)
 
 
 async def edit_flow(bvt, page, fixtures):
     await page.goto(bvt.base + "/#/project?id=1")
     await expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     await expect(page.get_by_role("button", name="Edit", exact=True)).to_be_visible()
-    await expect(page.locator(".detail-tags .n-tag")).to_have_count(8)
+    await expect(page.locator(".detail-tags a")).to_have_count(8)
     await expect(page.locator(".member-row")).to_have_count(2)
     await bvt.widths(page, "ProjectDetail", [
-        ".detail-header", ".detail-heading", ".detail-heading h1", ".detail-tags", ".project-actions",
-        ".detail-links", ".detail-gallery", ".detail-columns", ".side-card", ".member-row",
+        ".detail-header", ".detail-heading h1", ".detail-tags", ".project-actions",
+        ".detail-facts", ".detail-columns", ".side-card", ".member-row",
     ])
     modal = await open_edit(page)
     await add_image(modal, "cancelled-edit")
-    await modal.get_by_placeholder("Paste an image URL and press Enter or click Add", exact=True).fill(
+    await modal.get_by_placeholder(IMAGE_URL_HINT, exact=True).fill(
         f"{IMAGE_ORIGIN}/unadded-edit.png"
     )
     await modal.get_by_role("button", name="Cancel", exact=True).click()
     await expect(modal).not_to_be_visible()
     modal = await open_edit(page)
-    await expect(modal.locator(".n-upload-file")).to_have_count(2)
-    await expect(modal.get_by_placeholder("Paste an image URL and press Enter or click Add", exact=True)).to_have_value("")
+    await expect(modal.locator(UPLOADED)).to_have_count(2)
+    await expect(modal.get_by_placeholder(IMAGE_URL_HINT, exact=True)).to_have_value("")
     await bvt.widths(page, "Edit modal", [
         ".project-editor-modal", ".project-editor-modal .project-markdown-editor", ".project-editor-modal .tags-select",
-        ".project-editor-modal .url-input-row", ".project-editor-modal .editor-actions",
+        ".project-editor-modal .url-input-row", ".project-editor-modal .s-sheet-foot",
     ], ".project-editor-modal")
     await remove_first_image(modal)
     images = [PROJECT["images"][1]]
@@ -435,10 +444,10 @@ async def edit_flow(bvt, page, fixtures):
         await modal.get_by_role("button", name="Save Changes", exact=True).click()
     await expect(modal).to_be_visible()
     await expect(modal.get_by_role("button", name="Cancel", exact=True)).to_be_enabled()
-    await expect(modal.locator(".n-upload-file")).to_have_count(6)
+    await expect(modal.locator(UPLOADED)).to_have_count(6)
     await expect(modal.get_by_placeholder("Give your project a clear name", exact=True)).to_have_value(TITLE)
     await submit_once(page, modal, fixtures, "Save Changes", "/v1/project/update", images)
-    await expect(page.locator(".detail-gallery .n-image")).to_have_count(6)
+    await expect(page.locator(".detail-gallery .s-image")).to_have_count(6)
 
     # Hold the old project's edit response across a hash-only route change.
     modal = await open_edit(page)
@@ -484,6 +493,7 @@ async def cover_flow(bvt, page, fixtures):
         card = page.locator(".project-card").first
         await expect(card).to_be_visible()
         cover = card.locator(".project-gallery img")
+        await expect(card.locator(".project-gallery .project-art")).to_have_count(0 if images else 1)
         await expect(cover).to_have_count(1 if images else 0)
         if images:
             await expect(cover).to_have_attribute("src", images[0])

@@ -1,154 +1,32 @@
 <template>
-    <div>
-        <div class="compose-wrap" v-if="userInfo.id > 0 && storeUser.hasPermission('comment.create')">
-            <div class="compose-line">
-                <div class="compose-user">
-                    <n-avatar
-                        round
-                        :size="30"
-                        :src="userInfo.avatar"
-                    />
-                </div>
-                <n-mention
-                    type="textarea"
-                    size="large"
-                    autosize
-                    :bordered="false"
-                    :options="optionsRef"
-                    :prefix="['@']"
-                    :loading="loading"
-                    :value="content"
-                    @update:value="changeContent"
-                    @search="handleSearch"
-                    @focus="focusComment"
-                    :placeholder="t('course.comment.placeholder')"
-                />
-            </div>
-
-            <n-upload
-                v-if="showBtn"
-                ref="uploadRef"
-                abstract
-                list-type="image"
-                :multiple="true"
-                :max="9"
-                :action="uploadGateway"
-                :headers="{
-                    Authorization: uploadToken,
-                }"
-                :data="{
-                    type: uploadType,
-                }"
-                :file-list="fileQueue"
-                @before-upload="beforeUpload"
-                @finish="finishUpload"
-                @error="failUpload"
-                @remove="removeUpload"
-                @update:file-list="updateUpload"
-            >
-                <div class="compose-line compose-options">
-                    <div class="attachment" v-if="storeUser.hasPermission('content.upload')">
-                        <n-upload-trigger #="{ handleClick }" abstract>
-                            <n-button
-                                :aria-label="t('compose.addImage')"
-                                :disabled="fileQueue.length === 9"
-                                @click="
-                                    () => {
-                                        setUploadType('public/image');
-                                        handleClick();
-                                    }
-                                "
-                                quaternary
-                                circle
-                                type="primary"
-                            >
-                                <template #icon>
-                                    <n-icon
-                                        size="20"
-                                        color="var(--primary-color)"
-                                    >
-                                        <image-outline />
-                                    </n-icon>
-                                </template>
-                            </n-button>
-                        </n-upload-trigger>
-
-                        <n-tooltip trigger="hover" placement="bottom">
-                            <template #trigger>
-                                <n-progress
-                                    class="text-statistic"
-                                    type="circle"
-                                    :show-indicator="false"
-                                    status="success"
-                                    :stroke-width="10"
-                                    :percentage="(content.length / defaultCommentMaxLength) * 100"
-                                />
-                            </template>
-                            {{ content.length }} / {{ defaultCommentMaxLength }}
-                        </n-tooltip>
-                    </div>
-
-                    <div class="submit-wrap">
-                        <n-button
-                            quaternary
-                            round
-                            type="tertiary"
-                            class="cancel-btn"
-                            size="small"
-                            @click="cancelComment"
-                        >
-                            {{ t('common.cancel') }}
-                        </n-button>
-                        <n-button
-                            :loading="submitting"
-                            :disabled="fileQueue.some((file) => file.status !== 'finished')"
-                            @click="submitPost"
-                            type="primary"
-                            secondary
-                            size="small"
-                            round
-                        >
-                            {{ t('course.action.publish') }}
-                        </n-button>
-                    </div>
-                </div>
-
-                <div class="attachment-list-wrap">
-                    <n-upload-file-list />
-                </div>
-            </n-upload>
-        </div>
-
-        <GuestVerifyHint v-else-if="userInfo.id > 0" />
-        <div class="compose-wrap" v-else>
-            <div class="login-wrap">
-                <span class="login-banner"> {{ t('course.loginBanner') }}</span>
-            </div>
-            <div class="login-wrap">
-                <n-button
-                    strong
-                    secondary
-                    round
-                    type="primary"
-                    @click="triggerAuth('signin')"
-                >
-                    {{ t('course.action.login') }}
-                </n-button>
-                <n-button
-                    v-if="allowUserRegister"
-                    strong
-                    secondary
-                    round
-                    type="info"
-                    @click="triggerAuth('signup')"
-                >
-                    {{ t('course.action.register') }}
-                </n-button>
-            </div>
-        </div>
+<div v-if="userInfo.id > 0 && storeUser.hasPermission('comment.create')" class="course-ask" :class="{ 'is-open': showBtn }">
+    <div class="course-ask-line">
+      <SAvatar :size="40" :src="userInfo.avatar" :name="userInfo.nickname" />
+      <SMention :options="optionsRef" :prefix="['@']" :loading="loading" :value="content" :placeholder="t('course.comment.placeholder')" :aria-label="t('course.comment.placeholder')" @update:value="changeContent" @search="handleSearch" @focus="focusComment" />
     </div>
+    <Transition name="expand">
+      <div v-if="showBtn">
+        <SUpload ref="uploadRef" accept="image/webp,image/png,image/jpeg,image/gif" multiple :max="9" :action="uploadGateway" :headers="{ Authorization: uploadToken }" :data="{ type: uploadType }" :file-list="fileQueue" @before-upload="beforeUpload" @finish="finishUpload" @error="failUpload" @remove="removeUpload" @update:file-list="updateUpload">
+          <template #default="{ open }">
+            <SUploadList v-if="fileQueue.length" class="course-ask-files" :files="fileQueue" card @remove="(file) => uploadRef?.remove(file)" />
+            <div class="course-ask-bar">
+              <SButton v-if="storeUser.hasPermission('content.upload')" icon variant="plain" :aria-label="t('compose.addImage')" :disabled="fileQueue.length === 9" @click="() => { setUploadType('public/image'); open(); }"><i-ph-image-bold /></SButton>
+              <span class="course-ask-count num" :class="{ 'is-full': content.length >= defaultCommentMaxLength }"><SProgress ring :size="20" :value="(content.length / defaultCommentMaxLength) * 100" :tone="content.length >= defaultCommentMaxLength ? 'orange' : 'accent'" />{{ content.length }} / {{ defaultCommentMaxLength }}</span>
+              <SButton class="cancel-btn" variant="plain" tone="neutral" @click="cancelComment">{{ t('common.cancel') }}</SButton>
+              <SButton variant="prominent" :loading="submitting" :disabled="fileQueue.some((file) => file.status !== 'finished')" @click="submitPost">{{ t('course.action.publish') }}</SButton>
+            </div>
+          </template>
+        </SUpload>
+      </div>
+    </Transition>
+  </div>
+  <GuestVerifyHint v-else-if="userInfo.id > 0" />
+  <div v-else class="course-ask is-guest">
+    <p>{{ t('course.loginBanner') }}</p>
+    <SButton variant="prominent" @click="triggerAuth('signin')">{{ t('course.action.login') }}</SButton>
+    <SButton v-if="allowUserRegister" variant="gray" @click="triggerAuth('signup')">{{ t('course.action.register') }}</SButton>
+  </div>
 </template>
-
 
 <script setup lang="ts">
 import GuestVerifyHint from '@/components/guest-verify-hint.vue';
@@ -156,12 +34,11 @@ import { useMediaUpload } from '@/composables/useMediaUpload';
 import { computed, ref } from 'vue';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
-import { debounce } from 'lodash';
-import { ImageOutline } from '@vicons/ionicons5';
+import { debounce } from '@/utils/debounce';
 import { createCourseComment } from '@/api/course';
 import { parsePostTag } from '@/utils/content';
 import { textInputError } from '@/utils/text-input';
-import type { MentionOption, UploadFileInfo, UploadInst } from 'naive-ui';
+import type { MentionOption, UploadFileInfo, UploadInst } from '@/ui';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
 import { useI18n } from 'vue-i18n';
@@ -189,7 +66,7 @@ const showBtn = ref(false);
 const loading = ref(false);
 const submitting = ref(false);
 const content = ref('');
-const uploadRef = ref<UploadInst>();
+const uploadRef = ref<UploadInst & { remove: (file: UploadFileInfo) => void }>();
 const uploadType = ref('public/image');
 const { beforeUpload } = useMediaUpload(uploadType);
 const fileQueue = ref<UploadFileInfo[]>([]);
@@ -206,7 +83,7 @@ const uploadToken = computed(() => {
   return storeUser.userInfo.id ? 'Bearer ' + localStorage.getItem(TOKEN_KEY) : '';
 });
 // 加载at用户列表
-const loadSuggestionUsers = debounce((k) => {
+const loadSuggestionUsers = debounce((k: string) => {
   Api.v1.suggest.get
     .users({
       k,
@@ -272,6 +149,10 @@ const finishUpload = ({ file, event }: any): any => {
           content: data.data.content,
         });
       }
+    } else {
+      // The server can refuse a file with HTTP 200; do not let it look attached.
+      window.$message.error(data.msg || t('course.upload.failed'));
+      return { status: 'error' };
     }
   } catch (error) {
     window.$message.error(t('course.upload.failed'));
@@ -367,81 +248,8 @@ const triggerAuth = (key: string) => {
 };
 </script>
 
-<style lang="less" scoped>
-.compose-wrap {
-    width: 100%;
-    padding: 16px 0;
-    box-sizing: border-box;
-
-    .compose-line {
-        display: flex;
-        flex-direction: row;
-
-        .compose-user {
-            width: 42px;
-            height: 42px;
-            display: flex;
-            align-items: center;
-        }
-
-        &.compose-options {
-            margin-top: 6px;
-            padding-left: 42px;
-            display: flex;
-            justify-content: space-between;
-
-            .submit-wrap {
-                display: flex;
-                align-items: center;
-
-                .cancel-btn {
-                    margin-right: 8px;
-                }
-            }
-        }
-    }
-    .login-only-wrap {
-        display: flex;
-        justify-content: center;
-        width: 100%;
-        button {
-            margin: 0 4px;
-            width: 50%
-        }
-    }
-    .login-wrap {
-        display: flex;
-        justify-content: center;
-        width: 100%;
-        .login-banner {
-            margin-bottom: 12px;
-            opacity: 0.8;
-        }
-        button {
-            margin: 0 4px;
-        }
-    }
-}
-.attachment {
-    display: flex;
-    align-items: center;
-    .text-statistic {
-        margin-left: 8px;
-        width: 18px;
-        height: 18px;
-        transform: rotate(180deg);
-    }
-}
-.attachment-list-wrap {
-    margin-top: 12px;
-    margin-left: 42px;
-    .n-upload-file-info__thumbnail {
-        overflow: hidden;
-    }
-}
-.dark {
-    .compose-wrap {
-        background-color: var(--dark-surface);
-    }
-}
+<style>
+.course-ask { padding: 4px 0 14px; border-bottom: 1px solid var(--label); } .course-ask-line { display: flex; align-items: flex-start; gap: 16px; } .course-ask-line .s-mention textarea { padding: 6px 0; font: 500 1.125rem / 1.55 var(--font); } .course-ask.is-open .s-mention textarea { min-height: 120px; } .course-ask-files { margin-top: 12px; }
+.course-ask-bar { display: flex; align-items: center; gap: 8px; padding: 10px 0 2px; } .course-ask-count { display: flex; flex: 1; align-items: center; gap: 8px; color: var(--label-3); font: var(--text-footnote); } .course-ask-count.is-full { color: var(--orange); }
+.course-ask.is-guest { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .course-ask.is-guest p { flex: 1 1 180px; font: 600 1.0625rem / 1.5 var(--font); }
 </style>

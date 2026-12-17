@@ -1,0 +1,10 @@
+/* Controls shared by the post panel and the article writer: plain icons, and lines. */
+.composer-tools { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; margin-left: -10px; }
+.composer-tools .s-btn.is-icon { --h: 48px; border-radius: 0; font-size: 27px; background: linear-gradient(var(--label), var(--label)) 10px calc(100% - 4px) / 0 2px no-repeat; transition: background-size 420ms var(--ease-out), transform 360ms var(--ease-out), opacity 160ms ease; }
+.composer-tools .s-btn.is-icon[aria-expanded='true'] { background-size: calc(100% - 20px) 2px; } @media (hover: hover) { .composer-tools .s-btn.is-icon:hover:not(:disabled) { background: linear-gradient(var(--label), var(--label)) 10px calc(100% - 4px) / calc(100% - 20px) 2px no-repeat; } }
+.composer-visibility { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 44px; font: 600 1rem / 1.4 var(--font); white-space: nowrap; } .composer-visibility > span { background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat; } .composer-visibility:hover > span, .composer-visibility[data-state='open'] > span { background-size: 100% 2px; }
+.composer-caret { font-size: 0.7em; transition: rotate 320ms var(--ease-out); } [data-state='open'] > .composer-caret { rotate: 180deg; }
+.composer-count { flex: none; font: 600 1rem / 1.4 var(--font); } .composer-count.is-full { color: var(--red); }
+/* How much has been written: one line along the bottom edge. */
+.composer-line.s-progress { position: absolute; right: 0; bottom: 0; left: 0; } .composer-line.s-progress span { height: 6px; background: none; } .composer-line.s-progress i { transition: transform 620ms var(--ease-out); }
+.composer-links { padding: 4px; margin: -4px; } .composer-links .s-dynamic > .s-btn { margin-top: 4px; }

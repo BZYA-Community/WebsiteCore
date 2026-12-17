@@ -1,48 +1,39 @@
 <template>
   <section class="github-public-profile" :aria-label="t('githubOAuth.publicTab')">
-    <n-skeleton v-if="loading" height="140px" aria-busy="true" />
-    <n-empty v-else-if="failed" :description="t('githubOAuth.profileUnavailable')">
-      <template #extra><n-button size="small" @click="load">{{ t('githubOAuth.retryProfile') }}</n-button></template>
-    </n-empty>
+    <div v-if="loading" class="stack" aria-busy="true"><SSkeleton width="44%" :height="64" /><SSkeleton width="72%" /><SSkeleton width="64%" /><SSkeleton width="70%" :height="220" /></div>
+    <SEmpty v-else-if="failed" :title="t('githubOAuth.profileUnavailable')" :description="t('user.hero.loadErrorHint')"><template #action><SButton variant="tinted" @click="load">{{ t('githubOAuth.retryProfile') }}</SButton></template></SEmpty>
     <template v-else-if="profile">
-      <a v-if="accountUrl" class="github-account-link" :href="accountUrl" target="_blank" rel="noopener noreferrer">
-        <n-icon :component="LogoGithub" size="20" />
-        <span>{{ t('githubOAuth.viewProfile', { login: `@${profile.login}` }) }}</span>
-      </a>
+      <a v-if="accountUrl" class="github-account-link" :href="accountUrl" target="_blank" rel="noopener noreferrer"><span class="sr-only">{{ t('githubOAuth.viewProfile', { login: `@${profile.login}` }) }}</span><i-ph-github-logo-fill /><b aria-hidden="true">{{ profile.login }}</b><i-ph-arrow-up-right-bold /></a>
       <div v-if="profile.readme?.trim()" class="github-profile-readme" @click="jumpToHeading">
         <md-preview :editor-id="githubReadmeEditorId" :model-value="profile.readme" :theme="mdTheme(main.theme)"
           :language="locale === 'en' ? 'en-US' : 'zh-CN'" :sanitize="prepareReadme"
-          :md-heading-id="headingId" no-mermaid no-img-zoom-in />
+          :md-heading-id="headingId" no-mermaid no-echarts no-img-zoom-in />
       </div>
       <template v-else-if="repositories.length">
         <h2 class="github-repositories-title">{{ t('githubOAuth.publicRepositories') }}</h2>
         <ul class="github-profile-repositories">
           <li v-for="repo in repositories" :key="repo.repository.url" class="github-profile-repository">
-            <github-repository-card :repository="repo.repository" />
-            <p v-if="repo.description" class="github-repo-description">{{ repo.description }}</p>
-            <div v-if="repo.language || repo.stars !== undefined" class="github-repo-details">
-              <span v-if="repo.language">{{ repo.language }}</span>
-              <span v-if="repo.stars !== undefined">{{ t('githubOAuth.repoStars', repo.stars) }}</span>
-            </div>
+            <h3><a :href="repo.repository.url" target="_blank" rel="noopener noreferrer" :title="t('project.openGitHub')">{{ repo.repository.name }}</a></h3>
+            <p class="github-repo-description">{{ repo.description }}</p>
+            <p class="github-repo-details"><span v-if="repo.language">{{ repo.language }}</span><span v-if="repo.stars !== undefined" class="num">{{ t('githubOAuth.repoStars', repo.stars) }}</span></p>
           </li>
         </ul>
       </template>
-      <n-empty v-else :description="t('githubOAuth.noPublicRepositories')" />
+      <SEmpty v-else :title="t('githubOAuth.noPublicRepositories')"><template v-if="accountUrl" #action><SButton variant="tinted" :href="accountUrl" target="_blank" rel="noopener noreferrer">{{ t('githubOAuth.viewProfile', { login: `@${profile.login}` }) }}</SButton></template></SEmpty>
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { defineAsyncComponent, computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { LogoGithub } from '@vicons/ionicons5';
-import { MdPreview } from 'md-editor-v3';
 import { getGitHubPublicProfile, type GitHubPublicProfile } from '@/api/github-oauth';
-import GithubRepositoryCard from '@/components/github-repository-card.vue';
 import { useStoreMain } from '@/store/main';
 import { githubReadmeEditorId, prepareGitHubReadmeHtml } from '@/utils/github-readme';
 import { parseGitHubRepository } from '@/utils/github-repository';
-import { mdTheme } from '@/utils/markdown';
+import { mdTheme } from '@/utils/md-text';
+
+const MdPreview = defineAsyncComponent(() => import('@/utils/md-render'));
 
 const props = defineProps<{ username: string; active: boolean }>();
 const { t, locale } = useI18n();
@@ -100,18 +91,13 @@ function jumpToHeading(event: MouseEvent) {
 }
 </script>
 
-<style scoped>
-.github-public-profile { padding: 16px; min-width: 0; }
-.github-account-link { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; color: inherit; overflow-wrap: anywhere; }
-.github-profile-readme { min-width: 0; overflow-wrap: anywhere; }
-.github-profile-readme :deep(.md-editor) { --md-bk-color: transparent; }
-.github-profile-readme :deep(.md-editor-preview-wrapper) { padding: 0; }
-.github-profile-readme :deep(.md-editor-preview :is(p, li, h1, h2, h3, h4, h5, h6)) { word-break: normal; overflow-wrap: anywhere; }
-.github-profile-readme :deep(.md-editor-preview :is(h1, h2, h3, h4, h5, h6)) { scroll-margin-top: 68px; }
-.github-profile-readme :deep(img) { max-width: 100%; height: auto; }
-.github-repositories-title { margin: 4px 0 12px; font-size: 16px; font-weight: 600; }
-.github-profile-repositories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.github-profile-repository { min-width: 0; border: 1px solid var(--dark-line, rgba(128, 128, 128, .25)); border-radius: 12px; }
-.github-repo-description, .github-repo-details { margin: 12px; overflow-wrap: anywhere; }
-.github-repo-details { display: flex; flex-wrap: wrap; gap: 12px; font-size: .875rem; opacity: .75; }
+<style>
+.github-public-profile { min-width: 0; }
+.github-account-link { display: inline-flex; align-items: center; gap: 0.28em; max-width: 100%; min-height: 44px; margin: 0 0 24px; color: var(--label); background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 0.26em no-repeat; font: 700 1.75rem / 1.3 var(--font-display); letter-spacing: -0.03em; transition: background-size 420ms var(--ease-out); } .github-account-link:hover { background-size: 100% 100%; } .github-account-link b { min-width: 0; font: inherit; overflow-wrap: anywhere; } .github-account-link svg { flex: none; font-size: 1em; } .github-account-link svg:last-child { font-size: 0.6em; transition: transform 420ms var(--ease-out); } .github-account-link:hover svg:last-child { transform: translate(5px, -5px); }
+.github-profile-readme { max-width: 860px; padding-top: 26px; border-top: 1px solid var(--label); } .github-profile-readme .md-editor-preview :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: calc(var(--nav-h) + 76px); } .github-profile-readme .md-editor-preview img { display: inline-block; max-width: 100%; height: auto; border-radius: 0; }
+.github-repositories-title { padding-bottom: 14px; border-bottom: 1px solid var(--label); font: var(--text-title-3); }
+.github-profile-repository { position: relative; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 190px; align-items: center; gap: 8px 40px; padding: 18px 0; border-bottom: 1px solid var(--line); isolation: isolate; } .github-profile-repository::before { content: ''; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw) -1px; background: var(--accent); transform: scaleY(0); transform-origin: 50% 100%; transition: transform 560ms var(--ease-out); pointer-events: none; } .github-profile-repository h3 { font: 700 1.375rem / 1.3 var(--font-display); letter-spacing: -0.02em; overflow-wrap: anywhere; transition: transform 620ms var(--ease-out); } .github-profile-repository a { color: var(--label); } .github-profile-repository a::after { content: ''; position: absolute; inset: 0; } .github-profile-repository a:focus-visible { outline: none; } .github-profile-repository:has(a:focus-visible) { border-color: var(--label); box-shadow: 0 2px 0 var(--label); }
+.github-repo-description { color: var(--label-2); font: var(--text-body); overflow-wrap: anywhere; } .github-repo-details { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; font: 500 0.9375rem / 1.5 var(--font); }
+@media (hover: hover) { .github-profile-repository:hover::before { transform: none; } .github-profile-repository:hover h3 { transform: translateX(clamp(0px, 1.4vw, 22px)); } .github-profile-repository:hover .github-repo-description { color: var(--label); } }
+@media (max-width: 821px) { .github-account-link { margin: 4px 0 24px; } .github-profile-repository { grid-template-columns: minmax(0, 1fr); } .github-repo-description:empty { display: none; } .github-repo-details { justify-content: flex-start; } }
 </style>

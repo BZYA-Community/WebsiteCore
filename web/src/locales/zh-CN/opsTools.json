@@ -3,9 +3,10 @@
   "cache": {
     "title": "Redis 缓存",
     "description": "清除论坛中可重建的缓存。后续请求会重新生成缓存。",
-    "action": "强制刷新",
+    "action": "清除缓存",
     "success": "缓存刷新完成，已删除 {count} 个缓存键。",
-    "partial": "缓存未全部刷新，已删除 {count} 个缓存键。"
+    "partial": "缓存未全部刷新，已删除 {count} 个缓存键。",
+    "confirm": "清除后首批请求会变慢，缓存会自动重建。现在清除？"
   },
   "sql": {
     "title": "SQL 工作台",
@@ -27,6 +28,10 @@
       "timeout": "SQL 操作超时。写入前请查询数据库确认上一次操作的结果。",
       "postgres": "PostgreSQL 返回 SQLSTATE {code}，语句位置 {position}（0 表示未提供）。",
       "unavailable": "SQL 工作台暂不可用。"
-    }
+    },
+    "modeLabel": "执行模式",
+    "writeWarning": "写入模式会直接修改生产数据库，提交后无法撤销。",
+    "hint": "按 Ctrl 或 ⌘ + Enter 执行查询",
+    "null": "空值"
   }
 }

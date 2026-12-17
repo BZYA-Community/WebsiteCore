@@ -46,6 +46,9 @@ func RouteWeb(e *gin.Engine) {
 		api.RegisterCourseAdminServant(e, newCourseAdminSrv(ds, _oss))
 		e.PUT("/v1/course/upload/:id", putLocalCourseUpload)
 	}
+	api.RegisterCommunityServant(e, &communitySrv{DaoServant: ds})
+	api.RegisterEventsServant(e, &eventsSrv{DaoServant: ds, oss: _oss})
+	registerEventCalendar(e, _ds)
 	api.RegisterChatServant(e, newChatSrv(ds, _ac))
 	registerMessageStream(e, _ds)
 	registerWriteCaptcha(e)
@@ -54,8 +57,6 @@ func RouteWeb(e *gin.Engine) {
 	registerAccountOAuth(e, githubAuth)
 	codebergAuth := newCodebergOAuth(security)
 	registerAccountOAuth(e, codebergAuth)
-	ircAuth := newIRCLogin(security)
-	registerIRCLogin(e, ircAuth)
 	registerPublicMedia(e, _oss)
 	registerOpsTools(e, conf.MustGormDB(), conf.MustRedisClient(), conf.OpsSQLSetting)
 	api.RegisterRelaxServant(e, newRelaxSrv(ds, _wc), newRelaxChain())
@@ -64,7 +65,7 @@ func RouteWeb(e *gin.Engine) {
 	api.RegisterPubServant(e, newPubSrv(ds, security))
 	api.RegisterTrendsServant(e, newTrendsSrv(ds))
 	api.RegisterFollowshipServant(e, newFollowshipSrv(ds))
-	api.RegisterSiteServant(e, newSiteSrv(_siteSettings, security, githubAuth, codebergAuth, ircAuth))
+	api.RegisterSiteServant(e, newSiteSrv(_siteSettings, security, githubAuth, codebergAuth))
 	// shedule jobs if need
 	scheduleJobs()
 	scheduleReviewJobs()

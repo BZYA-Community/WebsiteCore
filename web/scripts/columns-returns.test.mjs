@@ -59,12 +59,12 @@ async function main() {
     }
     async function settled() {
       await page.waitForLoadState('networkidle');
-      await expect(page.locator('.n-spin-body:visible')).toHaveCount(0);
-      await expect(page.locator('.n-spin-content--spinning')).toHaveCount(0);
+      await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
     }
     await identity(operator, `/#/columns?view=read&id=${original.id}`);
-    await expect(page.locator('article > h1')).toHaveText(title);
-    await page.getByRole('button', { name: '删除', exact: true }).click();
+    await expect(page.locator('.col-title h1')).toHaveText(title);
+    await page.locator('.s-topbar').getByRole('button', { name: '更多', exact: true }).click();
+    await page.getByRole('menuitem', { name: '删除', exact: true }).click();
     const confirm = page.getByRole('button', { name: '删除并返还作者', exact: true });
     await expect(confirm).toBeDisabled();
     await page.getByPlaceholder('请填写删除原因（必填，最多 255 字符）').fill('请修改文章中的相关内容后重新送审。');
@@ -98,7 +98,7 @@ async function main() {
     await api('POST', '/v1/admin/identity/groups', operator, { ...member, permissions: member.permissions.filter(permission => permission !== 'column.publish') });
     try {
       await identity(author, `/#/columns?view=returned&id=${original.id}`);
-      await expect(page.locator('.returned-column > h1')).toHaveText(latestTitle);
+      await expect(page.locator('.col-returned .s-page-head h1')).toHaveText(latestTitle);
       await expect(page.getByRole('button', { name: '基于此内容重新创作', exact: true })).toHaveCount(0);
       await page.getByRole('button', { name: '复制 Markdown', exact: true }).click();
       check(await page.evaluate(() => navigator.clipboard.readText()) === body, 'Copy did not export the latest Markdown');
@@ -122,7 +122,7 @@ async function main() {
     check((await api('GET', '/v1/user/info', author)).permissions.includes('content.publish_unreviewed'), 'Exemption fixture not configured');
     await identity(author, '/#/columns?tab=mine&returned=1');
     await page.locator('.column-row').filter({ hasText: latestTitle }).getByRole('button', { name: '取回内容', exact: true }).click();
-    await expect(page.locator('.returned-column > h1')).toHaveText(latestTitle);
+    await expect(page.locator('.col-returned .s-page-head h1')).toHaveText(latestTitle);
     await settled();
     await page.screenshot({ path: path.join(output, 'returned-latest-submission.png'), fullPage: true, animations: 'disabled' });
     for (const width of [375, 390, 821, 1366]) {
@@ -132,14 +132,18 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(output, 'returned-mobile.png'), fullPage: true, animations: 'disabled' });
     await page.getByRole('button', { name: '基于此内容重新创作', exact: true }).click();
-    const titleInput = page.locator('.column-form .n-form-item').first().locator('input');
+    const titleInput = page.locator('.column-form').getByRole('textbox', { name: '标题', exact: true });
     await expect(titleInput).toHaveValue(latestTitle);
     const recreatedTitle = `重新创作 ${stamp}`;
     await titleInput.fill(recreatedTitle);
     await expect.poll(() => page.evaluate(id => Object.keys(localStorage).some(key => key.startsWith('columns:draft:') && JSON.parse(localStorage.getItem(key) || '{}').sourceId === id), original.id)).toBe(true);
+    // Back returns to the retrieved submission; the draft waits under own content.
     await page.getByRole('button', { name: '返回专栏', exact: true }).click();
+    await expect(page.locator('.col-returned')).toBeVisible();
+    await page.goto(fixture.base + '/#/columns?tab=mine');
     await page.getByRole('button', { name: recreatedTitle, exact: true }).click();
-    check(new URL(page.url()).hash.includes(`source=${original.id}`), 'Reopening a local draft lost its return source');
+    await page.waitForURL(url => url.hash.includes(`source=${original.id}`));
+    checks++;
     await page.reload();
     await expect(titleInput).toHaveValue(recreatedTitle);
     const submitted = page.waitForResponse(response => response.url().endsWith('/v1/column/submit') && response.request().method() === 'POST');

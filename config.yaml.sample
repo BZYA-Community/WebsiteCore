@@ -153,13 +153,6 @@ codeberg_oauth:
   callback_url: "" # https://forum.example.com/v1/auth/codeberg/callback
   client_secret_file: "" # filesystem path, e.g. custom/codeberg-oauth.secret
 
-irc_login:
-  enabled: false
-  nickname: "" # bot nickname on Libera.Chat
-  account: "" # registered Libera.Chat SASL account
-  password_file: "" # e.g. custom/irc-bot.secret
-  realname: "" # bot name and operator contact on Libera.Chat
-
 github_network:
   dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53'] # explicit TCP DNS after system DNS fails
   public_proxies: ['https://gh-proxy.org'] # only public GitHub GET/HEAD requests; use [] to disable

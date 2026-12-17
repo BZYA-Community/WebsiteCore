@@ -1,0 +1,14 @@
+{
+  "discover": "发现",
+  "mine": "我的",
+  "manage": "管理",
+  "searchOpen": "搜索",
+  "searchPlaceholder": "搜索动态、话题或用户",
+  "searchFor": "搜索“{q}”",
+  "searchTopics": "话题",
+  "searchUsers": "用户",
+  "searchPages": "前往",
+  "searchEmpty": "输入关键词，搜索整个星屿",
+  "skip": "跳到正文",
+  "mainNav": "主导航"
+}

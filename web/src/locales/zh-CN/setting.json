@@ -1,7 +1,6 @@
 {
   "title": "设置",
   "base": {
-    "title": "基本信息",
     "changeAvatar": "更改头像",
     "nickname": "昵称",
     "nicknamePlaceholder": "请输入昵称",
@@ -14,17 +13,14 @@
   "activation": {
     "title": "激活码",
     "reActivate": "重新激活",
-    "alertTitle": "激活码激活提示",
-    "alertContent": "成功激活后后，才能发（公开/好友可见）动态、回复~",
-    "activateNow": "立即激活",
+    "alertTitle": "账号还没有激活",
+    "alertContent": "激活后才能发布公开或好友可见的动态，以及回复他人。",
     "label": "激活码",
     "placeholder": "请输入激活码",
     "activate": "激活",
     "activateSuccess": "激活成功"
   },
   "password": {
-    "title": "账户安全",
-    "hasSet": "您已设置密码",
     "reset": "重置密码",
     "oldLabel": "旧密码",
     "oldPlaceholder": "请输入当前密码",
@@ -32,8 +28,8 @@
     "newPlaceholder": "请输入新密码",
     "repeatLabel": "重复密码",
     "repeatPlaceholder": "请再次输入密码",
-    "update": "更新",
-    "resetSuccess": "密码重置成功",
+    "update": "更新密码",
+    "resetSuccess": "密码已更新，请重新登录",
     "initialAction": "设置密码",
     "initialHelp": "使用绑定手机号收到的短信验证码，设置用于登录论坛的密码。",
     "initialCodeSent": "验证码已发送到你绑定的手机号。",
@@ -41,10 +37,10 @@
     "verifyPhoneFirst": "验证并绑定手机号后，即可设置论坛密码。"
   },
   "avatar": {
-    "formatError": "头像仅允许 png/jpg 格式",
-    "sizeError": "原图大小不能超过10MB",
+    "formatError": "头像只支持 PNG 或 JPG，请换一张图片。",
+    "sizeError": "图片超过 10 MB，请压缩后再试。",
     "updateSuccess": "头像更新成功",
-    "uploadFailed": "上传失败",
+    "uploadFailed": "头像没有上传成功，请重试。",
     "cropTitle": "裁剪头像",
     "cropConfirm": "确认",
     "cropCancel": "取消",

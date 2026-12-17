@@ -323,8 +323,12 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 		}
 		return nil, web.ErrProjectInputInvalid.WithDetails("请通过项目发布入口创建项目")
 	}
+	contents, panel, err := extractPanel(req.Contents)
+	if err != nil {
+		return nil, err
+	}
 	// 基础内容校验(空/纯空白/文本超长直接拒绝, 避免先上传媒体再回滚)
-	if err := validTweetContents(req.Contents); err != nil {
+	if err := validTweetContents(contents); err != nil {
 		return nil, err
 	}
 
@@ -333,9 +337,12 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 	}
 
 	// Validate references before publishing them; they may be shared elsewhere.
-	validContents, err := checkedDiscussionContents(s.Ds, req.Contents)
+	validContents, err := checkedDiscussionContents(s.Ds, contents)
 	if err != nil {
 		return nil, err
+	}
+	if panel != nil {
+		validContents = append(validContents, panel)
 	}
 
 	if err := persistMediaContents(s.oss, validContents); err != nil {
@@ -368,6 +375,9 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 	if err != nil {
 		if errors.Is(err, moderation.ErrForbiddenWord) {
 			return nil, errAIModerationForbidden
+		}
+		if errors.Is(err, authz.ErrDenied) {
+			return nil, web.ErrNoPermission
 		}
 		logrus.Errorf("Ds.CreatePostWithContents err: %s", err)
 		return nil, web.ErrCreatePostFailed
@@ -491,11 +501,14 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	}
 	project, post, err := s.Ds.CreateProject(req.User, &core.ProjectCreateInput{
 		Project: &ms.Project{CreatorID: req.User.ID, Title: title, Intro: intro, URL: repository.URL()},
-		Images:  images, Tags: tags, Post: post, Contents: contents,
+		Images:  images, Tags: tags, Post: post, Contents: contents, TeamPostID: req.TeamPostID,
 	})
 	if err != nil {
 		if errors.Is(err, moderation.ErrForbiddenWord) {
 			return nil, errAIModerationForbidden
+		}
+		if req.TeamPostID > 0 && (errors.Is(err, core.ErrPanelAnswered) || errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, authz.ErrDenied)) {
+			return nil, web.ErrTeamProjectLinked
 		}
 		logrus.Errorf("Ds.CreateProject err: %s", err)
 		return nil, web.ErrCreateProjectFailed

@@ -6,7 +6,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import Artplayer from 'artplayer';
+import type Artplayer from 'artplayer';
 
 const props = withDefaults(
   defineProps<{
@@ -53,14 +53,21 @@ const fitSize = () => {
   } else if (h > maxH) {
     h = maxH;
   }
-  boxStyle.value = { width: `${Math.round(w)}px`, height: `${Math.round(h)}px` };
+  // clientWidth is rounded; a full-width player must not leave a dark hairline at its edge.
+  boxStyle.value = { width: w === containerW ? '100%' : `${Math.round(w)}px`, height: `${Math.ceil(h)}px` };
 };
 
-const initPlayer = () => {
-  if (!playerEl.value || !props.src || art) return;
+let loading = false;
+let gone = false;
+const initPlayer = async () => {
+  if (!playerEl.value || !props.src || art || loading) return;
   fitSize();
+  loading = true;
+  const { default: Player } = await import('artplayer').finally(() => { loading = false; });
+  // Unmounted, or the address was withdrawn, while the player was loading.
+  if (gone || !playerEl.value || !props.src) return;
   // 注意: artplayer会校验option.poster必须为非空string, 为空时不能传该键
-  const options: Parameters<typeof Artplayer>[0] = {
+  const options: ConstructorParameters<typeof Artplayer>[0] = {
     container: playerEl.value,
     url: props.src,
     playbackRate: true,
@@ -69,11 +76,12 @@ const initPlayer = () => {
     fullscreenWeb: true,
     miniProgressBar: true,
     playsInline: true,
+    theme: '#bff09d',
   };
   if (props.poster) {
     options.poster = props.poster;
   }
-  art = new Artplayer(options);
+  art = new Player(options);
   art.on('play', () => emit('play'));
   // A signed URL can expire mid-playback (#227). Report where it stopped so the
   // caller can re-sign and resume instead of restarting the lecture.
@@ -92,7 +100,7 @@ watch(
   (src) => {
     if (!src) return;
     if (!art) {
-      initPlayer();
+      void initPlayer();
     } else {
       art.url = src;
     }
@@ -107,29 +115,24 @@ watch(
 
 const onResize = () => fitSize();
 
+// In a feed most videos are never reached; the player arrives with the first one that is.
+let near: IntersectionObserver | undefined;
 onMounted(() => {
-  initPlayer();
+  fitSize();
+  near = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { near?.disconnect(); void initPlayer(); } }, { rootMargin: '400px 0px' });
+  if (wrapEl.value) near.observe(wrapEl.value);
   window.addEventListener('resize', onResize);
 });
 
 onBeforeUnmount(() => {
+  gone = true;
+  near?.disconnect();
   window.removeEventListener('resize', onResize);
   art?.destroy();
   art = null;
 });
 </script>
 
-<style lang="less" scoped>
-.video-player-wrap {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    background: #000;
-    border-radius: 8px;
-    overflow: hidden;
-
-    .video-player-box {
-        width: 100%;
-    }
-}
+<style>
+.video-player-wrap { display: flex; justify-content: center; width: 100%; overflow: hidden; background: #0b1f15; isolation: isolate; } .video-player-box { width: 100%; }
 </style>

@@ -1,0 +1,14 @@
+{
+  "title": "Teams",
+  "lead": "Have an idea but not the people? Say what you are making and who is missing.",
+  "start": "Start a team",
+  "tab": {
+    "open": "Looking",
+    "closed": "Closed"
+  },
+  "empty": {
+    "open": "Nobody is looking right now",
+    "closed": "No finished teams yet"
+  },
+  "emptyHint": "Whoever starts first has the most choice."
+}

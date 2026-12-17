@@ -112,9 +112,8 @@ Set these environment variables before building the frontend, or put them in `we
 | --- | --- | --- |
 | `VITE_ISSUES_URL` | Report a bug | [WebsiteCore Issues](https://github.com/BZYA-Community/WebsiteCore/issues) |
 | `VITE_STATUS_URL` | Service status | [Starisle service status](https://status.aiyf.org.cn/) |
-| `VITE_IRC_URL` | IRC channel | [「#starisle」 on Libera.Chat](https://web.libera.chat/#starisle) |
 
-The links appear as text in the desktop right rail, with a navigation drawer fallback on mobile. Use absolute HTTP or HTTPS URLs without embedded credentials. An unset, blank, or invalid value uses the default destination. Quote URLs with a fragment in dotenv files, for example `VITE_IRC_URL="https://web.libera.chat/#starisle"`. For an embedded deployment, rebuild the binary after rebuilding the frontend.
+The links appear as text in the desktop right rail, with a navigation drawer fallback on mobile. Use absolute HTTP or HTTPS URLs without embedded credentials. An unset, blank, or invalid value uses the default destination. For an embedded deployment, rebuild the binary after rebuilding the frontend.
 
 ## Testing
 
@@ -217,3 +216,13 @@ location = /v1/user/messages/stream {
 The old REST endpoints remain available to earlier clients. The new browser
 client uses REST for mutations and loads conversation history on demand or on
 push, not on a timer.
+
+## Post panels
+
+A post may carry one panel next to its text. The definition is stored as a `post_content` row of type 10 holding JSON (`dbr.PanelSpec`), so moderation, search, caching and visibility need no special case. It never changes after publication. Everything that does change (votes, the accepted answer, applications) lives in `p_post_panel`, `p_post_vote` and `p_team_application`, and is read per viewer through `GET /v1/post/panels`; it must not enter the shared feed cache.
+
+To add a kind: extend `PanelSpec.Normalize` and `Words` (what reviewers and search see), the `CHECK` constraint on `p_post_panel.kind`, `PanelStates` in `internal/dao/jinzhu/post_panels.go`, and `web/src/utils/panel.ts` with `post-panel.vue` and `compose-panel.vue`.
+
+## Scheduled work
+
+`internal/servants/web/community_jobs.go` announces project updates and event reminders every minute, drafts the weekly digest every hour once a week is over, and checks project repositories for releases (eight at a time, each at most every six hours). Notices are claimed in the database as they are sent, so several instances do not send them twice.

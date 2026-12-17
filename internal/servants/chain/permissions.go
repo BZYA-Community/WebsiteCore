@@ -34,8 +34,7 @@ var routeRules = func() map[string]routeRule {
 		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
 		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish", "POST /v1/user/security/passkey/remove",
 		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink",
-		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink",
-		"GET /v1/user/irc", "POST /v1/user/irc/start", "POST /v1/user/irc/finish", "POST /v1/user/irc/unlink"} {
+		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink"} {
 		rules[route] = routeRule{Login: true}
 	}
 	for _, route := range []string{
@@ -55,6 +54,14 @@ var routeRules = func() map[string]routeRule {
 	for _, path := range []string{"DELETE /v1/post", "DELETE /v1/post/comment", "DELETE /v1/post/comment/reply", "POST /v1/post/lock", "POST /v1/post/comment/highlight"} {
 		rules[path] = routeRule{Any: []string{authz.CommunityInteract, authz.ContentManage}, Login: true}
 	}
+	add(authz.PostView, false, "GET /v1/post/panels", "GET /v1/post/panel/list", "GET /v1/project/timeline")
+	add(authz.CommunityInteract, true, "POST /v1/post/panel/vote", "POST /v1/team/apply", "POST /v1/team/withdraw", "POST /v1/team/decide", "GET /v1/team/applications")
+	for _, path := range []string{"POST /v1/post/panel/answer", "POST /v1/post/panel/close"} {
+		rules[path] = routeRule{Any: []string{authz.CommunityInteract, authz.ContentManage}, Login: true}
+	}
+	add(authz.PostView, false, "GET /v1/events", "GET /v1/event", "GET /v1/event/calendar", "GET /v1/digests", "GET /v1/digest")
+	add(authz.CommunityInteract, true, "POST /v1/event/signup")
+	add(authz.ContentManage, true, "POST /v1/admin/event", "POST /v1/admin/event/action", "POST /v1/admin/digest", "POST /v1/admin/digest/draft")
 	add(authz.CourseCatalog, false, "GET /v1/course/groups", "GET /v1/course/list")
 	add(authz.CourseView, false, "GET /v1/course", "GET /v1/course/comments", "GET /v1/course/video", "POST /v1/course/play", "GET /v1/course/lessons", "GET /v1/course/attachment")
 	for _, path := range []string{"POST /v1/course/comment", "POST /v1/course/comment/reply"} {

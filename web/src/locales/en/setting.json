@@ -1,7 +1,6 @@
 {
   "title": "Settings",
   "base": {
-    "title": "Basic Info",
     "changeAvatar": "Change Avatar",
     "nickname": "Nickname",
     "nicknamePlaceholder": "Enter nickname",
@@ -14,17 +13,14 @@
   "activation": {
     "title": "Activation Code",
     "reActivate": "Re-activate",
-    "alertTitle": "Activation Notice",
-    "alertContent": "After activation, you can post (public/friends-visible) updates and reply~",
-    "activateNow": "Activate Now",
+    "alertTitle": "Your account isn't activated",
+    "alertContent": "Activate it to publish public or friends-only posts and to reply.",
     "label": "Activation Code",
     "placeholder": "Enter activation code",
     "activate": "Activate",
     "activateSuccess": "Activated successfully"
   },
   "password": {
-    "title": "Account Security",
-    "hasSet": "You have set a password",
     "reset": "Reset Password",
     "oldLabel": "Old Password",
     "oldPlaceholder": "Enter current password",
@@ -32,8 +28,8 @@
     "newPlaceholder": "Enter new password",
     "repeatLabel": "Confirm Password",
     "repeatPlaceholder": "Re-enter password",
-    "update": "Update",
-    "resetSuccess": "Password reset successfully",
+    "update": "Update password",
+    "resetSuccess": "Password updated. Please sign in again.",
     "initialAction": "Set password",
     "initialHelp": "Use the code sent to your verified mobile number to set a forum password.",
     "initialCodeSent": "A code was sent to your verified mobile number.",
@@ -41,10 +37,10 @@
     "verifyPhoneFirst": "Verify your mobile number before setting a forum password."
   },
   "avatar": {
-    "formatError": "Avatar only allows png/jpg format",
-    "sizeError": "Source image size cannot exceed 10MB",
+    "formatError": "Avatars must be PNG or JPG. Choose another image.",
+    "sizeError": "That image is over 10 MB. Make it smaller and try again.",
     "updateSuccess": "Avatar updated successfully",
-    "uploadFailed": "Upload failed",
+    "uploadFailed": "Your avatar didn't upload. Try again.",
     "cropTitle": "Crop Avatar",
     "cropConfirm": "Confirm",
     "cropCancel": "Cancel",

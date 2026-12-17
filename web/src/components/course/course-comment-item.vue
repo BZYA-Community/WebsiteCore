@@ -1,112 +1,25 @@
 <template>
-    <div class="comment-item" :id="`comment-${comment.id}`" :class="{ 'comment-pending': comment.audit_status === AuditStatusEnum.PENDING }">
-        <n-thing content-indented>
-            <template #avatar>
-                <n-avatar round :size="30" :src="comment.user.avatar" />
-            </template>
-            <template #header>
-                <span class="nickname-wrap">
-                    <router-link
-                        @click.stop
-                        class="username-link"
-                        :to="{
-                            name: 'user',
-                            query: { s: comment.user.username },
-                        }"
-                    >
-                        {{ comment.user.nickname }}
-                    </router-link>
-                </span>
-                <span class="username-wrap">
-                    @{{ comment.user.username }}
-                </span>
-                <n-tag
-                    v-if="comment.audit_status === AuditStatusEnum.PENDING"
-                    class="top-tag"
-                    type="warning"
-                    size="small"
-                    round
-                >
-                    {{ t('course.comment.auditing') }}
-                </n-tag>
-                <n-tag
-                    v-else-if="comment.audit_status === AuditStatusEnum.REJECTED"
-                    class="top-tag"
-                    type="error"
-                    size="small"
-                    round
-                >
-                    {{ t('course.comment.auditRejected') }}
-                </n-tag>
-            </template>
-            <template #header-extra>
-                <div class="opt-wrap">
-                    <span class="timestamp">
-                        {{ comment.ip_loc }}
-                    </span>
-                    <n-popconfirm
-                        v-if="
-                            storeUser.hasPermission('content.manage') ||
-                            (storeUser.hasPermission('comment.create') && userInfo.id === comment.user.id)
-                        "
-                        :negative-text="t('common.cancel')"
-                        :positive-text="t('common.confirm')"
-                        @positive-click="execDelAction"
-                    >
-                        <template #trigger>
-                            <n-button
-                                quaternary
-                                circle
-                                size="tiny"
-                                class="action-btn"
-                            >
-                                <template #icon>
-                                    <n-icon>
-                                        <trash />
-                                    </n-icon>
-                                </template>
-                            </n-button>
-                        </template>
-                        {{ t('course.comment.deleteConfirm') }}
-                    </n-popconfirm>
-                </div>
-            </template>
-            <template #description v-if="comment.texts.length > 0">
-                <span
-                    v-for="content in comment.texts"
-                    :key="content.id"
-                    class="comment-text"
-                    @click.stop="doClickText($event)"
-                    v-html="parsePostTag(content.content).content"
-                ></span>
-            </template>
-
-            <template #footer>
-                <post-image
-                    v-if="comment.imgs.length > 0"
-                    :imgs="comment.imgs" />
-                  <!-- 回复编辑器 -->
-                  <course-compose-reply
-                    ref="replyComposeRef"
-                    :comment="comment"
-                    :at-userid="replyAtUserID"
-                    :at-username="replyAtUsername"
-                    @reload="reload"
-                    @reset="resetReply"
-                />
-                <!-- 回复列表 -->
-                <div class="reply-wrap">
-                    <course-reply-item
-                        v-for="reply in comment.replies"
-                        :key="reply.id"
-                        :reply="reply"
-                        @focusReply="focusReply"
-                        @reload="reload"
-                    />
-                </div>
-            </template>
-        </n-thing>
+<div :id="`comment-${comment.id}`" class="course-comment" :class="{ 'is-pending': comment.audit_status === AuditStatusEnum.PENDING }">
+    <router-link :to="{ name: 'user', query: { s: comment.user.username } }" tabindex="-1" aria-hidden="true"><SAvatar :src="comment.user.avatar" :name="comment.user.nickname" :size="40" /></router-link>
+    <div class="cq-body">
+      <header class="cq-head">
+        <p class="cq-who">
+          <router-link class="username-link" :to="{ name: 'user', query: { s: comment.user.username } }" @click.stop>{{ comment.user.nickname }}</router-link>
+          <span class="cq-handle truncate">@{{ comment.user.username }}</span>
+          <STag v-if="comment.audit_status === AuditStatusEnum.PENDING" tone="orange">{{ t('course.comment.auditing') }}</STag>
+          <STag v-else-if="comment.audit_status === AuditStatusEnum.REJECTED" tone="red">{{ t('course.comment.auditRejected') }}</STag>
+        </p>
+        <SMenu v-if="canDelete" :options="[{ key: 'delete', label: t('common.delete'), icon: Trash, danger: true }]" @select="confirmDelete"><SButton class="cq-more" icon size="sm" variant="plain" tone="neutral" :aria-label="t('common.more')"><i-ph-dots-three-bold /></SButton></SMenu>
+      </header>
+      <!-- eslint-disable-next-line vue/no-v-html -- parsePostTag escapes the text and only adds its own links -->
+      <p v-for="content in comment.texts" :key="content.id" class="cq-text" @click.stop="doClickText($event)" v-html="parsePostTag(content.content).content" />
+      <div v-if="comment.imgs.length > 0" class="cq-imgs" :class="{ 'is-one': comment.imgs.length === 1 }"><post-image :imgs="(comment.imgs as Item.PostItemProps[])" /></div>
+      <course-compose-reply ref="replyComposeRef" :comment="comment" :at-userid="replyAtUserID" :at-username="replyAtUsername" @reload="reload" @reset="resetReply" />
+      <div v-if="comment.replies?.length" class="cq-replies">
+        <course-reply-item v-for="reply in comment.replies" :key="reply.id" :reply="reply" @focus-reply="focusReply" @reload="reload" />
+      </div>
     </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -114,13 +27,15 @@ import { ref, computed } from 'vue';
 import { useStoreUser } from '@/store/user';
 import { useRouter } from 'vue-router';
 import { parsePostTag } from '@/utils/content';
-import { Trash } from '@vicons/tabler';
+import Trash from '~icons/ph/trash';
+import { useDialog } from '@/ui';
 import { deleteCourseComment, type CourseComment, type CourseReply, type CourseCommentContent } from '@/api/course';
 import { AuditStatusEnum } from '@/utils/IEnum';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
+const dialog = useDialog();
 
 const router = useRouter();
 const replyAtUserID = ref(0);
@@ -196,7 +111,17 @@ const resetReply = () => {
   replyAtUsername.value = '';
 };
 
-const execDelAction = () => {
+const canDelete = computed(() => storeUser.hasPermission('content.manage') || (storeUser.hasPermission('comment.create') && userInfo.value.id === comment.value.user.id));
+const confirmDelete = () => {
+  dialog.warning({
+    title: t('course.comment.deleteConfirm'),
+    content: t('course.deleteHint'),
+    positiveText: t('common.delete'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: execDelAction,
+  });
+};
+const execDelAction = () =>
   deleteCourseComment({
     id: comment.value.id,
   })
@@ -207,61 +132,12 @@ const execDelAction = () => {
       }, 50);
     })
     .catch(() => {});
-};
 </script>
 
-<style lang="less" scoped>
-.comment-item {
-    width: 100%;
-    padding: 16px 0;
-    box-sizing: border-box;
-
-    &.comment-pending {
-        opacity: 0.75;
-    }
-
-    .nickname-wrap {
-        font-size: 14px;
-    }
-    .username-wrap {
-        font-size: 14px;
-        opacity: 0.75;
-    }
-    .top-tag {
-        transform: scale(0.75);
-    }
-    .opt-wrap {
-        display: flex;
-        align-items: center;
-        .timestamp {
-            opacity: 0.75;
-            font-size: 12px;
-        }
-        .action-btn {
-            margin-left: 4px;
-        }
-    }
-    .comment-text {
-        display: block;
-        text-align: justify;
-        overflow: hidden;
-        white-space: pre-wrap;
-        word-break: break-all;
-    }
-}
-
-.reply-wrap {
-    margin-top: 10px;
-    border-radius: 5px;
-    background: #fafafc;
-}
-
-.dark {
-    .reply-wrap {
-        background: var(--dark-surface);
-    }
-    .comment-item {
-        background-color: var(--dark-surface);
-    }
-}
+<style>
+.course-comment { display: flex; gap: 16px; width: 100%; padding: 24px 0 14px; border-bottom: 1px solid var(--line); }
+.cq-body { flex: 1; min-width: 0; } .cq-head { display: flex; align-items: flex-start; gap: 8px; min-height: 26px; } .cq-who { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; } .cq-handle { min-width: 0; max-width: 100%; color: var(--label-3); font: var(--text-subhead); } .s-btn.cq-more { margin: -4px -6px -3px 0; font-size: 20px; }
+.cq-text { white-space: pre-wrap; overflow-wrap: anywhere; } .course-comment > .cq-body > .cq-text { margin-top: 4px; font: 400 1.0625rem / 1.65 var(--font); } .cq-imgs { max-width: 480px; margin: 12px 0 6px; } .cq-imgs.is-one { max-width: 360px; } .cq-replies { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 4px; padding: 16px 0 8px; border-top: 1px solid var(--line); }
+.cq-acts { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--label-3); font: var(--text-subhead); } .cq-acts .s-btn { margin: 0 -10px 0 auto; }
+@media (max-width: 821px) { .course-comment { gap: 12px; } }
 </style>

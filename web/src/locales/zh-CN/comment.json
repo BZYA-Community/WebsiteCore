@@ -8,36 +8,54 @@
     "reply": "回复",
     "login": "登录",
     "register": "注册",
-    "publish": "发布"
+    "publish": "发布",
+    "feature": "设为精选",
+    "unfeature": "取消精选",
+    "dislike": "踩",
+    "addImage": "添加图片",
+    "write": "写评论"
   },
   "confirm": {
-    "highlightComment": "是否精选这条评论",
-    "unhighlightComment": "是否取消精选",
-    "deleteComment": "是否删除这条评论？",
-    "deleteReply": "是否删除这条回复？"
+    "highlightComment": "精选这条评论？",
+    "unhighlightComment": "取消精选？",
+    "deleteComment": "删除这条评论？",
+    "deleteReply": "删除这条回复？",
+    "highlightHint": "精选的评论会排在最前面。",
+    "unhighlightHint": "它会回到普通评论的顺序里。",
+    "deleteCommentHint": "它下面的回复也会一起删除，无法恢复。",
+    "deleteReplyHint": "删除后无法恢复。"
   },
   "msg": {
     "deleteSuccess": "删除成功",
     "operateSuccess": "操作成功",
     "invalidTopic": "评论内的无效话题",
-    "contentRequired": "请输入内容哦",
+    "contentRequired": "还没有写内容",
     "commentPendingAudit": "评论已提交，审核通过后对外可见",
     "publishSuccess": "发布成功",
     "replyPendingAudit": "回复已提交，审核通过后对外可见",
-    "replySuccess": "评论成功"
+    "replySuccess": "回复成功"
   },
   "reply": {
-    "placeholder": "请输入回复内容.."
+    "placeholder": "写下你的回复…",
+    "to": "回复 {'@'}{user}"
   },
   "compose": {
-    "placeholderLocked": "动态已被锁定，回复功能已关闭",
-    "placeholder": "快来评论两句吧...",
-    "loginBanner": "登录后，精彩更多"
+    "placeholderLocked": "评论已关闭",
+    "placeholder": "说点什么…",
+    "loginBanner": "登录后就能参与讨论"
   },
   "label": {
     "like": "赞"
   },
   "upload": {
-    "uploadFailed": "上传失败"
+    "uploadFailed": "图片没能上传，请移除后重新添加"
+  },
+  "empty": {
+    "title": "第一句留给你",
+    "description": "想到什么，就写什么。",
+    "locked": "这里不再接受评论"
+  },
+  "error": {
+    "title": "评论没能加载出来，检查网络后再试一次。"
   }
 }

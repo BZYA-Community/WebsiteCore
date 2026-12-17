@@ -44,6 +44,7 @@ type GetChatHistoryReq struct {
 type ChatHistoryItem struct {
 	ColumnID       int64  `json:"column_id,omitempty"`
 	ColumnReturned bool   `json:"column_returned,omitempty"`
+	Link           string `json:"link,omitempty"`
 	ID             int64  `json:"id"`
 	SenderID       int64  `json:"sender_id"`
 	SenderName     string `json:"sender_name,omitempty"`

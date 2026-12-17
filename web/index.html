@@ -8,15 +8,27 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-title" content="Starisle" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=0" />
-  <meta name="color-scheme" content="light dark" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
   <meta name="description" content="星屿 Starisle · AI Youth Galaxy —— 少年学院线上社区" />
+  <meta name="theme-color" content="#bff09d" />
   <link rel="manifest" href="/manifest.json" />
   <title>星屿 · Starisle</title>
+  <style>
+    /* First paint, before any script: the mark over moving water. main.ts lets the tide out. */
+    #splash { position: fixed; inset: 0; z-index: 5000; display: grid; place-items: center; background: #bff09d; }
+    #splash svg { width: 104px; height: 104px; overflow: visible; fill: #0e150d; }
+    #splash path + path { transform-origin: 32px 0; animation: splash 900ms ease-in-out infinite alternate; } #splash path:nth-of-type(3) { animation-delay: 130ms; } #splash path:nth-of-type(4) { animation-delay: 260ms; }
+    @keyframes splash { to { transform: scaleX(.6); } }
+    #splash.is-out { clip-path: inset(0 0 100% 0); transition: clip-path 620ms cubic-bezier(.76, 0, .18, 1); pointer-events: none; } #splash.is-out svg { transform: translateY(-60px); transition: transform 620ms cubic-bezier(.76, 0, .18, 1); }
+    @media (prefers-reduced-motion: reduce) { #splash path { animation: none !important; } #splash.is-out { clip-path: none; opacity: 0; transition: opacity 120ms; } }
+  </style>
 </head>
 
 <body>
+  <div id="splash" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M1.00 36.00C1.75 35.75 4.13 35.11 5.50 34.52C6.88 33.94 8.05 33.21 9.24 32.49C10.42 31.76 11.54 30.97 12.63 30.17C13.71 29.36 14.75 28.51 15.76 27.64C16.76 26.77 17.72 25.87 18.65 24.95C19.58 24.03 20.47 23.09 21.33 22.13C22.18 21.16 23.00 20.18 23.78 19.18C24.57 18.18 25.32 17.16 26.02 16.12C26.73 15.09 27.40 14.03 28.02 12.97C28.64 11.90 29.23 10.82 29.75 9.73C30.27 8.63 30.77 7.52 31.15 6.40C31.52 5.28 31.86 3.57 32.00 3.00C32.14 3.57 32.48 5.28 32.85 6.40C33.23 7.52 33.73 8.63 34.25 9.73C34.77 10.82 35.36 11.90 35.98 12.97C36.60 14.03 37.27 15.09 37.98 16.12C38.68 17.16 39.43 18.18 40.22 19.18C41.00 20.18 41.82 21.16 42.67 22.13C43.53 23.09 44.42 24.03 45.35 24.95C46.28 25.87 47.24 26.77 48.24 27.64C49.25 28.51 50.29 29.36 51.37 30.17C52.46 30.97 53.58 31.76 54.76 32.49C55.95 33.21 57.12 33.94 58.50 34.52C59.87 35.11 62.25 35.75 63.00 36.00Z"/><path d="M9.05 39.40H54.95L48.66 44.00H15.34Z"/><path d="M18.80 47.20H45.20L41.70 51.00H22.30Z"/><path d="M24.98 54.40H39.02L36.98 57.40H27.02Z"/></svg></div>
   <div id="app"></div>
+  <noscript><style>#splash { display: none; }</style></noscript>
   <script type="module" src="/src/main.ts"></script>
   <script>
     var global = global || window;

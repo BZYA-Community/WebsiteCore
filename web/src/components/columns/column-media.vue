@@ -1,29 +1,35 @@
 <template>
   <div class="column-media">
-    <n-space v-if="user.hasPermission('content.upload') && !disabled" align="center">
-      <n-select v-model:value="uploadType" :options="types" :disabled="uploading" style="width: 150px" />
-      <n-upload :action="gateway" :headers="headers" :data="{ type: uploadType }" :show-file-list="false"
-        :disabled="uploading" :multiple="false" @before-upload="before" @finish="finish" @error="failed">
-        <n-button :loading="uploading">{{ t('columns.upload') }}</n-button>
-      </n-upload>
-    </n-space>
-    <n-alert v-if="processingVideo" type="info">{{ t('compose.compressionProgress') }} {{ videoProgress }}% <n-button @click="cancelVideo">{{ t('common.cancel') }}</n-button></n-alert>
-    <ul v-if="modelValue.length" class="media-list">
+    <SUpload v-if="user.hasPermission('content.upload') && !disabled" ref="uploader" v-slot="{ open }" v-model:file-list="queue" :action="gateway" :headers="headers" :data="{ type: uploadType }" :accept="accept[uploadType]"
+      :disabled="uploading" :multiple="false" @before-upload="before" @finish="finish" @error="failed">
+      <SButton v-if="imageOnly" variant="tinted" :loading="uploading" @click="open"><template #icon><i-ph-image-bold /></template>{{ modelValue.length ? t('columns.changeCover') : t('columns.chooseCover') }}</SButton>
+      <div v-else class="media-kinds" role="group" :aria-label="t('columns.upload')">
+        <SButton v-for="kind in types" :key="kind.value" :loading="uploading && uploadType === kind.value" :disabled="uploading" @click="choose(kind.value)"><template #icon><component :is="kind.icon" /></template>{{ kind.label }}</SButton>
+      </div>
+    </SUpload>
+    <div v-if="processingVideo" class="media-progress" role="status"><span>{{ t('compose.compressionProgress') }} <b class="num">{{ videoProgress }}%</b></span><SProgress :value="videoProgress" :label="t('compose.compressionProgress')" /><SButton size="sm" variant="plain" @click="cancelVideo">{{ t('common.cancel') }}</SButton></div>
+    <div v-else-if="uploading" class="media-progress" role="status"><span>{{ t('columns.uploading') }} <b class="num">{{ percent }}%</b></span><SProgress :value="percent" :label="t('columns.uploading')" /></div>
+    <TransitionGroup v-if="modelValue.length" tag="ul" name="list" class="media-list" :class="{ 'is-cover': imageOnly }">
       <li v-for="(item, index) in modelValue" :key="item.content">
-        <a :href="item.content" target="_blank" rel="noopener noreferrer">{{ fileName(item.content) }}</a>
-        <n-button v-if="!disabled" size="tiny" quaternary @click="remove(index)">{{ t('columns.remove') }}</n-button>
+        <SImage v-if="item.type === 3" :src="item.content" :alt="fileName(item.content)" />
+        <span v-else class="media-icon"><i-ph-video-camera v-if="item.type === 4" /><i-ph-paperclip v-else /></span>
+        <a :href="item.content" target="_blank" rel="noopener noreferrer" class="truncate">{{ fileName(item.content) }}</a>
+        <SButton v-if="!disabled" icon variant="plain" tone="neutral" :aria-label="`${t('columns.remove')} ${fileName(item.content)}`" @click="remove(index)"><i-ph-x-bold /></SButton>
       </li>
-    </ul>
+    </TransitionGroup>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useStoreUser, TOKEN_KEY } from '@/store/user';
 import { useMediaUpload } from '@/composables/useMediaUpload';
-import type { UploadFileInfo } from 'naive-ui';
+import type { UploadFileInfo, UploadInst } from '@/ui';
 import type { ColumnMedia } from '@/api/columns';
+import ImageIcon from '~icons/ph/image-bold';
+import VideoIcon from '~icons/ph/video-camera-bold';
+import FileIcon from '~icons/ph/paperclip-bold';
 
 const props = withDefaults(
   defineProps<{
@@ -41,15 +47,25 @@ const { t } = useI18n();
 const user = useStoreUser();
 const uploadType = ref('public/image');
 const uploading = ref(false);
-const types = computed(() =>
-  props.imageOnly
-    ? [{ label: t('columns.image'), value: 'public/image' }]
-    : [
-        { label: t('columns.image'), value: 'public/image' },
-        { label: t('columns.video'), value: 'public/video' },
-        { label: t('columns.attachment'), value: 'attachment' },
-      ],
-);
+const uploader = ref<UploadInst | null>(null);
+const queue = ref<UploadFileInfo[]>([]);
+const percent = computed(() => queue.value.at(-1)?.percentage ?? 0);
+const types = computed(() => [
+  { label: t('columns.image'), value: 'public/image', icon: ImageIcon },
+  { label: t('columns.video'), value: 'public/video', icon: VideoIcon },
+  { label: t('columns.attachment'), value: 'attachment', icon: FileIcon },
+]);
+const accept: Record<string, string> = {
+  'public/image': 'image/webp,image/png,image/jpeg,image/gif',
+  'public/video': 'video/mp4,video/quicktime,video/webm',
+  attachment: '.zip,application/zip',
+};
+async function choose(type: string) {
+  if (uploading.value) return;
+  uploadType.value = type;
+  await nextTick();
+  uploader.value?.open();
+}
 const headers = computed(() => ({
   Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}`,
 }));
@@ -121,9 +137,8 @@ function fileName(value: string) {
 }
 </script>
 
-<style scoped>
-.column-media { margin: 16px 0; }
-.media-list { padding-left: 20px; overflow-wrap: anywhere; }
-.media-list li { margin: 8px 0; }
-.media-list a { color: var(--primary-color); }
+<style>
+.column-media { display: grid; gap: 20px; min-width: 0; grid-template-columns: minmax(0, 1fr); } .media-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.media-progress { display: grid; align-items: center; gap: 8px 12px; grid-template-columns: minmax(0, 1fr) auto; } .media-progress .s-progress { grid-column: 1 / -1; }
+.media-list { position: relative; border-top: 1px solid var(--label); } .media-list li { display: flex; align-items: center; gap: 18px; min-width: 0; padding: 12px 0; border-bottom: 1px solid var(--line); background: var(--surface); } .media-list a { flex: 1; min-width: 0; color: var(--label); font-weight: 600; } .media-list a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } .media-list .s-image, .media-icon { flex: none; width: 112px; height: 76px; } .media-icon { display: grid; place-items: center; background: var(--accent); font-size: 28px; }
 </style>

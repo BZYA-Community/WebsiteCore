@@ -8,10 +8,9 @@
 package statick
 
 import (
-	"net/http"
-
 	"github.com/BZYA-Community/WebsiteCore/web"
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 )
 
 // RegisterWebStatick register web static assets route
@@ -20,7 +19,10 @@ func RegisterWebStatick(e *gin.Engine) {
 }
 
 func routeWebStatic(e *gin.Engine, paths ...string) {
-	staticHandler := http.FileServer(web.NewFileSystem())
+	staticHandler, err := newAssetHandler(web.NewFileSystem())
+	if err != nil {
+		logrus.WithError(err).Fatal("embedded frontend could not be listed")
+	}
 	handler := func(c *gin.Context) {
 		staticHandler.ServeHTTP(c.Writer, c.Request)
 	}

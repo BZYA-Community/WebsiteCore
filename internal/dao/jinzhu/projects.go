@@ -276,6 +276,11 @@ func (s *projectSrv) CreateProject(actor *ms.User, input *core.ProjectCreateInpu
 		if err := tx.Model(input.Project).Update("post_id", input.Post.ID).Error; err != nil {
 			return err
 		}
+		if input.TeamPostID > 0 {
+			if err := linkTeamProject(tx, actor.ID, input.TeamPostID, input.Project.ID); err != nil {
+				return err
+			}
+		}
 		return enqueueReviewTx(tx, ms.ReviewPost, input.Post.ID, conf.ReviewDeadline())
 	})
 	return input.Project, input.Post, err
