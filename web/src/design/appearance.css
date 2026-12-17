@@ -1,8 +1,0 @@
-/*
- * What a member's own appearance reaches beyond plain tokens. Corners are square
- * and these radii are 0 until "soft" or "round" is chosen in Settings.
- */
-.s-image, .s-menu, .s-popover, .s-notice, .s-card.is-sunken { border-radius: var(--r-lg); }
-.s-sheet.is-center { border-radius: var(--r-2xl); } .s-sheet.is-center, .s-menu { overflow: clip auto; }
-@media (max-width: 821px) { .s-sheet.is-center, .s-sheet.is-side { border-radius: var(--r-2xl) var(--r-2xl) 0 0; } }
-:root[style*='--row-h'] .s-row { min-height: var(--row-h); padding-block: 8px; }

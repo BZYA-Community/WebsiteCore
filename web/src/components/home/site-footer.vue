@@ -18,7 +18,9 @@ import { Api } from '@/utils/request';
 const { t } = useI18n();
 const { profile } = storeToRefs(useStoreProfile());
 const user = useStoreUser();
-const links = computed(() => [{ text: profile.value.copyrightLeft, href: profile.value.copyrightLeftLink }, { text: profile.value.copyrightRight, href: profile.value.copyrightRightLink }].filter((link) => link.text));
+// Older deployments may still send the retired default slogan from their server settings.
+const leftLabel = computed(() => profile.value.copyrightLeft === '为世界上所有美好而战！' ? '' : profile.value.copyrightLeft);
+const links = computed(() => [{ text: leftLabel.value, href: profile.value.copyrightLeftLink }, { text: profile.value.copyrightRight, href: profile.value.copyrightRightLink }].filter((link) => link.text));
 const stats = ref<{ register_user_count: number; online_user_count: number; history_max_online: number; server_up_time: number }>();
 watch(() => user.hasPermission('site.manage'), (allowed) => { stats.value = undefined; if (allowed) Api.v1.admin.get.site.status().then((res) => { stats.value = res; }).catch(() => {}); }, { immediate: true });
 </script>

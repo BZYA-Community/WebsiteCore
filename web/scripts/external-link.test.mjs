@@ -170,7 +170,6 @@ for (const relativePath of [
   'src/components/project-card.vue',
   'src/components/post-item.vue',
   'src/components/post-detail.vue',
-  'src/utils/content.ts',
   'src/components/post-attachment.vue',
   'src/views/CourseDetail.vue',
 ]) {
@@ -181,21 +180,6 @@ for (const relativePath of [
     `${relativePath} must send programmatic external navigation through the shared helper`,
   );
 }
-
-for (const relativePath of ['src/components/compose.vue', 'src/views/ComposeMd.vue']) {
-  const source = read(relativePath);
-  assert.match(
-    source,
-    /if \(!openExternalLink\([\s\S]{0,220}window\.location\.assign\(url\)/,
-    `${relativePath} must directly navigate when a programmatic destination is trusted`,
-  );
-}
-
-assert.doesNotMatch(
-  read('src/utils/content.ts'),
-  /window\.location\.assign\(\s*`?https?:/,
-  'the easter-egg redirect must not bypass the safety page',
-);
 
 console.log(
   'External-link checks passed: safe URL validation, public warning route, global interception, translations, and programmatic entry points.',

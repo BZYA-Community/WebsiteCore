@@ -311,7 +311,7 @@ onMounted(reloadAll);
 </script>
 
 <style>
-.catalog { --edge: max(var(--gutter), calc(50vw - var(--appearance-max-width, var(--content-max)) / 2)); }
+.catalog { --edge: max(var(--gutter), calc(50vw - var(--content-max) / 2)); }
 /* Opening: one course across the window. */
 .catalog.is-opening > .s-page-tools { display: none; }
 .catalog-tide { position: relative; height: clamp(520px, calc(var(--view-h-full) - 84px), 900px); margin: 0 calc(var(--edge) * -1); overflow: hidden; background: var(--accent); } .catalog-tide i { position: absolute; bottom: 0; left: 0; width: 30%; height: 4px; background: var(--label); animation: catalog-tide 1.5s var(--tide) infinite alternate; } @keyframes catalog-tide { to { transform: translateX(234%); } } @media (max-width: 821px) { .catalog-tide { height: 84svh; } }

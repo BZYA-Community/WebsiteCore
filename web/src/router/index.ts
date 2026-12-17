@@ -202,6 +202,11 @@ const routes = [
     },
     component: () => import('@/views/404.vue'),
   },
+  // Bookmarks of the retired custom frontends.
+  {
+    path: '/personal-frontend',
+    redirect: { name: 'home' },
+  },
   {
     path: '/:pathMatch(.*)',
     redirect: '/404',

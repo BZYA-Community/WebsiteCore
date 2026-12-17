@@ -104,7 +104,6 @@
               <span class="s-row-main">{{ option.label }}</span><Transition name="pop"><i-ph-check-bold v-if="locale === option.value" class="set-tick" /></Transition>
             </button>
           </div>
-          <custom-ui-settings v-else-if="shown === 'appearance'" @working="sectionBusy = $event" />
 
           <div v-else-if="shown === 'activation'" class="set-stack">
             <SList v-if="userInfo.activation"><SListRow :title="t('setting.activation.label')"><template #value><span class="activation-note num">{{ userInfo.activation }}</span></template></SListRow></SList>
@@ -149,7 +148,6 @@ import Person from '~icons/ph/user-circle';
 import GitHubMark from '~icons/ph/github-logo';
 import CodebergMark from '~icons/simple-icons/codeberg';
 import Translate from '~icons/ph/translate';
-import Palette from '~icons/ph/palette';
 import Ticket from '~icons/ph/ticket';
 import { userInfo as fetchUserInfo } from '@/api/auth';
 import { getCodebergLink } from '@/api/codeberg-oauth';
@@ -158,13 +156,11 @@ import type { OAuthLink } from '@/api/oauth';
 import AccountSecurity from '@/components/account-security.vue';
 import AvatarCropper from '@/components/AvatarCropper.vue';
 import ContactVerification from '@/components/contact-verification.vue';
-import CustomUiSettings from '@/components/custom-ui-settings.vue';
 import InitialPassword from '@/components/initial-password.vue';
 import OauthAccount from '@/components/oauth-account.vue';
 import SettingsIndex from '@/components/settings-index.vue';
 import { useNavigation } from '@/composables/useNavigation';
 import { localeOptions, setLocale, type SupportedLocale } from '@/locales';
-import { useStoreCustomUI } from '@/store/customUI';
 import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
 import { useStoreUser } from '@/store/user';
@@ -174,7 +170,7 @@ import { Api, request } from '@/utils/request';
 import { nameInputError } from '@/utils/text-input';
 
 type Setting = 'profile' | 'contact' | 'password' | 'passkeys'
-  | 'totp' | 'github' | 'codeberg' | 'language' | 'appearance' | 'activation';
+  | 'totp' | 'github' | 'codeberg' | 'language' | 'activation';
 type SettingsRow = { id: Setting; title: string; icon: Component; detail?: string; warn?: boolean };
 type SettingsGroup = { id: string; title: string; rows: SettingsRow[] };
 
@@ -184,7 +180,6 @@ const router = useRouter();
 const storeMain = useStoreMain();
 const storeUser = useStoreUser();
 const storeProfile = useStoreProfile();
-const storeCustomUI = useStoreCustomUI();
 const dialog = useDialog();
 const { onAccount } = useNavigation();
 const phone = mediaQuery('(max-width: 821px)');
@@ -259,7 +254,6 @@ const groups = computed<SettingsGroup[]>(() => {
   if (!storeUser.needsPhoneVerification && (storeProfile.profile.codebergOAuthAvailable || codebergConnection.value?.linked)) {
     linkRows.push({ id: 'codeberg', title: t('codebergOAuth.account'), icon: CodebergMark, detail: linkDetail(codebergConnection.value) });
   }
-  const look = storeCustomUI.preview === undefined ? storeCustomUI.preference.config : storeCustomUI.preview;
   const sections: SettingsGroup[] = [
     { id: 'security', title: t('settingsPage.loginSecurity'), rows: accountRows },
     ...(linkRows.length ? [{ id: 'links', title: t('settingsPage.linkedAccounts'), rows: linkRows }] : []),
@@ -268,12 +262,6 @@ const groups = computed<SettingsGroup[]>(() => {
       title: t('settingsPage.personalization'),
       rows: [
         { id: 'language', title: t('sidebar.language'), icon: Translate, detail: localeOptions.find(item => item.value === locale.value)?.label },
-        ...(!storeUser.needsPhoneVerification ? [
-          {
-            id: 'appearance', title: t('settingsPage.appearance'), icon: Palette,
-            detail: look?.surfaceStyle === 'paper' ? t('settingsPage.appearancePaper') : t(look ? 'settingsPage.appearanceCustom' : 'settingsPage.appearanceDefault'),
-          },
-        ] satisfies SettingsRow[] : []),
       ],
     },
   ];
@@ -613,7 +601,7 @@ onMounted(() => {
 .settings-actions .set-hint { flex: 1 1 180px; }
 
 /* Rows carry their value in full ink: it is what people came to check. */
-.set-pane .s-row { min-height: var(--row-h, 68px); font-size: 1.0625rem; }
+.set-pane .s-row { min-height: 68px; font-size: 1.0625rem; }
 .set-pane .s-row-value { color: var(--label); font: 500 1rem / 1.5 var(--font); }
 .set-copy { display: inline-flex; align-items: center; gap: 4px; margin-right: -10px; overflow-wrap: anywhere; }
 

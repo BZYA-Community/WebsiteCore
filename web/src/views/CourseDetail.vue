@@ -322,7 +322,7 @@ onBeforeUnmount(() => { if (chosen) window.clearTimeout(chosen); window.removeEv
 </script>
 
 <style>
-.course-page { --edge: max(var(--gutter), calc(50vw - var(--appearance-max-width, var(--content-max)) / 2)); --bleed: calc(var(--edge) * -1); --bar-h: 64px; } .course-page.s-page { padding-bottom: 0; } .course-page > .s-topbar { position: relative; top: 0; }
+.course-page { --edge: max(var(--gutter), calc(50vw - var(--content-max) / 2)); --bleed: calc(var(--edge) * -1); --bar-h: 64px; } .course-page.s-page { padding-bottom: 0; } .course-page > .s-topbar { position: relative; top: 0; }
 /* Player and outline share the first screen: the picture runs to the edge of the window, the list stands beside it. */
 .watch-top { --side: clamp(260px, 27vw, 400px); display: grid; grid-template-columns: minmax(0, 1fr) var(--side); gap: 0 clamp(20px, 2.4vw, 36px); margin-left: var(--bleed); } .watch-screen { min-width: 0; background: var(--label); } .player-stage { background: var(--label); view-transition-name: course-stage; } .player-stage .video-player-wrap { background: var(--label); }
 .player-state { position: relative; aspect-ratio: 16 / 9; max-height: min(72vh, 800px); width: 100%; overflow: hidden; } .player-state .course-cover { height: 100%; aspect-ratio: auto; } .player-wait { position: absolute; inset: auto 0 0; height: 5px; overflow: hidden; background: var(--accent); } .player-wait::after { content: ''; position: absolute; inset: 0 70% 0 0; background: var(--label); animation: player-wait 1.4s var(--tide) infinite alternate; } @keyframes player-wait { to { transform: translateX(234%); } }

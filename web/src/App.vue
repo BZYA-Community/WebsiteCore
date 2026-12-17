@@ -29,7 +29,6 @@ import { defineAsyncComponent, onMounted, onUnmounted, reactive, ref, watch, wat
 import { dialogs } from '@/ui/feedback';
 import { viewer } from '@/ui/viewer';
 import { useStoreMain } from '@/store/main';
-import { useAppearance } from '@/composables/useAppearance';
 import { useStoreMessageStream } from '@/store/messageStream';
 import { useStoreProfile } from '@/store/profile';
 import { storeToRefs } from 'pinia';
@@ -39,7 +38,6 @@ import SiteCredit from '@/components/site-credit.vue';
 import { resolveExternalWarningHref } from '@/utils/external-link';
 
 const storeMain = useStoreMain();
-const appearance = useAppearance();
 // The sign-in sheet is large and most visits never open it.
 const Auth = defineAsyncComponent(() => import('@/components/auth.vue'));
 // Overlays arrive with their first use, and then stay so they can animate out.
@@ -69,14 +67,6 @@ watch([() => route.meta.titleKey, locale, () => storeMain.unreadWhisperCount], (
     const pageTitle = pageName ? `${pageName} | ${siteName}` : siteName;
     document.title = unreadWhispers ? `(${unreadWhispers}) ${pageTitle}` : pageTitle;
 }, { immediate: true });
-// On <html>, so sheets and menus rendered outside #app inherit the appearance too.
-let applied: string[] = [];
-watchEffect(() => {
-    const root = document.documentElement.style;
-    for (const name of applied) root.removeProperty(name);
-    applied = Object.keys(appearance.value);
-    for (const name of applied) root.setProperty(name, appearance.value[name]);
-});
 const protectedAnchors = new WeakMap<HTMLAnchorElement, { original: string; protected: string }>();
 let externalLinkObserver: MutationObserver | undefined;
 

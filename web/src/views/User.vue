@@ -10,7 +10,6 @@
       <SButton v-if="canFollow" size="lg" :variant="user.is_following ? 'gray' : 'prominent'" :aria-pressed="user.is_following" @click="handleFollowUser"><i-ph-check-bold v-if="user.is_following" /><i-ph-plus-bold v-else />{{ user.is_following ? t('user.followed') : t('user.userPage.follow') }}</SButton>
       <SButton v-if="!isSelf && userInfo.id > 0 && canWhisperUser()" size="lg" @click="goWhisper(user)"><i-ph-paper-plane-tilt-bold />{{ t('user.userPage.actionWhisperLabel') }}</SButton>
       <SButton v-if="isSelf" size="lg" :to="{ name: 'setting' }"><i-ph-gear-six-bold />{{ t('user.userPage.actionSetting') }}</SButton>
-      <public-ui-copy :key="user.id" :username="user.username" />
       <SMenu v-if="manageOptions.length" :options="manageOptions" @select="banUser"><SButton icon size="lg" :aria-label="t('common.more')"><i-ph-dots-three-bold /></SButton></SMenu>
     </profile-hero>
 

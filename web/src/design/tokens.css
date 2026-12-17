@@ -21,7 +21,7 @@
   --mint-800: #204f18;
   --mint-900: #153611;
 
-  /* Roles. `--accent*` may be replaced by a member's own appearance setting. */
+  /* Roles. */
   --accent: var(--mint-300);
   --accent-strong: var(--mint-400);
   --accent-ink: var(--mint-700);

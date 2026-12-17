@@ -31,7 +31,7 @@ The fork started from paopao-ce on 2026-09-23 (`chore: strip Docker/Tauri and re
 
 ### Removed
 
-- Libera.Chat login and uploaded custom frontends. Their tables (`p_account_irc`, `p_user_ui_bundle*`) are left in place; nothing reads them any more. Accounts that could only sign in through IRC need a password or another provider before upgrading.
+- Libera.Chat login, uploaded custom frontends and personal appearance files. Their tables (`p_account_irc`, `p_user_ui_bundle*`, `p_user_ui_preference`) are left in place; nothing reads them any more. Accounts that could only sign in through IRC need a password or another provider before upgrading.
 
 ### Changed
 

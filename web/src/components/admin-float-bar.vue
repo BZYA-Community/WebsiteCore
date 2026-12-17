@@ -13,7 +13,7 @@ defineProps<{ show: boolean; label: string }>();
 
 <style>
 .abar { position: fixed; z-index: 60; right: 0; bottom: 0; left: 0; color: #fff; background: var(--label); }
-.abar-in { display: flex; align-items: center; gap: 12px; width: 100%; max-width: calc(var(--appearance-max-width, var(--content-max)) + var(--gutter) * 2); min-height: 96px; margin: 0 auto; padding: 16px var(--gutter) calc(16px + var(--safe-b)); }
+.abar-in { display: flex; align-items: center; gap: 12px; width: 100%; max-width: calc(var(--content-max) + var(--gutter) * 2); min-height: 96px; margin: 0 auto; padding: 16px var(--gutter) calc(16px + var(--safe-b)); }
 .abar-text { flex: 1; min-width: 0; font: 700 clamp(1.25rem, 0.9rem + 1.3vw, 2rem) / 1.2 var(--font-display); letter-spacing: -0.03em; text-align: start; }
 .abar :focus-visible { outline-color: var(--accent); }
 .abar .s-btn { --h: var(--control-lg); flex: none; font-size: 1rem; }

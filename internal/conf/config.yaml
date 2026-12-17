@@ -186,7 +186,7 @@ WebProfile:
   DefaultTweetVisibility: public   # 推文默认可见性，默认公开可见 值: public/following/friend/private
   DefaultMsgLoopInterval: 5000     # 拉取未读消息的间隔，单位：毫秒, 默认5000ms 
   CopyrightTop: "2026 All contributors"
-  CopyrightLeft: "为世界上所有美好而战！"
+  CopyrightLeft: "WebsiteCore"
   CopyrightLeftLink: ""
   CopyrightRight: "Github"
   CopyrightRightLink: "https://github.com/BZYA-Community/WebsiteCore"

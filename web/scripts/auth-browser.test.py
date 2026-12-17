@@ -201,7 +201,7 @@ async def check_phone_and_first_password(browser, base):
                                     "contact_verified": phone_verified, "phone_verified": phone_verified,
                                     "oauth_phone_required": True, "has_password": has_password,
                                     "permissions": ["post.view", "profile.edit"] if phone_verified else ["post.view"]})
-        elif path in {"/v1/user/ui-config", "/v1/user/github", "/v1/user/codeberg"}:
+        elif path in {"/v1/user/github", "/v1/user/codeberg"}:
             protected_reads.append((path, phone_verified))
             await api_reply(route)
         elif path == "/v1/user/contact/code":
@@ -376,7 +376,7 @@ async def check_password_recovery(browser, base):
         await context.close()
 
 
-async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280):
+async def check_settings_surfaces(browser, base, color_scheme, width=1280):
     context = await browser.new_context(viewport={"width": width, "height": 780}, locale="zh-CN",
                                         color_scheme=color_scheme)
     await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "settings-style-fixture")')
@@ -385,9 +385,6 @@ async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280
         if path == "/v1/user/info":
             await api_reply(route, {"id": 1, "username": "fixture", "nickname": "设置用户",
                                     "has_password": True, "permissions": ["post.view"]})
-        elif path == "/v1/user/ui-config":
-            config = {"version": 1, "surfaceStyle": "paper", "radius": "rounded"} if paper else None
-            await api_reply(route, {"config": config, "shared": False})
         else:
             await api_reply(route, empty_feed())
 
@@ -396,9 +393,8 @@ async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280
         await page.goto(base + "/#/", wait_until="domcontentloaded")
         # The router listens for hash changes only once the first page has rendered.
         await expect(page.locator("#main h1").first).to_be_visible(timeout=12000)
-        sea = "rgb(239, 230, 215)" if paper else "rgb(255, 255, 255)"
-        # The interface is light in every system theme; paper is the member's own choice.
-        await expect(page.locator("html")).to_have_css("background-color", sea)
+        # The interface is light in every system theme.
+        await expect(page.locator("html")).to_have_css("background-color", "rgb(255, 255, 255)")
 
         shell = page.locator("html, body, .app")
         read_backgrounds = "nodes => nodes.map(node => getComputedStyle(node).backgroundColor)"
@@ -415,13 +411,13 @@ async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280
         for row, control in (("密码", ".s-input"), ("语言", '.language-options [role="radio"]')):
             await page.locator(".set-row").filter(has=page.locator(".s-row-title").get_by_text(row, exact=True)).click()
             await expect(pane.locator(control).first).to_be_visible()
-            assert await shell.evaluate_all(read_backgrounds) == before_setting, (color_scheme, paper, row)
+            assert await shell.evaluate_all(read_backgrounds) == before_setting, (color_scheme, row)
             assert not await page.evaluate("document.documentElement.scrollWidth > innerWidth"), (width, row)
             if width <= 821:
                 await page.evaluate("location.hash = '/setting'")
                 await expect(page.locator(".set-index")).to_be_visible()
 
-        if color_scheme == "dark" and paper:
+        if color_scheme == "dark" and width > 821:
             await page.goto(base + "/#/setting?section=language")
             await pane.get_by_role("radio", name="English", exact=True).click()
             await expect(page.locator(".set-row").filter(has_text="Language").filter(has_text="English")).to_be_visible()
@@ -431,7 +427,63 @@ async def check_settings_surfaces(browser, base, color_scheme, paper, width=1280
             await expect(page.locator(".set-index")).to_have_count(0)
             await expect(page.locator("#main")).to_be_visible(timeout=12000)
             assert await shell.evaluate_all(read_backgrounds) == before_setting
-        print(f"Settings {width}px {color_scheme} ({'paper' if paper else 'default'}): aligned rows and stable shell across navigation.")
+        print(f"Settings {width}px {color_scheme}: aligned rows and stable shell across navigation.")
+    finally:
+        await context.close()
+
+
+async def check_frontend_retirement(browser, base):
+    context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN")
+    await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "retirement-fixture")')
+    retired_requests = []
+
+    async def fixture(route, path):
+        if path == "/v1/user/info":
+            await api_reply(route, {"id": 1, "username": "fixture", "nickname": "测试用户",
+                                    "permissions": ["post.view", "profile.edit"]})
+        elif path == "/v1/site/profile":
+            await api_reply(route, {"copyright_left": "为世界上所有美好而战！"})
+        else:
+            if path.startswith(("/v1/user/ui-bundle", "/v1/user/ui-config", "/v1/ui-bundle/")):
+                retired_requests.append(path)
+            await api_reply(route, empty_feed())
+
+    page = await auth_fixture_page(context, base, fixture)
+    try:
+        await page.goto(base + "/#/personal-frontend", wait_until="domcontentloaded")
+        await expect(page).to_have_url(base + "/#/")
+        await expect(page.locator("#main h1").first).to_be_visible(timeout=12000)
+        await expect(page.get_by_text("为世界上所有美好而战！")).to_have_count(0)
+        await page.evaluate("location.hash = '/setting?onboarding=frontend'")
+        await expect(page.locator(".set-index .s-list").first).to_be_visible(timeout=12000)
+        titles = await page.locator(".set-row .s-row-title").all_inner_texts()
+        assert "语言" in titles and not {"外观", "自定义前端"} & set(titles), titles
+        assert not retired_requests, retired_requests
+        print("Retired custom frontends and appearance no longer load; old frontend bookmarks open the home page.")
+    finally:
+        await context.close()
+
+
+async def check_plain_composer_input(browser, base):
+    context = await browser.new_context(viewport={"width": 1280, "height": 780}, locale="zh-CN")
+    await context.add_init_script('localStorage.setItem("PAOPAO_TOKEN", "composer-fixture")')
+
+    async def fixture(route, path):
+        if path == "/v1/user/info":
+            await api_reply(route, {"id": 1, "username": "fixture", "permissions": ["post.view", "post.create"]})
+        else:
+            await api_reply(route, empty_feed())
+
+    page = await auth_fixture_page(context, base, fixture)
+    try:
+        await page.goto(base + "/#/compose-md", wait_until="domcontentloaded")
+        editor = page.locator(".cm-content").first
+        await expect(editor).to_be_visible(timeout=12000)
+        for phrase in ("Never Gonna Give You Up", "毕业旅行", "(・ᴗ・)"):
+            await editor.fill(phrase)
+            await expect(editor).to_have_text(phrase)
+            await expect(page).to_have_url(base + "/#/compose-md")
+        print("Former trigger phrases stay plain text in the Markdown composer.")
     finally:
         await context.close()
 
@@ -452,9 +504,10 @@ async def main():
                     await check_auth_subdialog_dismissal(browser, base)
                     await check_password_recovery(browser, base)
                     for color_scheme in ("light", "dark"):
-                        for paper in (False, True):
-                            await check_settings_surfaces(browser, base, color_scheme, paper)
-                    await check_settings_surfaces(browser, base, "dark", False, width=375)
+                        await check_settings_surfaces(browser, base, color_scheme)
+                    await check_settings_surfaces(browser, base, "dark", width=375)
+                    await check_frontend_retirement(browser, base)
+                    await check_plain_composer_input(browser, base)
                 finally:
                     await browser.close()
         finally:
