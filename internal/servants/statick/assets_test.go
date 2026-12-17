@@ -8,13 +8,16 @@ import (
 )
 
 func TestAssetHandler(t *testing.T) {
-	handler := &assetHandler{files: http.FS(fstest.MapFS{
+	handler, err := newAssetHandler(http.FS(fstest.MapFS{
 		"index.html":         {Data: []byte("<!doctype html>page")},
 		"assets/app-1.js":    {Data: []byte("plain script")},
 		"assets/app-1.js.br": {Data: []byte("brotli")},
 		"assets/app-1.js.gz": {Data: []byte("gzipped")},
 		"assets/only.css":    {Data: []byte("body{}")},
-	})}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	get := func(target string, headers map[string]string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodGet, target, nil)
 		for key, value := range headers {

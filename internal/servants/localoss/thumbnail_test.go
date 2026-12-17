@@ -97,7 +97,11 @@ func TestThumbnails(t *testing.T) {
 	if got := get("bucket/attachment/secret.jpg", square); got.Code != http.StatusForbidden {
 		t.Errorf("a resize parameter opened a private object: %d", got.Code)
 	}
-	if got := get(thumbnailDir+"/bucket/public/image/photo.jpg/fill-300x300", ""); got.Code != http.StatusNotFound {
+	renditions := thumbnailFolder(root, "/bucket/public/image/photo.jpg")
+	if _, err := os.Stat(filepath.Join(renditions, "fill-300x300")); err != nil {
+		t.Fatalf("the rendition was not cached: %v", err)
+	}
+	if got := get(thumbnailDir+"/"+filepath.Base(renditions)+"/fill-300x300", ""); got.Code != http.StatusNotFound {
 		t.Errorf("the cache is served directly: %d", got.Code)
 	}
 	if err := os.Remove(photoFile); err != nil {
@@ -106,7 +110,7 @@ func TestThumbnails(t *testing.T) {
 	if got := get("bucket/public/image/photo.jpg", square); got.Code != http.StatusNotFound {
 		t.Errorf("a deleted picture is still served: %d", got.Code)
 	}
-	if _, err := os.Stat(filepath.Join(root, thumbnailDir, "bucket/public/image/photo.jpg")); !os.IsNotExist(err) {
+	if _, err := os.Stat(renditions); !os.IsNotExist(err) {
 		t.Errorf("renditions outlived their original: %v", err)
 	}
 }

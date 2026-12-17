@@ -7,7 +7,9 @@ package localoss
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"image"
 	"image/color"
@@ -74,10 +76,17 @@ func (s thumbnailSpec) name() string {
 	return mode + "-" + strconv.Itoa(s.width) + "x" + strconv.Itoa(s.height)
 }
 
+// thumbnailFolder holds every rendition of one object. Its name is a digest, so
+// nothing a visitor sends becomes part of a path that is written or removed.
+func thumbnailFolder(savePath, objectPath string) string {
+	sum := sha256.Sum256([]byte(objectPath))
+	return filepath.Join(savePath, thumbnailDir, hex.EncodeToString(sum[:]))
+}
+
 // openThumbnail returns the cached rendition of an object, making it on first
 // use. ok is false when the original should be sent instead.
 func openThumbnail(savePath, objectPath string, source *os.File, size int64, spec thumbnailSpec) (_ *os.File, ok bool) {
-	folder := filepath.Join(savePath, thumbnailDir, filepath.FromSlash(objectPath))
+	folder := thumbnailFolder(savePath, objectPath)
 	target := filepath.Join(folder, spec.name())
 	if file, ok, done := cachedThumbnail(target); done {
 		return file, ok
@@ -137,7 +146,7 @@ func writeThumbnail(folder, target string, body []byte) error {
 
 // dropThumbnails forgets renditions of an object that no longer exists.
 func dropThumbnails(savePath, objectPath string) {
-	_ = os.RemoveAll(filepath.Join(savePath, thumbnailDir, filepath.FromSlash(objectPath)))
+	_ = os.RemoveAll(thumbnailFolder(savePath, objectPath))
 }
 
 func makeThumbnail(source io.ReadSeeker, spec thumbnailSpec) ([]byte, error) {

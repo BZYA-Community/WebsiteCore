@@ -27,40 +27,69 @@ import (
 // rest is revalidated by ETag, and the .br/.gz files written next to each text
 // asset at build time are used when the browser accepts them.
 type assetHandler struct {
-	files http.FileSystem
-	// path (including encoding suffix) -> *asset; the files never change while running.
-	cache sync.Map
+	// Every file there is, by its address. A request only picks from this list;
+	// it never names a file to open.
+	assets map[string]*asset
 }
 
 type asset struct {
+	read func() (assetContent, error)
+}
+
+type assetContent struct {
 	body []byte
 	etag string
 }
 
-func (h *assetHandler) load(name string) (*asset, error) {
-	if hit, ok := h.cache.Load(name); ok {
-		return hit.(*asset), nil
-	}
-	file, err := h.files.Open(name)
+func newAssetHandler(files http.FileSystem) (*assetHandler, error) {
+	handler := &assetHandler{assets: map[string]*asset{}}
+	return handler, handler.list(files, "/")
+}
+
+func (h *assetHandler) list(files http.FileSystem, folder string) error {
+	dir, err := files.Open(folder)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	defer dir.Close()
+	entries, err := dir.Readdir(-1)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := path.Join(folder, entry.Name())
+		if entry.IsDir() {
+			if err := h.list(files, name); err != nil {
+				return err
+			}
+			continue
+		}
+		// Read on first use; the files never change while running.
+		h.assets[name] = &asset{read: sync.OnceValues(func() (assetContent, error) { return readAsset(files, name) })}
+	}
+	return nil
+}
+
+func readAsset(files http.FileSystem, name string) (assetContent, error) {
+	file, err := files.Open(name)
+	if err != nil {
+		return assetContent{}, err
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if info.IsDir() {
-		return nil, fs.ErrNotExist
-	}
 	body, err := io.ReadAll(file)
 	if err != nil {
-		return nil, err
+		return assetContent{}, err
 	}
 	sum := sha256.Sum256(body)
-	loaded := &asset{body: body, etag: `"` + hex.EncodeToString(sum[:12]) + `"`}
-	h.cache.Store(name, loaded)
-	return loaded, nil
+	return assetContent{body: body, etag: `"` + hex.EncodeToString(sum[:12]) + `"`}, nil
+}
+
+func (h *assetHandler) load(name string) (assetContent, error) {
+	found, ok := h.assets[name]
+	if !ok {
+		return assetContent{}, fs.ErrNotExist
+	}
+	return found.read()
 }
 
 func (h *assetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
