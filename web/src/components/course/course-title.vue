@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{ text: string; tag?: string; to?: RouteL
 const root = ref<HTMLElement | null>(null);
 const size = ref(48);
 const lines = ref<string[]>([props.text]);
-const WIDE = /[⺀-鿿가-힯豈-﫿＀-￯]/;
+const WIDE = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]|\p{Extended_Pictographic}/u;
 const measure = (text: string) => [...text].reduce((sum, char) => sum + (WIDE.test(char) ? 1 : char === ' ' ? 0.26 : 0.6), 0);
 const words = computed(() => {
   const parts = typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter(undefined, { granularity: 'word' }).segment(props.text), (part) => part.segment) : props.text.split(/(?<=\s)/);

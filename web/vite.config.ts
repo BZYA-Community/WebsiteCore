@@ -10,6 +10,9 @@ import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite';
 
 import Icons from 'unplugin-icons/vite';
 import IconsResolver from 'unplugin-icons/resolver';
+/** A value as a literal inside an inline script, where `</script>` or `<!--` would end or change it. */
+const literal = (value: unknown) => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
 /**
  * The page's language and, on the home page, its code are only discovered once
  * the entry has run. Name them in the HTML so they download alongside it.
@@ -26,7 +29,7 @@ function earlyChunks(): Plugin {
         const home = chunks.find((chunk) => chunk.facadeModuleId?.endsWith('/views/Home.vue'));
         const known = new Set([...html.matchAll(/(?:href|src)="\/([^"]+)"/g)].map((match) => match[1]));
         const homeFiles = home ? [home.fileName, ...home.imports].filter((file) => !known.has(file)).map((file) => `/${file}`) : [];
-        const script = `(function(){try{var s=localStorage.getItem('PAOPAO_LOCALE'),z=s?s==='zh-CN':/^zh/i.test(navigator.language||'');var f=[z?'${byName('text-zh')}':'${byName('text-en')}'];if(/^#?\\/?(\\?|$)/.test(location.hash))f=f.concat(${JSON.stringify(homeFiles)});f.forEach(function(h){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h;document.head.appendChild(l)})}catch(e){}})()`;
+        const script = `(function(){try{var s=localStorage.getItem('PAOPAO_LOCALE'),z=s?s==='zh-CN':/^zh/i.test(navigator.language||'');var f=[z?${literal(byName('text-zh'))}:${literal(byName('text-en'))}];if(/^#?\\/?(\\?|$)/.test(location.hash))f=f.concat(${literal(homeFiles)});f.forEach(function(h){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h;document.head.appendChild(l)})}catch(e){}})()`;
         return { html, tags: [{ tag: 'script', children: script, injectTo: 'head-prepend' }] };
       },
     },
