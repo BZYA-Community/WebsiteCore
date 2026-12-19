@@ -10,6 +10,14 @@ import Author from './Author.vue'
 import ReviewActions from './ReviewActions.vue'
 import { type Row, category, mayReview, reviewStatus, taskText, viewReason } from './reviewing'
 const inbox = ref<InstanceType<typeof ReportInbox>>()
+function reviewSource(row: Row) {
+  const { task } = row
+  if (!task.ai_required) {
+    return task.handoff_reason ? t('AI 转人工', 'Escalated to staff') : t('人工审核', 'Human review')
+  }
+  if (task.state !== 'pending') return row.model || t('AI 审核', 'AI review')
+  return row.attempts ? t('等待重试', 'Retry pending') : t('正在审核', 'In review')
+}
 const hasManual = computed(() => can('content.review') || can('audit.view_all'))
 const hasHistory = computed(() => can('audit.view_all'))
 const tabs = computed(() => [
@@ -192,12 +200,7 @@ void load()
         </router-link>
         <p class="muted">
           {{ day(entry.task.created_on) }} ·
-          {{
-            entry.model ||
-            (entry.task.ai_required
-              ? entry.attempts ? t('等待重试', 'Retry pending') : t('正在审核', 'In review')
-              : t('人工审核', 'Human review'))
-          }}
+          {{ reviewSource(entry) }}
           <template v-if="entry.task.handoff_reason"> · {{ entry.task.handoff_reason }}</template>
         </p>
       </article>
