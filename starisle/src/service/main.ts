@@ -11,6 +11,8 @@ import { canOperate, loadLabels } from './operations';
 import { canManageCourses } from './library';
 import {
   readIdentity,
+  identity,
+  verificationPath,
   can,
   signed,
   canReview,
@@ -57,6 +59,15 @@ router.beforeEach(async (to, from) => {
     await readIdentity();
   if (to.meta.account && !signed.value)
     return { path: '/login', query: { next: to.fullPath } };
+  if (
+    identity.value.needs_contact_verification &&
+    ((to.path === '/courses' && !can('course.catalog')) ||
+      (to.path.startsWith('/learn/') && !can('course.view')) ||
+      (to.path.startsWith('/messages') &&
+        !can('message.reply') &&
+        !can('message.initiate')))
+  )
+    return verificationPath(to.fullPath);
   if (
     (to.name === 'new-work' && !canCreateWork.value) ||
     (to.path === '/write' && !can('column.publish')) ||

@@ -32,8 +32,8 @@ async function loadAgenda() {
     if (!signal.signal.aborted) scheduleError.value = problem(e);
   }
 }
-if (connected) {
-  if (can('post.view')) void loadAgenda();
+if (connected && can('post.view')) void loadAgenda();
+if (connected && can('profile.edit')) {
   void api<Info>('community/profile', undefined, signal.signal)
     .then((data) => {
       status.value = data.about?.status || '';

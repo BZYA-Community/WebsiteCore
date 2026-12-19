@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Bridge:
-    def __init__(self, binary):
+    def __init__(self, binary, contact_mode=""):
         self.password = "Q9" + secrets.token_hex(6)
         timeout = "8m"
         self.proc = subprocess.Popen(
@@ -36,6 +36,7 @@ class Bridge:
             env={
                 **os.environ,
                 "STARISLE_SMOKE": "1",
+                "STARISLE_SMOKE_CONTACT": contact_mode,
                 "STARISLE_SMOKE_PASSWORD": self.password,
                 # Never inherit persistence in automated checks.
                 "STARISLE_LOOPBACK": "",
@@ -126,7 +127,7 @@ class Bridge:
 
 
 @contextmanager
-def service():
+def service(contact_mode=""):
     with tempfile.TemporaryDirectory(prefix="websitecore-smoke-") as tmp:
         binary = os.environ.get("STARISLE_SMOKE_BINARY")
         if not binary:
@@ -136,7 +137,7 @@ def service():
                 cwd=ROOT,
                 check=True,
             )
-        bridge = Bridge(binary)
+        bridge = Bridge(binary, contact_mode)
         try:
             yield bridge
         finally:
@@ -164,6 +165,9 @@ def roles(b):
         b.login(name)
         permissions[name] = set(call(name, "identity")["permissions"])
     b.login("restricted", denied=True)
+    assert call("visitor", "identity")["needs_contact_verification"]
+    for user in (None, "member", "operator"):
+        assert "needs_contact_verification" not in call(user, "identity")
     assert (
         "column.publish" in permissions["writer"]
         and "column.publish" not in permissions["reader"]
@@ -1058,12 +1062,19 @@ def main():
         from starisle_browser import (
             browser_smoke,
             collaboration_check,
+            contact_check,
             chromium,
             markdown_check,
             operations_check,
             workspace_check,
         )
 
+        for mode in ("phone", "email"):
+            with (
+                service(contact_mode=mode) as b,
+                chromium(b, args.web_dir, args.artifacts) as app,
+            ):
+                contact_check(b, app, mode)
         with service() as b:
             browser_smoke(b, args.web_dir, args.artifacts)
         with service() as b:

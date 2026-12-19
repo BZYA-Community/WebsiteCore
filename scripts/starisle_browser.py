@@ -4,6 +4,7 @@ account, third-party service, prepaid API or copied token is needed.
 """
 
 import json
+import secrets
 import re
 from pathlib import Path
 import time
@@ -217,6 +218,79 @@ def chromium(b, root, output):
             raise
         finally:
             browser.close()
+
+
+def contact_check(b, app, mode):
+    """Exercise contact enrollment with the local delivery stub and real permissions."""
+    phone = mode == "phone"
+    p = app.page()
+    if not phone:
+        p.set_viewport_size({"width": 390, "height": 844})
+    # Profile cache entries outlive the temporary PostgreSQL schema.
+    name = "stu" + secrets.token_hex(4) if phone else "visitor"
+    target = "login?mode=register&next=/courses" if phone else "login"
+    app.go(p, target, ".login-form")
+    p.locator(".login-form [name=username]").fill(name)
+    p.locator(".login-form [name=password]").fill(b.password)
+    if phone:
+        p.locator(".login-form select").select_option("teen")
+        expect(p.locator(".login-form [type=checkbox]")).to_have_count(2)
+        p.locator(".login-form [type=checkbox]").first.check()
+    p.locator("#accepted").check()
+    p.locator(".login-form .btn.large").click()
+    if not phone:
+        expect(p.locator(".verification-hint")).to_be_visible()
+        app.shot(p, "contact-welcome")
+        app.go(p, "courses", ".contact-verification")
+    panel = p.locator(".contact-verification")
+    address = panel.locator("[name=address]")
+    send = panel.locator(".send-code")
+    password = panel.locator("[name=password]")
+    submit = panel.locator("button[type=submit]")
+    expect(address).to_be_visible()
+    expect(password).to_have_count(int(phone))
+    expect(send).to_be_disabled()
+    b.login(name)
+    before = b.call(name, "identity")
+    assert before["needs_contact_verification"]
+    assert "course.view" not in before["permissions"]
+    app.shot(p, "contact-" + mode)
+    if phone:
+        p.set_viewport_size({"width": 390, "height": 844})
+        app.shot(p, "contact-mobile-phone")
+    contact = "+8613800000001" if phone else "student@example.invalid"
+    address.fill(contact)
+    send.click()
+    expect(panel.locator("[role=status]")).to_be_visible()
+    expect(send).to_be_disabled()
+    panel.locator("[name=code]").fill("123456")
+    if phone:
+        expect(submit).to_be_disabled()
+        b.call(
+            name,
+            "user/contact/verify",
+            {"mode": mode, "address": contact, "code": "123456", "password": "wrong"},
+            denied=True,
+        )
+        assert b.call(name, "identity")["needs_contact_verification"]
+        password.fill(b.password)
+    submit.click()
+    expect(p.locator(".course-catalog")).to_be_visible()
+    expect(p.locator(".course-card").first).to_be_visible()
+    app.shot(p, "contact-verified-" + mode)
+    after = b.call(name, "identity")
+    assert not after.get("needs_contact_verification")
+    assert {"course.view", "message.initiate"} <= set(after["permissions"])
+    assert not {"phone", "email", "password"}.intersection(after["user"])
+    app.go(p, "settings?tab=account", ".settings-inner")
+    expect(panel).to_have_count(0)
+    assert contact not in p.url
+    assert contact not in p.locator("body").inner_text()
+    assert not p.evaluate(
+        "(s) => [localStorage,sessionStorage].some(db => JSON.stringify(db).includes(s))",
+        contact,
+    )
+    print(f"PASS: {mode} verification, permissions refreshed and course resumed")
 
 
 def markdown_check(app, video):

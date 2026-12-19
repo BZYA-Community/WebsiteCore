@@ -23,6 +23,8 @@ export const getSite = () =>
     allow_user_register: boolean;
     passkey_available?: boolean;
     github_oauth_available?: boolean;
+    account_verify_mode?: 'email' | 'phone';
+    contact_verification_available?: boolean;
     phone_verification_available?: boolean;
   }>('site/profile');
 

@@ -34,7 +34,12 @@ import Composer from '../components/Composer.vue';
 import WelcomeGuide from '../components/WelcomeGuide.vue';
 import Discussion from '../components/Discussion.vue';
 import { connected } from '../service/env';
-import { can, canCreateWork } from '../service/client';
+import {
+  can,
+  canCreateWork,
+  identity,
+  verificationPath,
+} from '../service/client';
 import { useCommunity } from '../service/useDashboard';
 const router = useRouter();
 const route = useRoute();
@@ -295,6 +300,14 @@ onMounted(() => {
 <template>
   <section class="content community">
     <h1 class="sr-only">{{ t('common.home') }}</h1>
+    <router-link
+      v-if="connected && identity.needs_contact_verification && !can('profile.edit')"
+      class="verification-hint spread"
+      :to="verificationPath('/home')"
+    >
+      <span>{{ t('auth.contactHint') }}</span>
+      <strong class="row">{{ t('auth.verifyContact') }} <Icon name="arrow-right" /></strong>
+    </router-link>
     <header class="feed-head">
       <div class="menu-tabs">
         <button
@@ -480,6 +493,19 @@ onMounted(() => {
 </template>
 <style src="../styles/community.css"></style>
 <style>
+.verification-hint {
+  padding: 12px 16px;
+  margin: 18px 0 0;
+  border-radius: 12px;
+  color: var(--action);
+  background: var(--accent);
+  font-size: 14px;
+  gap: 12px;
+}
+.verification-hint strong {
+  flex-shrink: 0;
+  gap: 6px;
+}
 .my-review-hint {
   display: flex;
   align-items: center;
