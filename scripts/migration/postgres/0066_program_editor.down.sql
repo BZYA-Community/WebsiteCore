@@ -1,0 +1,1 @@
+ALTER TABLE p_community_program DROP COLUMN mode,DROP COLUMN summary,DROP COLUMN organizer,DROP COLUMN audience,DROP COLUMN cover,DROP COLUMN images,DROP COLUMN agenda,DROP COLUMN more_url,DROP COLUMN capacity,DROP COLUMN opens_on,DROP COLUMN closes_on;

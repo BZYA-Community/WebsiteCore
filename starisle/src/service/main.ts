@@ -1,0 +1,120 @@
+import { startUpdates } from './updates';
+import { siteRouter, mountSite } from '../routes';
+import './service.css';
+import Classroom from './Classroom.vue';
+import Post from '../pages/Post.vue';
+import Review from './Review.vue';
+import ReviewDetail from './ReviewDetail.vue';
+import ProgramEditor from './ProgramEditor.vue';
+import Manage from '../pages/Manage.vue';
+import { canOperate, loadLabels } from './operations';
+import { canManageCourses } from './library';
+import {
+  readIdentity,
+  can,
+  signed,
+  canReview,
+  offline,
+  canCreateWork,
+  getWallet,
+  getCourses,
+  problem,
+} from './client';
+import { notify } from '../store';
+import { t } from '../locales';
+const router = siteRouter(Classroom, [
+  {
+    path: '/programs/new',
+    component: ProgramEditor,
+    meta: { account: true, programEditor: true },
+  },
+  {
+    path: '/programs/:id/edit',
+    component: ProgramEditor,
+    meta: { account: true, programEditor: true },
+  },
+  { path: '/posts/:id', component: Post },
+  { path: '/manage', component: Manage, meta: { account: true } },
+  { path: '/review', component: Review, meta: { account: true } },
+  {
+    path: '/review/:id',
+    component: ReviewDetail,
+    meta: { account: true, reviewDetail: true },
+  },
+]);
+router.beforeEach(async (to, from) => {
+  if (to.path === '/columns' && to.query.tab === 'saved')
+    return {
+      path: '/columns',
+      query: { ...to.query, tab: undefined, saved: '1' },
+      replace: true,
+    };
+  if (
+    !from.matched.length ||
+    to.meta.account ||
+    (from.path !== to.path && signed.value)
+  )
+    await readIdentity();
+  if (to.meta.account && !signed.value)
+    return { path: '/login', query: { next: to.fullPath } };
+  if (
+    (to.name === 'new-work' && !canCreateWork.value) ||
+    (to.path === '/write' && !can('column.publish')) ||
+    (to.meta.programEditor && !can('content.manage')) ||
+    (to.path === '/manage' && !canOperate.value) ||
+    (to.path === '/review' && !canReview.value) ||
+    (to.meta.reviewDetail &&
+      !can('content.review') &&
+      !can('audit.view_all')) ||
+    (to.name === 'studio' && !canManageCourses.value)
+  ) {
+    notify(t('common.permissionDenied'));
+    return '/profile';
+  }
+  if (to.path === '/login' && signed.value) return '/home';
+  if (
+    to.path === '/courses' &&
+    !offline.value &&
+    !signed.value &&
+    !can('course.catalog')
+  )
+    return { path: '/login', query: { next: to.fullPath } };
+  if (to.path.startsWith('/learn/') && !signed.value && !can('course.view'))
+    return { path: '/login', query: { next: to.fullPath } };
+  if (
+    !offline.value &&
+    (!from.matched.length ||
+      to.meta.programEditor ||
+      (to.path !== from.path &&
+        [
+          '/projects',
+          '/columns',
+          '/home',
+          '/programs',
+          '/manage',
+          '/settings',
+          '/write',
+          '/projects/new',
+        ].includes(to.path)))
+  ) {
+    try {
+      await loadLabels();
+    } catch (e) {
+      notify(problem(e));
+    }
+  }
+  if (offline.value) notify(t('nav.cannotReachTheCommunityService'));
+});
+router.afterEach((to, from) => {
+  if (signed.value && to.path !== from.path) void getWallet();
+  if (
+    (to.path === '/' ||
+      (to.path === '/home' && from.path !== '/home') ||
+      to.meta.writer ||
+      to.path.startsWith('/members/')) &&
+    can('course.catalog')
+  )
+    void getCourses().catch((e) => notify(problem(e)));
+});
+startUpdates();
+void mountSite(router);

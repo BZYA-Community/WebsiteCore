@@ -12,6 +12,7 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
+	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"gorm.io/driver/postgres"
@@ -73,7 +74,7 @@ func TestWhisperTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	groups := map[string]int64{}
-	for i, permission := range []string{authz.MessageInitiate, authz.MessageReply} {
+	for i, permission := range []string{authz.MessageInitiate, authz.MessageReply, authz.TeacherContact} {
 		group := &dbr.IdentityGroup{Key: fmt.Sprintf("capability%d", i), Name: permission}
 		if err := db.Create(group).Error; err != nil {
 			t.Fatal(err)
@@ -116,9 +117,60 @@ func TestWhisperTransactions(t *testing.T) {
 		}
 	}
 
+	t.Run("revoked teacher cannot be read through stale inbox entries", func(t *testing.T) {
+		student := newUser(t, authz.MessageInitiate)
+		teacher := newUser(t, authz.TeacherContact, authz.MessageReply)
+		if _, err := send(student, teacher, "private"); err != nil {
+			t.Fatal(err)
+		}
+		check := func(want int64) {
+			t.Helper()
+			for _, style := range []cs.MessageStyle{cs.StyleMsgWhisper, cs.StyleMsgAll, cs.StyleMsgUnread} {
+				rows, total, err := s.GetMessages(teacher.ID, style, 20, 0)
+				if err != nil || total != want || len(rows) != int(want) {
+					t.Fatalf("style %s: total=%d rows=%d want=%d err=%v", style, total, len(rows), want, err)
+				}
+			}
+			rows, total, err := s.GetWhisperHistory(student.ID, teacher.ID, 20, 0)
+			if err != nil || total != want || len(rows) != int(want) {
+				t.Fatalf("history total=%d rows=%d err=%v", total, len(rows), err)
+			}
+			counts, err := s.GetUnreadMessageCounts(teacher.ID)
+			if err != nil || counts.Count != want || counts.WhisperCount != want {
+				t.Fatalf("counts=%+v err=%v", counts, err)
+			}
+		}
+		check(1)
+		if err := db.Where("user_id=? AND group_id=?", teacher.ID, groups[authz.TeacherContact]).Delete(&dbr.UserIdentityGroup{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		check(0)
+		if _, err := send(teacher, student, "reply"); !errors.Is(err, authz.ErrDenied) {
+			t.Fatalf("reply after role change: %v", err)
+		}
+	})
+
+	t.Run("teacher can follow up before the student replies", func(t *testing.T) {
+		teacher := newUser(t, authz.TeacherContact, authz.MessageInitiate)
+		student := newUser(t, authz.MessageReply)
+		before := count(t)
+		for i := 0; i < 3; i++ {
+			if _, err := send(teacher, student, "follow up"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if count(t) != before+3 {
+			t.Fatal("missing staff messages")
+		}
+		if _, err := send(student, teacher, "reply"); err != nil {
+			t.Fatal(err)
+		}
+		expectDenied(t, teacher, student, authz.ErrDenied)
+	})
+
 	t.Run("concurrent first messages and reply", func(t *testing.T) {
 		sender := newUser(t, authz.MessageInitiate, authz.MessageReply)
-		receiver := newUser(t, authz.MessageReply)
+		receiver := newUser(t, authz.MessageReply, authz.TeacherContact)
 		const workers = 16
 		start, results := make(chan struct{}), make(chan error, workers)
 		for i := 0; i < workers; i++ {
@@ -161,7 +213,8 @@ func TestWhisperTransactions(t *testing.T) {
 	})
 
 	t.Run("permissions status and operator boundaries", func(t *testing.T) {
-		initiator, replier, recipient := newUser(t, authz.MessageInitiate), newUser(t, authz.MessageReply), newUser(t)
+		initiator, replier, recipient := newUser(t, authz.MessageInitiate), newUser(t, authz.MessageReply, authz.TeacherContact), newUser(t)
+		expectDenied(t, initiator, recipient, authz.ErrDenied)
 		expectDenied(t, replier, recipient, authz.ErrDenied)
 		expectDenied(t, recipient, initiator, authz.ErrDenied)
 		if _, err := send(initiator, replier, "start"); err != nil {
@@ -178,7 +231,9 @@ func TestWhisperTransactions(t *testing.T) {
 		if _, err := send(operator, recipient, "operator start"); err != nil {
 			t.Fatal(err)
 		}
-		expectDenied(t, operator, recipient, core.ErrWhisperOnePending)
+		if _, err := send(operator, recipient, "operator details"); err != nil {
+			t.Fatalf("operator follow-up before reply: %v", err)
+		}
 		if err := db.Model(&dbr.User{}).Where("id = ?", operator.ID).Update("status", ms.UserStatusClosed).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -196,7 +251,7 @@ func TestWhisperTransactions(t *testing.T) {
 	})
 
 	t.Run("failed insert leaves no pending conversation", func(t *testing.T) {
-		sender, recipient := newUser(t, authz.MessageInitiate), newUser(t)
+		sender, recipient := newUser(t, authz.MessageInitiate), newUser(t, authz.TeacherContact)
 		if err := db.Exec("ALTER TABLE " + prefix + "message ADD CONSTRAINT reject_content CHECK (content <> 'reject')").Error; err != nil {
 			t.Fatal(err)
 		}

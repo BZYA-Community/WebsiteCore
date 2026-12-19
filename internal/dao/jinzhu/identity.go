@@ -1,6 +1,7 @@
 package jinzhu
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -85,15 +86,27 @@ func normalizeIdentityGroup(group *ms.IdentityGroup) error {
 // lockIdentityPolicy serializes rare policy writes across server processes.
 // ponytail: one policy-row lock; split by group only if administrative throughput requires it.
 func lockIdentityPolicy(db *gorm.DB, actor *ms.User, permission string) (*ms.User, error) {
+	return actorUnderPolicy(db, actor, permission, "UPDATE", "UPDATE")
+}
+
+// Read-only policy checks may run concurrently. A group/status edit still
+// obtains the exclusive lock above, and cannot overtake an authorized write.
+// Serialize a single member's writes without blocking unrelated members, or
+// the KEY SHARE locks needed for foreign keys back to the author's user row.
+func lockCommunityActor(db *gorm.DB, actor *ms.User, permission string) (*ms.User, error) {
+	return actorUnderPolicy(db, actor, permission, "SHARE", "NO KEY UPDATE")
+}
+
+func actorUnderPolicy(db *gorm.DB, actor *ms.User, permission, policyLock, accountLock string) (*ms.User, error) {
 	if actor == nil || actor.Model == nil || actor.ID <= 0 {
 		return nil, authz.ErrDenied
 	}
 	var lock dbr.IdentityGroup
-	if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("key = ?", "guest").First(&lock).Error; err != nil {
+	if err := db.Clauses(clause.Locking{Strength: policyLock}).Where("key = ?", "guest").First(&lock).Error; err != nil {
 		return nil, err
 	}
 	var fresh ms.User
-	if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND is_del = 0", actor.ID).First(&fresh).Error; err != nil {
+	if err := db.Clauses(clause.Locking{Strength: accountLock}).Where("id = ? AND is_del = 0", actor.ID).First(&fresh).Error; err != nil {
 		return nil, err
 	}
 	if err := dbr.LoadUserIdentities(db, &fresh); err != nil {
@@ -194,6 +207,12 @@ func (s *identitySrv) SaveIdentityGroup(actor *ms.User, input *ms.IdentityGroup)
 			}
 			group.Builtin = old.Builtin
 		}
+		// Never make every guest/member a trusted adult contact.
+		if (group.Key == "guest" || group.Key == "member") && slices.ContainsFunc(group.Permissions, func(p string) bool {
+			return p == authz.TeacherContact || p == authz.RewardManage || p == authz.TaxonomyManage || p == authz.VerifiedCreator
+		}) {
+			return authz.ErrInvalid
+		}
 		if !mayGrant(fresh, old, &group) {
 			return authz.ErrDenied
 		}
@@ -213,7 +232,7 @@ func (s *identitySrv) SaveIdentityGroup(actor *ms.User, input *ms.IdentityGroup)
 				return err
 			}
 		}
-		if err := cancelRevokedColumnSubmissionsTx(tx); err != nil {
+		if err := cancelRevokedPublicationsTx(tx, 0); err != nil {
 			return err
 		}
 		return identityLog(tx, fresh.ID, "group.save", group.ID, 0, old, group)
@@ -280,6 +299,75 @@ func (s *identitySrv) SetUserIdentityGroups(actor *ms.User, userID int64, groupI
 }
 
 func (s *identitySrv) SetUsersIdentityGroups(actor *ms.User, userIDs, groupIDs []int64) error {
+	return s.applyIdentityGroups(actor, userIDs, groupIDs, "")
+}
+
+func (s *identitySrv) SetCheckedIdentityGroups(actor *ms.User, userID int64, groupIDs []int64, revision string) error {
+	if len(revision) != 64 || groupIDs == nil {
+		return authz.ErrInvalid
+	}
+	return s.applyIdentityGroups(actor, []int64{userID}, groupIDs, revision)
+}
+
+// This opaque comparison value protects an open form against lost updates.
+// It never replaces the fresh actor, target and permission checks below.
+func policyRevision(id int64, memberships []dbr.UserIdentityGroup, groups []*ms.IdentityGroup) string {
+	data, _ := json.Marshal([]any{id, memberships, groups, conf.AIModerationEnabled()})
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func (s *identitySrv) ManagedAccess(actor *ms.User, userID int64) (*core.ManagedAccess, error) {
+	if userID <= 0 || actor == nil {
+		return nil, authz.ErrInvalid
+	}
+	var result *core.ManagedAccess
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		permission := authz.IdentityManage
+		if actor.HasPermission(authz.UserManage) {
+			permission = authz.UserManage
+		}
+		current, err := actorUnderPolicy(tx, actor, permission, "SHARE", "SHARE")
+		if err != nil {
+			return err
+		}
+		target, err := authorStub(userID).Get(tx)
+		if err != nil {
+			return err
+		}
+		groups, err := listIdentityGroups(tx)
+		if err != nil {
+			return err
+		}
+		memberships := []dbr.UserIdentityGroup{}
+		if err := tx.Where("user_id=?", userID).Order("group_id ASC").Find(&memberships).Error; err != nil {
+			return err
+		}
+		result = &core.ManagedAccess{User: target.Format(), Permissions: target.PermissionList(), GroupIDs: []int64{}, AssignableIDs: []int64{}, Groups: []*ms.IdentityGroup{}, Revision: policyRevision(userID, memberships, groups)}
+		result.Editable = current.ID != userID && !target.IsOperator && current.HasPermission(authz.IdentityManage)
+		for _, group := range groups {
+			if conf.AIModerationEnabled() && isReviewOnlyGroup(group) {
+				continue
+			}
+			result.Groups = append(result.Groups, group)
+			if result.Editable && group.Key != "guest" && group.Key != "member" && mayAssignIdentityGroups(current, []*ms.IdentityGroup{group}) {
+				result.AssignableIDs = append(result.AssignableIDs, group.ID)
+			}
+		}
+		for _, membership := range memberships {
+			result.GroupIDs = append(result.GroupIDs, membership.GroupID)
+			if !slices.Contains(result.AssignableIDs, membership.GroupID) {
+				result.Editable = false
+			}
+		}
+		if !result.Editable {
+			result.AssignableIDs = []int64{}
+		}
+		return nil
+	})
+	return result, err
+}
+
+func (s *identitySrv) applyIdentityGroups(actor *ms.User, userIDs, groupIDs []int64, revision string) error {
 	if len(userIDs) == 0 || len(userIDs) > 100 || len(groupIDs) > 100 {
 		return authz.ErrInvalid
 	}
@@ -342,6 +430,9 @@ func (s *identitySrv) SetUsersIdentityGroups(actor *ms.User, userIDs, groupIDs [
 			if !mayAssignIdentityGroups(fresh, old) {
 				return authz.ErrDenied
 			}
+			if revision != "" && revision != policyRevision(userID, rows, groups) {
+				return authz.ErrPolicyStale
+			}
 			if err := tx.Where("user_id = ?", userID).Delete(&dbr.UserIdentityGroup{}).Error; err != nil {
 				return err
 			}
@@ -350,7 +441,7 @@ func (s *identitySrv) SetUsersIdentityGroups(actor *ms.User, userIDs, groupIDs [
 					return err
 				}
 			}
-			if err := cancelRevokedColumnSubmissionsTx(tx); err != nil {
+			if err := cancelRevokedPublicationsTx(tx, userID); err != nil {
 				return err
 			}
 			if err := identityLog(tx, fresh.ID, "user.groups", 0, userID, old, next); err != nil {
@@ -420,6 +511,6 @@ func (s *identitySrv) manageUser(actor *ms.User, userID int64, action string, ch
 		if err := change(tx, &user); err != nil {
 			return err
 		}
-		return cancelRevokedColumnSubmissionsTx(tx)
+		return cancelRevokedPublicationsTx(tx, userID)
 	})
 }

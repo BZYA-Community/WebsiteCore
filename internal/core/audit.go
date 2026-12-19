@@ -24,6 +24,7 @@ type SiteAdminService interface {
 	// 昵称审核队列: pending_nickname非空的用户
 	ListAuditNicknames(actor *ms.User, offset, limit int) ([]*ms.User, int64, error)
 	// 头像审核队列: pending_avatar非空的用户
+	ListAuditProfiles(actor *ms.User, offset, limit int) ([]*ms.User, int64, error)
 	ListAuditAvatars(actor *ms.User, offset, limit int) ([]*ms.User, int64, error)
 	// 审核操作日志
 	ListAuditLogs(actor *ms.User, offset, limit int) ([]*ms.AuditLog, int64, error)

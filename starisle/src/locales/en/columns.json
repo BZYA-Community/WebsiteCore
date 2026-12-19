@@ -1,0 +1,18 @@
+{
+  "allStories": "All stories",
+  "allTags": "All tags",
+  "backToStories": "Back to stories",
+  "countStory": "{count} story | {count} stories",
+  "exploreTheCourse": "Explore the course",
+  "filterByTag": "Filter by tag",
+  "noMatchingStories": "No matching stories",
+  "notFound": "Not found",
+  "official": "Official",
+  "seeProgramRecap": "See program recap",
+  "stories": "Stories",
+  "thisItemIsNotPublic": "This item is not public.",
+  "titleAuthorOrTag": "Title, author or tag",
+  "viewLinkedProject": "View linked project",
+  "viewLinkedStory": "View linked story",
+  "viewRelatedProject": "View related project"
+}

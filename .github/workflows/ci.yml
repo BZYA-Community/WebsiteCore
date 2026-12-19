@@ -90,6 +90,41 @@ jobs:
       - name: Code quality (golangci-lint)
         run: golangci-lint run ./...
 
+      - name: Run isolated Starisle API smoke tests
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          STARISLE_SMOKE_DB: starisle_service_smoke_ci
+        run: |
+          export STARISLE_SMOKE_PG_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$STARISLE_SMOKE_PG_PASSWORD"
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<SQL
+          CREATE ROLE paopao LOGIN PASSWORD '$STARISLE_SMOKE_PG_PASSWORD';
+          CREATE DATABASE starisle_service_smoke_ci OWNER paopao;
+          SQL
+          export STARISLE_SMOKE_BINARY="$RUNNER_TEMP/community.test"
+          go test -c -o "$STARISLE_SMOKE_BINARY" ./internal/servants/web
+          python3 scripts/test_starisle.py
+          python3 scripts/check_starisle_extensions.py
+
+      - name: Setup Node for the Starisle build
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: starisle/yarn.lock
+
+      - name: Check the opt-in Starisle bundle and embedded routes
+        run: |
+          corepack enable
+          yarn --cwd starisle install --frozen-lockfile
+          yarn --cwd starisle format:check
+          yarn --cwd starisle lint
+          yarn --cwd starisle i18n:check
+          yarn --cwd starisle typecheck
+          yarn --cwd starisle build
+          go test -tags 'embed migration starisle' ./internal/servants/statick
+          CGO_ENABLED=0 go build -trimpath -tags 'embed migration starisle' -o "$RUNNER_TEMP/websitecore-starisle" .
+
   frontend:
     name: Frontend Check
     runs-on: ubuntu-latest
@@ -114,10 +149,10 @@ jobs:
         run: yarn install --frozen-lockfile
 
       - name: Code quality (ESLint)
-        run: npm run lint
+        run: yarn lint
 
       - name: i18n locale packs (missing/unused/parity)
-        run: npm run i18n:check
+        run: yarn i18n:check
 
       - name: Frontend regression tests
         run: |
@@ -135,7 +170,7 @@ jobs:
           yarn test:external-link
 
       - name: Syntax check (build)
-        run: npm run build
+        run: yarn build
 
       - name: Setup Python for browser BVT
         uses: actions/setup-python@v5

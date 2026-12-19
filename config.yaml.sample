@@ -68,7 +68,13 @@ Audit:
   DeadlineHours: 48               # Time allowed for each assigned review
   AssignmentIntervalSeconds: 60   # Assignment and timeout scan interval
 ai_moderation:
-  enabled: false
+  enabled: false                 # Global mode also replaces human reviewers.
+  conversations: true            # Scoped review for posts, comments and replies. Keep enabled=false for human fallback.
+  # Use an OpenAI-compatible endpoint and model IDs for your chosen provider.
+  discussion_models: []          # Short posts, comments and replies. Empty lists use models.
+  publication_models: []         # Articles and projects.
+  paper_models: []               # Research papers.
+  publications: queue            # queue = hold, auto = require model, legacy = pre-Starisle policy.
   api_url: https://api.openai.com/v1/chat/completions
   api_key: ""                    # Set locally or use the environment variable below.
   api_key_env: WEBSITECORE_AI_MODERATION_KEY

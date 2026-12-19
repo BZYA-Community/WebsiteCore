@@ -65,11 +65,15 @@ func TestIdentityLookupsReadOnlyApplicableGroups(t *testing.T) {
 		{"authenticated", 1, []string{"member", "reviewer", "empty"}, authz.ContentReview, authz.UserManage, []int64{1, 3}},
 		{"unverified", 3, []string{"guest", "admin"}, authz.UserManage, authz.PublishUnreviewed, []int64{1, 2}},
 		{"visitor", 0, []string{"guest"}, authz.PostView, authz.PostCreate, []int64{1}},
-		{"operator", 2, nil, authz.UserManage, "legacy.unknown", []int64{1}},
+		{"operator", 2, nil, authz.UserManage, "legacy.unknown", []int64{1, 1}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var rowsPerQuery []int64
-			trace := queryTrace{Interface: db.Logger, trace: func(_ string, rows int64) {
+			trace := queryTrace{Interface: db.Logger, trace: func(sql string, rows int64) {
+				if test.id == 2 && len(rowsPerQuery) > 0 &&
+					(!strings.Contains(sql, "operator_badge") || strings.Contains(sql, "identity_group_permission") || strings.Contains(sql, "user_identity_group")) {
+					t.Error("operator lookup should read only the badge, no grants or memberships")
+				}
 				rowsPerQuery = append(rowsPerQuery, rows)
 			}}
 			tracedDB := db.Session(&gorm.Session{Logger: trace})
@@ -83,6 +87,13 @@ func TestIdentityLookupsReadOnlyApplicableGroups(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatal(err)
+			}
+			if test.id == 2 {
+				if b := user.BadgePresentation(); b == nil || b.Label != "运维" || b.Color != "#6242A0" {
+					t.Error("missing operator badge")
+				}
+			} else if user.OperatorBadge != nil {
+				t.Error("non-operator received the operator badge")
 			}
 			var keys []string
 			for _, group := range user.Groups {
@@ -240,8 +251,11 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 		from, to int64
 		want     int64
 	}{
-		{"", 100, 200, 2}, {"", 100, 100, 1}, {"second", 100, 200, 1},
-		{"second", 100, 199, 0}, {"", 0, 100, 1},
+		{"", 100, 200, 2},
+		{"", 100, 100, 1},
+		{"second", 100, 200, 1},
+		{"second", 100, 199, 0},
+		{"", 0, 100, 1},
 	} {
 		rows, total, err := (&auditSrv{db: db}).GetUsersByAdminQuery(query.keyword, query.from, query.to, 0, 1)
 		if err != nil || total != query.want || len(rows) > 1 {

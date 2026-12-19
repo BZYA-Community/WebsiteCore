@@ -29,6 +29,13 @@ func (unicodeWriteData) CheckAttachment(string) error {
 	return errors.New("attachment does not exist")
 }
 
+func TestArticleExcerptSkipsInlineMedia(t *testing.T) {
+	const body = "![栏目](#asset-1)\n\n**正文**\n\n![原图](#asset-13)\n\n第二段"
+	if got := markdownSummaryText(body); got != "正文 第二段" {
+		t.Errorf("unexpected article excerpt %q", got)
+	}
+}
+
 func TestUnicodePostValidationThroughHTTP(t *testing.T) {
 	actor := permissionUser(1, authz.PostCreate)
 	profile := conf.WebProfileSetting

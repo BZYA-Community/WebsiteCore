@@ -3,13 +3,16 @@ package dbr
 import "gorm.io/gorm"
 
 type Project struct {
+	Subject int `json:"subject"`
 	*Model
-	CreatorID   int64  `json:"creator_id"`
-	PostID      int64  `json:"post_id"`
-	Title       string `json:"title"`
-	Intro       string `json:"intro"`
-	URL         string `json:"url"`
-	FollowCount int64  `json:"follow_count"`
+	Kind        string     `gorm:"not null;default:project" json:"kind"`
+	AuditStatus PostAuditT `gorm:"->;-:migration" json:"audit_status"`
+	CreatorID   int64      `json:"creator_id"`
+	PostID      int64      `json:"post_id"`
+	Title       string     `json:"title"`
+	Intro       string     `json:"intro"`
+	URL         string     `json:"url"`
+	FollowCount int64      `json:"follow_count"`
 }
 
 type ProjectImage struct {
@@ -44,6 +47,9 @@ type ProjectMemberFormated struct {
 }
 
 type ProjectFormated struct {
+	Subject     int                      `json:"subject"`
+	Kind        string                   `json:"kind"`
+	AuditStatus PostAuditT               `json:"audit_status"`
 	ID          int64                    `json:"id"`
 	CreatorID   int64                    `json:"creator_id"`
 	Creator     *UserFormated            `json:"creator"`

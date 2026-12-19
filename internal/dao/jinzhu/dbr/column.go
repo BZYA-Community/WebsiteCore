@@ -10,6 +10,7 @@ const (
 
 // Column holds only the approved public content. Submissions never overwrite it.
 type Column struct {
+	Category string `json:"category"`
 	*Model
 	UserID             int64             `json:"user_id"`
 	Kind               string            `json:"kind"`
@@ -18,6 +19,7 @@ type Column struct {
 	Body               string            `json:"body"`
 	Cover              string            `json:"cover"`
 	Attachments        []*ColumnContent  `gorm:"serializer:json;type:jsonb" json:"attachments"`
+	Tags               []string          `gorm:"serializer:json;type:jsonb;not null;default:'[]'" json:"tags"`
 	PublishedOn        int64             `json:"published_on"`
 	UpdatedOn          int64             `json:"updated_on"`
 	PublicSubmissionID int64             `json:"public_submission_id"`
@@ -35,6 +37,7 @@ type Column struct {
 }
 
 type ColumnSubmission struct {
+	Category string `json:"category"`
 	*Model
 	ColumnID    int64            `json:"column_id"`
 	UserID      int64            `json:"user_id"`
@@ -43,6 +46,7 @@ type ColumnSubmission struct {
 	Body        string           `json:"body"`
 	Cover       string           `json:"cover"`
 	Attachments []*ColumnContent `gorm:"serializer:json;type:jsonb" json:"attachments"`
+	Tags        []string         `gorm:"serializer:json;type:jsonb;not null;default:'[]'" json:"tags"`
 	AuditStatus PostAuditT       `json:"audit_status"`
 	Reason      string           `json:"reason"`
 }

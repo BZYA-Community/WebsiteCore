@@ -39,25 +39,31 @@ func (d *permissionData) GetUserByID(int64) (*ms.User, error) { return d.user, n
 func (d *permissionData) GetCourseByID(int64) (*ms.Course, error) {
 	return &ms.Course{Model: &ms.Model{ID: 3}, TeacherID: 1}, nil
 }
+
 func (d *permissionData) GetCourseGroupByID(int64) (*ms.CourseGroup, error) {
 	return &ms.CourseGroup{Model: &ms.Model{ID: 6}}, nil
 }
+
 func (d *permissionData) CreateCourse(_ *ms.User, c *ms.Course) (*ms.Course, error) {
 	c.Model = &ms.Model{ID: 3}
 	d.course = c
 	return c, nil
 }
+
 func (d *permissionData) GetCourseCommentByID(int64) (*ms.CourseComment, error) {
 	return d.parent, nil
 }
+
 func (d *permissionData) CreateCourseQuestionWithContents(c *ms.CourseComment, _ []*ms.CourseCommentContent) (*ms.CourseComment, error) {
 	c.Model = &ms.Model{ID: 4}
 	d.question = c
 	return c, nil
 }
+
 func (d *permissionData) CreateCourseCommentContent(c *ms.CourseCommentContent) (*ms.CourseCommentContent, error) {
 	return c, nil
 }
+
 func (d *permissionData) CreateCourseCommentReply(r *ms.CourseCommentReply) (*ms.CourseCommentReply, error) {
 	r.Model = &ms.Model{ID: 5}
 	d.answer = r
@@ -72,20 +78,21 @@ func TestWhisperUsesPermissionsAndConversationState(t *testing.T) {
 		queryError                           error
 		want                                 error
 	}{
-		{name: "no identity-based peer restriction", permissions: []string{"message.initiate"}},
+		{name: "message an assigned teacher", permissions: []string{"message.initiate"}},
 		{name: "one pending message", permissions: []string{"message.initiate"}, outgoing: true, want: model.ErrWhisperOnePending},
 		{name: "reply needs permission", permissions: []string{"message.initiate"}, incoming: true, want: model.ErrNoPermission},
 		{name: "reply-only user", permissions: []string{"message.reply"}, incoming: true},
 		{name: "reply cannot initiate", permissions: []string{"message.reply"}, want: model.ErrNoPermission},
 		{name: "revoked permissions", want: model.ErrNoPermission},
-		{name: "operator respects pending limit", operator: true, outgoing: true, want: model.ErrWhisperOnePending},
+		{name: "operator can follow up", operator: true, outgoing: true},
+		{name: "teacher can follow up", permissions: []string{"message.initiate", "teacher.contact"}, outgoing: true},
 		{name: "closed recipient", permissions: []string{"message.initiate"}, closed: true, want: model.ErrNoPermission},
 		{name: "storage error fails closed", permissions: []string{"message.initiate"}, queryError: errors.New("offline"), want: model.ErrSendWhisperFailed},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sender := permissionUser(1, tt.permissions...)
 			sender.IsOperator = tt.operator
-			receiver := permissionUser(2)
+			receiver := permissionUser(2, "teacher.contact")
 			if tt.closed {
 				receiver.Status = ms.UserStatusClosed
 			}
