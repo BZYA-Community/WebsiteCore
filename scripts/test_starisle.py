@@ -1066,9 +1066,12 @@ def main():
             chromium,
             markdown_check,
             operations_check,
+            passkey_check,
             workspace_check,
         )
 
+        with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
+            passkey_check(app)
         for mode in ("phone", "email"):
             with (
                 service(contact_mode=mode) as b,

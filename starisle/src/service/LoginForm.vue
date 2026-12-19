@@ -26,8 +26,11 @@ const username = ref(''),
 const accepted = ref(false),
   guardian = ref(false),
   age = ref(''),
-  policy = ref(false),
-  busy = ref(false);
+  policy = ref(false);
+const agreement = ref<HTMLInputElement>();
+const showAgreementHint = ref(false);
+const pending = ref<'passkey' | 'form'>();
+const busy = computed(() => !!pending.value);
 const registration = ref<boolean>();
 const passkey = ref(false),
   supported = supportsPasskeys();
@@ -48,7 +51,7 @@ watch(
   () => route.query.mode,
   () => {
     password.value = code.value = ticket.value = error.value = age.value = '';
-    guardian.value = false;
+    guardian.value = showAgreementHint.value = false;
     if (signup.value) accepted.value = false;
   },
 );
@@ -56,14 +59,20 @@ watch(age, () => {
   guardian.value = false;
 });
 async function attempt(useKey = false) {
+  if (busy.value) return;
+  if (!accepted.value) {
+    error.value = '';
+    showAgreementHint.value = true;
+    agreement.value?.focus();
+    return;
+  }
   if (
-    busy.value ||
-    !accepted.value ||
-    (signup.value && (!age.value || (age.value !== 'adult' && !guardian.value)))
+    signup.value &&
+    (!age.value || (age.value !== 'adult' && !guardian.value))
   )
     return;
   error.value = '';
-  busy.value = true;
+  pending.value = useKey ? 'passkey' : 'form';
   emit('busy', true);
   try {
     let result: LoginResult;
@@ -105,7 +114,7 @@ async function attempt(useKey = false) {
     error.value = passkeyProblem(e) || problem(e);
     code.value = '';
   } finally {
-    busy.value = false;
+    pending.value = undefined;
     emit('busy', false);
   }
 }
@@ -182,7 +191,11 @@ async function attempt(useKey = false) {
       </template>
     </template>
     <div class="agreement-check">
-      <input id="accepted" type="checkbox" v-model="accepted" required :disabled="busy" />
+      <input
+        id="accepted" ref="agreement" type="checkbox" v-model="accepted" required :disabled="busy"
+        :aria-invalid="showAgreementHint" :aria-describedby="showAgreementHint ? 'agreement-hint' : undefined"
+        @change="showAgreementHint = false"
+      />
       <div>
         <label for="accepted">{{ t('auth.iAgreeToThe') }}</label
         ><button type="button" class="policy-link" @click="policy = true">
@@ -190,12 +203,13 @@ async function attempt(useKey = false) {
         </button>
       </div>
     </div>
+    <p v-if="showAgreementHint" id="agreement-hint" role="alert">{{ t('auth.acceptBeforePasskey') }}</p>
     <p role="alert" v-if="signup && registration === false">
       {{ t('auth.registrationIsClosed') }}
     </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <button class="btn large" :disabled="busy || !accepted || (signup && registration === false)">
-      <i v-if="busy" class="spinner" />
+      <i v-if="pending === 'form'" class="spinner" />
       {{
         ticket
           ? t('auth.verify')
@@ -210,10 +224,14 @@ async function attempt(useKey = false) {
         v-if="supported"
         type="button"
         class="btn border passkey-login"
-        :disabled="busy || !accepted"
+        :disabled="busy"
+        :aria-busy="pending === 'passkey'"
+        aria-live="polite"
         @click="attempt(true)"
       >
-        <Icon name="lock-key" />{{ t('auth.signInWithAPasskey') }}
+        <i v-if="pending === 'passkey'" class="spinner" />
+        <Icon v-else name="lock-key" />
+        {{ pending === 'passkey' ? t('auth.verifyingPasskey') : t('auth.signInWithAPasskey') }}
       </button>
       <p class="local-hint" v-else>
         {{
@@ -256,5 +274,13 @@ async function attempt(useKey = false) {
 }
 .login-form .passkey-login {
   margin: 0 0 12px;
+}
+.login-form .passkey-login[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+.agreement-check input[aria-invalid='true'] {
+  outline: 2px solid #9d3a2f;
+  outline-offset: 2px;
 }
 </style>

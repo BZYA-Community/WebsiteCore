@@ -137,6 +137,9 @@ ai_moderation:
   models: [fixture]
 account_verify:
   mode: email
+account_security:
+  passkey_origin: https://starisle.test
+  passkey_rp_id: starisle.test
 write_captcha:
   provider: "off"
 projects:

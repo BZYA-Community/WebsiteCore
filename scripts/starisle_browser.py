@@ -220,6 +220,61 @@ def chromium(b, root, output):
             browser.close()
 
 
+def passkey_check(app):
+    """Enroll and use an ephemeral Chromium authenticator through the real routes."""
+    p = app.login("member")
+    cdp = p.context.new_cdp_session(p)
+    cdp.send("WebAuthn.enable")
+    cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+                "automaticPresenceSimulation": True,
+            }
+        },
+    )
+    app.go(p, "settings?tab=account", ".add-key")
+    p.locator(".add-key").click()
+    form = p.locator(".passkey-form")
+    form.locator("[name=keyLabel]").fill("Browser smoke")
+    form.locator("[name=password]").fill(app.b.password)
+    form.locator(".primary").click()
+    expect(p.locator(".credentials strong")).to_have_text("Browser smoke")
+    p.locator(".settings .logout").click()
+
+    requests = []
+
+    def record_request(req):
+        if "/auth/passkey/" in req.url:
+            requests.append(urlsplit(req.url).path)
+
+    p.on("request", record_request)
+    p.set_viewport_size({"width": 390, "height": 844})
+    button = p.locator(".passkey-login")
+    consent = p.locator("#accepted")
+    hint = p.locator("#agreement-hint")
+    button.click()
+    expect(hint).to_be_visible()
+    expect(consent).to_be_focused()
+    expect(consent).not_to_be_checked()
+    app.shot(p, "passkey-consent")
+    consent.check()
+    expect(hint).to_have_count(0)
+    assert not requests, "No challenge before explicit login with consent"
+    button.click()
+    expect(p.locator(".feed-head")).to_be_visible()
+    assert requests == ["/v1/auth/passkey/start", "/v1/auth/passkey/finish"]
+    app.go(p, "settings?tab=account", ".credentials strong")
+    expect(p.locator(".credentials small")).to_contain_text("上次使用")
+    app.shot(p, "passkey-used")
+    print("PASS: passkey enrollment, consent gate and passwordless sign-in")
+
+
 def contact_check(b, app, mode):
     """Exercise contact enrollment with the local delivery stub and real permissions."""
     phone = mode == "phone"
