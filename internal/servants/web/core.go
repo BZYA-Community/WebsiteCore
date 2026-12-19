@@ -12,6 +12,7 @@ import (
 	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
+	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
@@ -92,9 +93,13 @@ func (s *coreSrv) GetMessages(req *web.GetMessagesReq) (res *web.GetMessagesResp
 	limit, offset := req.PageSize, (req.Page-1)*req.PageSize
 	// 尝试直接从缓存中获取数据
 	key, ok := "", false
-	if res, key, ok = s.messagesFromCache(req, limit, offset); ok {
-		// logrus.Debugf("coreSrv.GetMessages from cache key:%s", key)
-		return
+	// Any other style may include private text. Recheck both users' current
+	// roles on every request, including the catch-all and unread views.
+	cacheable := req.Style == cs.StyleMsgSystem || req.Style == cs.StyleMsgRequesting
+	if cacheable {
+		if res, key, ok = s.messagesFromCache(req, limit, offset); ok {
+			return
+		}
 	}
 	messages, totalRows, err := s.Ds.GetMessages(req.Uid, req.Style, limit, offset)
 	if err != nil {
@@ -142,7 +147,9 @@ func (s *coreSrv) GetMessages(req *web.GetMessagesReq) (res *web.GetMessagesResp
 	}
 	resp := joint.PageRespFrom(messages, req.Page, req.PageSize, totalRows)
 	// 缓存处理
-	base.OnCacheRespEvent(s.wc, key, resp, s.messagesExpire)
+	if cacheable {
+		base.OnCacheRespEvent(s.wc, key, resp, s.messagesExpire)
+	}
 	return &web.GetMessagesResp{
 		CachePageResp: joint.CachePageResp{
 			Data: resp,

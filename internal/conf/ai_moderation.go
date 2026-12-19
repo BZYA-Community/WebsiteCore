@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -21,17 +22,41 @@ var AIModerationSetting = &AIModeration{
 }
 
 type AIModeration struct {
-	Enabled    bool     `mapstructure:"enabled"`
-	APIURL     string   `mapstructure:"api_url"`
-	APIKey     string   `mapstructure:"api_key"`
-	APIKeyEnv  string   `mapstructure:"api_key_env"`
-	APIKeyFile string   `mapstructure:"api_key_file" json:"-"`
-	Models     []string `mapstructure:"models"`
-	fileKey    string
+	Enabled           bool     `mapstructure:"enabled"`
+	Conversations     bool     `mapstructure:"conversations"`
+	DiscussionModels  []string `mapstructure:"discussion_models"`
+	PublicationModels []string `mapstructure:"publication_models"`
+	PaperModels       []string `mapstructure:"paper_models"`
+	Publications      string   `mapstructure:"publications"`
+	APIURL            string   `mapstructure:"api_url"`
+	APIKey            string   `mapstructure:"api_key"`
+	APIKeyEnv         string   `mapstructure:"api_key_env"`
+	APIKeyFile        string   `mapstructure:"api_key_file" json:"-"`
+	Models            []string `mapstructure:"models"`
+	fileKey           string
 }
 
 func AIModerationEnabled() bool {
 	return AIModerationSetting != nil && AIModerationSetting.Enabled
+}
+
+// AIModerationEnabled is intentionally reserved for the global policy, which
+// also changes group membership. The scoped policy never changes grants.
+func PublicationAIRequired() bool {
+	s := AIModerationSetting
+	return s != nil && (s.Enabled || s.Publications == "queue" || s.Publications == "auto")
+}
+
+// Scoped review keeps human groups and assignments intact. The legacy global
+// AI-only mode removes reviewer grants and cannot be used for this purpose.
+func DiscussionAIRequired() bool {
+	s := AIModerationSetting
+	return s != nil && s.Conversations && !s.Enabled && PublicationAIRequired()
+}
+
+func AIWorkerEnabled() bool {
+	s := AIModerationSetting
+	return s != nil && (s.Enabled || s.Publications == "auto")
 }
 
 func (s *AIModeration) Key() string {
@@ -49,7 +74,20 @@ func (s *AIModeration) Validate() error {
 		return nil
 	}
 	s.fileKey = ""
-	if !s.Enabled {
+	// Existing config sections may omit the new field. Decode that case
+	// exactly like the default, never as an implicit legacy bypass.
+	if s.Publications == "" {
+		s.Publications = "queue"
+	}
+	switch s.Publications {
+	case "legacy", "queue", "auto":
+	default:
+		return errors.New("ai_moderation.publications must be queue, auto or legacy")
+	}
+	if s.Conversations && (s.Enabled || s.Publications == "legacy") {
+		return errors.New("ai_moderation.conversations requires scoped queue/auto mode and manual reviewers")
+	}
+	if !s.Enabled && s.Publications != "auto" {
 		return nil
 	}
 	endpoint, err := url.Parse(s.APIURL)
@@ -75,7 +113,7 @@ func (s *AIModeration) Validate() error {
 	if len(s.Models) == 0 {
 		return fmt.Errorf("ai_moderation.models must specify at least one image-capable model")
 	}
-	for _, model := range s.Models {
+	for _, model := range slices.Concat(s.Models, s.DiscussionModels, s.PublicationModels, s.PaperModels) {
 		if strings.TrimSpace(model) == "" {
 			return fmt.Errorf("ai_moderation.models contains an empty model name")
 		}

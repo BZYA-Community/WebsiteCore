@@ -85,7 +85,7 @@ func TestInvalidVerdictsFailClosed(t *testing.T) {
 		`{"action":"approve","category":"violence"}`,
 		`{"action":"approve","category":"none","instruction":"extra"}`,
 		`{"action":"reject","action":"approve","category":"none"}`,
-		`{"action":"uncertain","category":"none"}`,
+		`{"action":"uncertain","category":"privacy"}`,
 		`{"action":"reject","category":"something else"}`,
 		`{"action":"approve","category":"none"} {}`,
 	} {

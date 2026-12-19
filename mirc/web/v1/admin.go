@@ -26,7 +26,9 @@ type Admin struct {
 	// AdminUserDetail 管理·用户详情(完整手机号 管理级可见)
 	AdminUserDetail         func(Get, web.AdminUserDetailReq) web.AdminUserDetailResp   `mir:"admin/user/detail"`
 	ListIdentityGroups      func(Get) web.IdentityGroupsResp                            `mir:"admin/identity/groups"`
+	ManagedAccess           func(Get, web.ManagedAccessReq) web.ManagedAccessResp       `mir:"admin/identity/access"`
 	SaveIdentityGroup       func(Post, web.SaveIdentityGroupReq) web.IdentityGroupsResp `mir:"admin/identity/groups"`
+	SaveGroupBadge          func(Post, web.SaveGroupBadgeReq) web.IdentityGroupsResp    `mir:"admin/identity/badge"`
 	DeleteIdentityGroup     func(Delete, web.DeleteIdentityGroupReq)                    `mir:"admin/identity/groups"`
 	ListIdentityPermissions func(Get) web.IdentityPermissionsResp                       `mir:"admin/identity/permissions"`
 	SetUserIdentityGroups   func(Post, web.SetUserIdentityReq)                          `mir:"admin/user/identity"`

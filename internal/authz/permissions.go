@@ -7,9 +7,10 @@ import (
 )
 
 var (
-	ErrDenied     = errors.New("permission denied")
-	ErrInvalid    = errors.New("invalid identity policy")
-	ErrGroupInUse = errors.New("identity group still has members")
+	ErrDenied      = errors.New("permission denied")
+	ErrInvalid     = errors.New("invalid identity policy")
+	ErrGroupInUse  = errors.New("identity group still has members")
+	ErrPolicyStale = errors.New("identity policy has changed")
 )
 
 const (
@@ -33,9 +34,13 @@ const (
 	SiteManage         = "site.manage"
 	MessageInitiate    = "message.initiate"
 	MessageReply       = "message.reply"
+	TeacherContact     = "teacher.contact"
 	ProfileEdit        = "profile.edit"
 	CommunityInteract  = "community.interact"
 	AuditViewAll       = "audit.view_all"
+	RewardManage       = "rewards.manage"
+	TaxonomyManage     = "taxonomy.manage"
+	VerifiedCreator    = "creator.verified"
 )
 
 var permissions = []string{
@@ -43,7 +48,7 @@ var permissions = []string{
 	ContentManage, ContentViewPrivate, PublishUnreviewed, UserManage,
 	IdentityManage, CourseCatalog, CourseView, CourseManage, CourseManageOwn,
 	CourseUpload, SiteManage, MessageInitiate, MessageReply, ProfileEdit,
-	CommunityInteract, AuditViewAll, ColumnPublish, ImageHostUpload,
+	CommunityInteract, AuditViewAll, ColumnPublish, ImageHostUpload, TeacherContact, RewardManage, TaxonomyManage, VerifiedCreator,
 }
 
 func All() []string { return slices.Clone(permissions) }

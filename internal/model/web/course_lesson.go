@@ -1,6 +1,11 @@
 package web
 
-import "github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+import (
+	"context"
+
+	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/gin-gonic/gin"
+)
 
 type CourseLessonsReq struct {
 	BaseInfo `form:"-" binding:"-"`
@@ -12,9 +17,15 @@ type CourseLessonsResp struct {
 }
 
 type CourseAttachmentReq struct {
+	Context  context.Context `form:"-" json:"-" binding:"-"`
 	BaseInfo `form:"-" binding:"-"`
 	ID       int64 `form:"id" binding:"required"`
 	Download bool  `form:"download"`
+}
+
+func (r *CourseAttachmentReq) Bind(c *gin.Context) error {
+	r.Context = c.Request.Context()
+	return bindAny(c, r)
 }
 
 type CourseAttachmentResp struct {
@@ -32,6 +43,9 @@ type CourseLessonReq struct {
 	CourseID    int64                         `json:"course_id" binding:"required"`
 	Title       string                        `json:"title" binding:"required"`
 	Intro       string                        `json:"intro"`
+	Kind        string                        `json:"kind" binding:"omitempty,oneof=read video file lab"`
+	Module      string                        `json:"module"`
+	Minutes     int                           `json:"minutes" binding:"gte=0,lte=1440"`
 	Sort        int                           `json:"sort"`
 	Attachments []CourseLessonAttachmentInput `json:"attachments"`
 }

@@ -181,6 +181,25 @@ func normalizeColumnSubmission(kind string, r *ms.ColumnSubmission) error {
 		return authz.ErrInvalid
 	}
 	r.Title, r.Summary = strings.TrimSpace(r.Title), strings.TrimSpace(r.Summary)
+	if r.Category != "" && (kind != ms.ColumnArticle || len(r.Category) > 16) {
+		return authz.ErrInvalid
+	}
+	if len(r.Tags) > 8 || (kind != ms.ColumnArticle && len(r.Tags) != 0) {
+		return authz.ErrInvalid
+	}
+	tags := make([]string, 0, len(r.Tags))
+	seen := make(map[string]bool)
+	for _, value := range r.Tags {
+		tag := strings.TrimSpace(value)
+		if tag == "" || utf8.RuneCountInString(tag) > 32 || strings.ContainsAny(tag, "\r\n,，") {
+			return authz.ErrInvalid
+		}
+		if key := strings.ToLower(tag); !seen[key] {
+			seen[key] = true
+			tags = append(tags, tag)
+		}
+	}
+	r.Tags = tags
 	if r.Title == "" || utf8.RuneCountInString(r.Title) > 200 || utf8.RuneCountInString(r.Summary) > 2000 || utf8.RuneCountInString(r.Body) > 50000 {
 		return authz.ErrInvalid
 	}
@@ -229,6 +248,11 @@ func (s *columnSrv) submitColumn(actor *ms.User, id, expected, sourceID int64, k
 		if err != nil {
 			return err
 		}
+		if input.Category != "" {
+			if err := checkLabel(tx, "article", input.Category); err != nil {
+				return err
+			}
+		}
 		if id == 0 {
 			row = &ms.Column{Model: &ms.Model{}, UserID: fresh.ID, Kind: kind, Curated: kind == ms.ColumnCollection && fresh.HasPermission(authz.ContentManage), Attachments: []*ms.ColumnContent{}}
 			if sourceID > 0 {
@@ -274,7 +298,7 @@ func (s *columnSrv) submitColumn(actor *ms.User, id, expected, sourceID int64, k
 		r.UserID = fresh.ID
 		r.Reason = ""
 		r.AuditStatus = ms.PostAuditApproved
-		if reviewRequired(fresh) || (row.RecreatedFromID > 0 && row.PublicSubmissionID == 0) {
+		if (row.Kind == ms.ColumnArticle && conf.PublicationAIRequired()) || reviewRequired(fresh) || (row.RecreatedFromID > 0 && row.PublicSubmissionID == 0) {
 			r.AuditStatus = ms.PostAuditPending
 		}
 		if err := tx.Create(&r).Error; err != nil {
@@ -311,12 +335,18 @@ func publishColumnTx(tx *gorm.DB, row *ms.Column, r *ms.ColumnSubmission) error 
 	if err != nil {
 		return err
 	}
-	changes := map[string]any{"title": r.Title, "summary": r.Summary, "body": r.Body, "cover": r.Cover, "attachments": string(attachments), "published_on": published, "updated_on": now, "public_submission_id": r.ID}
+	tags, err := json.Marshal(r.Tags)
+	if err != nil {
+		return err
+	}
+	changes := map[string]any{"title": r.Title, "summary": r.Summary, "body": r.Body, "cover": r.Cover, "attachments": string(attachments), "tags": string(tags), "category": r.Category, "published_on": published, "updated_on": now, "public_submission_id": r.ID}
 	if err := tx.Model(&ms.Column{}).Where("id=? AND is_del=0 AND NOT blocked", row.ID).Updates(changes).Error; err != nil {
 		return err
 	}
 	row.PublicSubmissionID = r.ID
 	row.Title, row.Summary, row.Body, row.Cover, row.Attachments, row.PublishedOn, row.UpdatedOn = r.Title, r.Summary, r.Body, r.Cover, r.Attachments, published, now
+	row.Tags = r.Tags
+	row.Category = r.Category
 	return nil
 }
 

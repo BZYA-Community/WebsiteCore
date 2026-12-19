@@ -1,0 +1,21 @@
+{
+  "cannotReachTheCommunityService": "暂时无法连接服务，请稍后重试。",
+  "changesAnotherWindowPausedSavingHereCopy": "其他窗口已更新记录，本页已暂停保存。请先复制未保存的内容，再刷新页面。",
+  "closeMenu": "关闭导航",
+  "community": "进入社区",
+  "companies": "企业合作",
+  "instructor": "课程管理员",
+  "localStorageUnavailableChangesMayBeLost": "浏览器无法保存此预览的本地数据。关闭页面后进度可能丢失。",
+  "mainNavigation": "网站导航",
+  "member": "新成员",
+  "menu": "导航",
+  "messages": "私聊",
+  "openMenu": "打开导航",
+  "points": "积分中心",
+  "projects": "项目",
+  "schools": "学校合作",
+  "signIn": "登录社区",
+  "skipToContent": "跳到内容",
+  "stories": "专栏",
+  "xingheShen": "沈星河"
+}

@@ -7,6 +7,7 @@ package v1
 import (
 	"net/http"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/alimy/mir/v5"
 	"github.com/gin-gonic/gin"
@@ -36,7 +37,9 @@ type Admin interface {
 	SetUserIdentityGroups(*web.SetUserIdentityReq) error
 	ListIdentityPermissions() (*web.IdentityPermissionsResp, error)
 	DeleteIdentityGroup(*web.DeleteIdentityGroupReq) error
+	SaveGroupBadge(*web.SaveGroupBadgeReq) (*web.IdentityGroupsResp, error)
 	SaveIdentityGroup(*web.SaveIdentityGroupReq) (*web.IdentityGroupsResp, error)
+	ManagedAccess(*web.ManagedAccessReq) (*core.ManagedAccess, error)
 	ListIdentityGroups() (*web.IdentityGroupsResp, error)
 	AdminUserDetail(*web.AdminUserDetailReq) (*web.AdminUserDetailResp, error)
 	AdminUserPhoneExport(*web.AdminUserPhoneExportReq) (*web.AdminUserPhoneExportResp, error)
@@ -124,6 +127,20 @@ func RegisterAdminServant(e *gin.Engine, s Admin) {
 		}
 		s.Render(c, nil, s.DeleteIdentityGroup(req))
 	})
+	router.Handle("POST", "admin/identity/badge", func(c *gin.Context) {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		default:
+		}
+		req := new(web.SaveGroupBadgeReq)
+		if err := s.Bind(c, req); err != nil {
+			s.Render(c, nil, err)
+			return
+		}
+		resp, err := s.SaveGroupBadge(req)
+		s.Render(c, resp, err)
+	})
 	router.Handle("POST", "admin/identity/groups", func(c *gin.Context) {
 		select {
 		case <-c.Request.Context().Done():
@@ -136,6 +153,20 @@ func RegisterAdminServant(e *gin.Engine, s Admin) {
 			return
 		}
 		resp, err := s.SaveIdentityGroup(req)
+		s.Render(c, resp, err)
+	})
+	router.Handle("GET", "admin/identity/access", func(c *gin.Context) {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		default:
+		}
+		req := new(web.ManagedAccessReq)
+		if err := s.Bind(c, req); err != nil {
+			s.Render(c, nil, err)
+			return
+		}
+		resp, err := s.ManagedAccess(req)
 		s.Render(c, resp, err)
 	})
 	router.Handle("GET", "admin/identity/groups", func(c *gin.Context) {
@@ -311,7 +342,15 @@ func (UnimplementedAdminServant) DeleteIdentityGroup(req *web.DeleteIdentityGrou
 	return mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
 }
 
+func (UnimplementedAdminServant) SaveGroupBadge(req *web.SaveGroupBadgeReq) (*web.IdentityGroupsResp, error) {
+	return nil, mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
+}
+
 func (UnimplementedAdminServant) SaveIdentityGroup(req *web.SaveIdentityGroupReq) (*web.IdentityGroupsResp, error) {
+	return nil, mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
+}
+
+func (UnimplementedAdminServant) ManagedAccess(req *web.ManagedAccessReq) (*core.ManagedAccess, error) {
 	return nil, mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
 }
 

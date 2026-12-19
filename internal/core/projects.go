@@ -1,16 +1,52 @@
 package core
 
-import "github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+import (
+	"net/url"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+)
+
+// ValidWorkContent is used for typed publications after normalizing repository
+// URLs. Only legacy imported projects may keep arbitrary non-repository links.
+func ValidWorkContent(kind, link, body string) bool {
+	if utf8.RuneCountInString(link) > 2048 {
+		return false
+	}
+	hasBody := strings.TrimSpace(body) != ""
+	switch kind {
+	case "paper":
+		if !hasBody {
+			return false
+		}
+		if link == "" {
+			return true
+		}
+		u, err := url.ParseRequestURI(link)
+		return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
+	case "project":
+		if link == "" {
+			return hasBody
+		}
+		_, ok := ParseProjectRepository(link)
+		return ok
+	}
+	return false
+}
 
 type ProjectCreateInput struct {
-	Project  *ms.Project
-	Images   []*ms.ProjectImage
-	Tags     []*ms.ProjectTag
-	Post     *ms.Post
-	Contents []*ms.PostContent
+	CreatorRole string
+	Invites     []WorkCredit
+	Project     *ms.Project
+	Images      []*ms.ProjectImage
+	Tags        []*ms.ProjectTag
+	Post        *ms.Post
+	Contents    []*ms.PostContent
 }
 
 type ProjectUpdateInput struct {
+	Subject *int
 	Project *ms.Project
 	Images  []*ms.ProjectImage
 	Tags    []*ms.ProjectTag

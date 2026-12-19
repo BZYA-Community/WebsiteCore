@@ -60,6 +60,10 @@ func (s *courseLooseSrv) CourseAttachment(req *web.CourseAttachmentReq) (*web.Co
 	if !strings.HasPrefix(key, courseVideoPrefix) {
 		return nil, web.ErrCourseVideoInvalid
 	}
+	isVideo := strings.HasPrefix(upload.MimeType, "video/")
+	if req.Download && isVideo {
+		return nil, web.ErrCourseVideoInvalid
+	}
 	var signedURL string
 	if req.Download {
 		signedURL, err = s.oss.SignDownloadURL(key, courseVideoSignExpireSec, courseDownloadFilename(name, upload.Name, key))
@@ -68,6 +72,12 @@ func (s *courseLooseSrv) CourseAttachment(req *web.CourseAttachmentReq) (*web.Co
 	}
 	if err != nil {
 		return nil, web.ErrCourseVideoInvalid
+	}
+	// Only allow inline playback or a deliberate handout download to mark a resource opened.
+	if req.Download != isVideo && req.User.Model != nil && req.User.ID > 0 && req.User.HasPermission(authz.CommunityInteract) {
+		if err := s.Ds.RecordVideoOpen(req.Context, req.User.ID, req.ID, upload.ID); err != nil {
+			return nil, courseMutationError(err, web.ErrCourseVideoInvalid)
+		}
 	}
 	return &web.CourseAttachmentResp{SignedURL: signedURL}, nil
 }
@@ -103,7 +113,7 @@ func courseDownloadFilename(label, original, key string) string {
 }
 
 func courseLessonFrom(req *web.CourseLessonReq, id int64) *ms.CourseLesson {
-	lesson := &ms.CourseLesson{Model: &ms.Model{ID: id}, CourseID: req.CourseID, Title: req.Title, Intro: req.Intro, Sort: req.Sort}
+	lesson := &ms.CourseLesson{Model: &ms.Model{ID: id}, CourseID: req.CourseID, Title: req.Title, Intro: req.Intro, Sort: req.Sort, Module: req.Module, Kind: req.Kind, Minutes: req.Minutes}
 	if req.Attachments != nil {
 		lesson.Attachments = make([]*ms.CourseLessonAttachment, 0, len(req.Attachments))
 		for _, input := range req.Attachments {
@@ -135,7 +145,7 @@ func validateCourseLessonText(req *web.CourseLessonReq) error {
 	if err := requireVisibleName(req.Title); err != nil {
 		return err
 	}
-	if err := validateTextFormatting(req.Intro); err != nil {
+	if err := validateTextFormatting(req.Intro, req.Module); err != nil {
 		return err
 	}
 	for _, attachment := range req.Attachments {

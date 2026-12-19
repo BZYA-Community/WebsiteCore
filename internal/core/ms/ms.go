@@ -21,6 +21,7 @@ const (
 
 type (
 	User                 = dbr.User
+	GroupBadge           = dbr.GroupBadge
 	IdentityGroup        = dbr.IdentityGroup
 	IdentityOperationLog = dbr.IdentityOperationLog
 	Post                 = dbr.Post

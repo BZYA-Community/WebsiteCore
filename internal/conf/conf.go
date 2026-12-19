@@ -63,6 +63,9 @@ func setupSetting(suite []string, noDefault bool) error {
 		cfg.Use(suite, noDefault)
 	}
 
+	// Until an operator explicitly configures the model, hold publications
+	// without sending students' work to an external endpoint.
+	vp.SetDefault("ai_moderation.publications", "queue")
 	objects := map[string]any{
 		"App":               &AppSetting,
 		"Cache":             &CacheSetting,

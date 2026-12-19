@@ -46,7 +46,7 @@ func migrateRun(_cmd *cobra.Command, _args []string) {
 		logrus.Error(err)
 		os.Exit(1)
 	}
-	if conf.AIModerationEnabled() {
+	if conf.PublicationAIRequired() {
 		if err := jinzhu.AdoptAIReviewPolicy(conf.MustGormDB()); err != nil {
 			logrus.Error("automatic moderation database policy reconciliation failed")
 			os.Exit(1)

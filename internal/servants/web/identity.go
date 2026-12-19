@@ -21,7 +21,10 @@ type identitySrv struct {
 	*base.DaoServant
 }
 
-func (s *identitySrv) Chain() gin.HandlersChain { return gin.HandlersChain{chain.JwtLoose()} }
+func (s *identitySrv) Chain() gin.HandlersChain {
+	return gin.HandlersChain{func(c *gin.Context) { c.Header("Cache-Control", "private, no-store"); c.Next() }, chain.JwtLoose()}
+}
+
 func (s *identitySrv) GetIdentity(req *web.IdentityReq) (*web.IdentityResp, error) {
 	user := req.User
 	if user == nil {
@@ -30,7 +33,11 @@ func (s *identitySrv) GetIdentity(req *web.IdentityReq) (*web.IdentityResp, erro
 			return nil, identityError(err)
 		}
 	}
-	return &web.IdentityResp{Permissions: user.PermissionList()}, nil
+	out := &web.IdentityResp{Operations: true, Permissions: user.PermissionList()}
+	if req.User != nil && req.User.Model != nil && req.User.ID > 0 && publicAccountOpen(req.User) {
+		out.User = req.User.Format()
+	}
+	return out, nil
 }
 
 func identityError(err error) error {
@@ -43,6 +50,8 @@ func identityError(err error) error {
 		return xerror.InvalidParams
 	case errors.Is(err, authz.ErrGroupInUse):
 		return xerror.InvalidParams.WithDetails("身份组仍有成员，请先移除成员")
+	case errors.Is(err, authz.ErrPolicyStale):
+		return xerror.InvalidParams.WithDetails("权限组已更新，请重新查询并确认。")
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		return xerror.InvalidParams.WithDetails("用户或身份组不存在")
 	default:
@@ -58,6 +67,37 @@ func (s *adminSrv) ListIdentityGroups() (*web.IdentityGroupsResp, error) {
 	}
 	return &web.IdentityGroupsResp{Groups: groups}, nil
 }
+
+func (s *adminSrv) SaveGroupBadge(req *web.SaveGroupBadgeReq) (*web.IdentityGroupsResp, error) {
+	if req.User == nil || !req.User.IsOperator {
+		return nil, web.ErrNoPermission
+	}
+	var next *ms.GroupBadge
+	switch req.Mode {
+	case "custom":
+		if req.Badge == nil || req.Badge.Hidden {
+			return nil, identityError(authz.ErrInvalid)
+		}
+		if err := requireVisibleName(req.Badge.Label); err != nil {
+			return nil, err
+		}
+		next = req.Badge
+	case "hidden":
+		if req.Badge == nil {
+			return nil, identityError(authz.ErrInvalid)
+		}
+		next = &ms.GroupBadge{Priority: req.Badge.Priority, Hidden: true}
+	case "auto":
+	default:
+		return nil, identityError(authz.ErrInvalid)
+	}
+	group, err := s.Ds.SaveGroupBadge(req.User, req.ID, req.Operator, req.Expected, next)
+	if err != nil {
+		return nil, identityError(err)
+	}
+	return &web.IdentityGroupsResp{Groups: []*ms.IdentityGroup{group}}, nil
+}
+
 func (s *adminSrv) SaveIdentityGroup(req *web.SaveIdentityGroupReq) (*web.IdentityGroupsResp, error) {
 	if err := requireVisibleName(req.Name); err != nil {
 		return nil, err
@@ -71,9 +111,11 @@ func (s *adminSrv) SaveIdentityGroup(req *web.SaveIdentityGroupReq) (*web.Identi
 	}
 	return &web.IdentityGroupsResp{Groups: []*ms.IdentityGroup{group}}, nil
 }
+
 func (s *adminSrv) DeleteIdentityGroup(req *web.DeleteIdentityGroupReq) error {
 	return identityError(s.Ds.DeleteIdentityGroup(req.User, req.ID))
 }
+
 func (s *adminSrv) ListIdentityPermissions() (*web.IdentityPermissionsResp, error) {
 	items := make([]web.IdentityPermission, 0)
 	for _, key := range authz.All() {
@@ -81,12 +123,22 @@ func (s *adminSrv) ListIdentityPermissions() (*web.IdentityPermissionsResp, erro
 	}
 	return &web.IdentityPermissionsResp{Permissions: items}, nil
 }
+
 func (s *adminSrv) SetUserIdentityGroups(req *web.SetUserIdentityReq) error {
+	if req.ExpectedPolicy != "" {
+		return identityError(s.Ds.SetCheckedIdentityGroups(req.User, req.UserID, req.GroupIDs, req.ExpectedPolicy))
+	}
 	if len(req.UserIDs) > 0 {
 		return identityError(s.Ds.SetUsersIdentityGroups(req.User, req.UserIDs, req.GroupIDs))
 	}
 	return identityError(s.Ds.SetUserIdentityGroups(req.User, req.UserID, req.GroupIDs))
 }
+
+func (s *adminSrv) ManagedAccess(req *web.ManagedAccessReq) (*web.ManagedAccessResp, error) {
+	info, err := s.Ds.ManagedAccess(req.User, req.UserID)
+	return info, identityError(err)
+}
+
 func (s *adminSrv) ListIdentityLogs(req *web.IdentityLogsReq) (*web.IdentityLogsResp, error) {
 	rows, total, err := s.Ds.ListIdentityLogs((req.Page-1)*req.PageSize, req.PageSize)
 	if err != nil {

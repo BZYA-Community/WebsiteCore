@@ -23,7 +23,9 @@ type Audit struct {
 	// ListAuditNicknames 昵称审核队列
 	ListAuditNicknames func(Get, web.AdminAuditNicknamesReq) web.AdminAuditNicknamesResp `mir:"admin/audit/nicknames"`
 	// AuditNicknameAction 昵称审核动作·通过/拒绝昵称变更
-	AuditNicknameAction func(Post, web.AdminAuditNicknameReq) `mir:"admin/audit/nickname"`
+	AuditNicknameAction func(Post, web.AdminAuditNicknameReq)                         `mir:"admin/audit/nickname"`
+	ListAuditProfiles   func(Get, web.AdminAuditAvatarsReq) web.AdminAuditAvatarsResp `mir:"admin/audit/profiles"`
+	AuditProfileAction  func(Post, web.AdminAuditAvatarReq)                           `mir:"admin/audit/profile"`
 	// ListAuditAvatars 头像审核队列
 	ListAuditAvatars func(Get, web.AdminAuditAvatarsReq) web.AdminAuditAvatarsResp `mir:"admin/audit/avatars"`
 	// AuditAvatarAction 头像审核动作·通过/拒绝头像变更

@@ -33,8 +33,15 @@ type reviewSubject struct {
 }
 
 func loadReviewSubject(tx *gorm.DB, kind string, id int64) (*reviewSubject, error) {
+	return readReviewSubject(tx, kind, id, true)
+}
+
+func readReviewSubject(tx *gorm.DB, kind string, id int64, lock bool) (*reviewSubject, error) {
 	result := &reviewSubject{}
-	row := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND is_del = 0", id)
+	row := tx.Where("id = ? AND is_del = 0", id)
+	if lock {
+		row = row.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
 	switch kind {
 	case ms.ReviewColumn, ms.ReviewColumnComment:
 		return loadColumnReviewSubject(tx, kind, id)
@@ -97,7 +104,7 @@ func loadReviewSubject(tx *gorm.DB, kind string, id int64) (*reviewSubject, erro
 		}
 		result.Answer, result.AuthorID, result.ParentID, result.Status = answer, answer.UserID, question.CourseID, int(answer.AuditStatus)
 		result.Pending = answer.AuditStatus == ms.PostAuditPending
-	case ms.ReviewNickname, ms.ReviewAvatar:
+	case ms.ReviewNickname, ms.ReviewAvatar, ms.ReviewAbout:
 		user := &ms.User{}
 		if err := row.First(user).Error; err != nil {
 			return nil, err
@@ -105,6 +112,8 @@ func loadReviewSubject(tx *gorm.DB, kind string, id int64) (*reviewSubject, erro
 		result.User, result.AuthorID = user, user.ID
 		if kind == ms.ReviewNickname {
 			result.Snapshot, result.OldValue = user.PendingNickname, user.Nickname
+		} else if kind == ms.ReviewAbout {
+			result.Snapshot, result.OldValue = user.PendingAbout, user.ProfileAbout
 		} else {
 			result.Snapshot, result.OldValue = user.PendingAvatar, user.Avatar
 		}
@@ -135,6 +144,9 @@ func (s *reviewSrv) DecideReview(actor *ms.User, taskID, revision int64, action,
 		if task.State != ms.ReviewPending || task.Revision != revision {
 			return core.ErrReviewStale
 		}
+		if task.AIRequired {
+			return authz.ErrDenied
+		}
 		if (task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment) && task.AuthorID == fresh.ID {
 			return authz.ErrDenied
 		}
@@ -147,6 +159,12 @@ func (s *reviewSrv) DecideReview(actor *ms.User, taskID, revision int64, action,
 		}
 		if !subject.Pending || subject.Snapshot != task.Snapshot {
 			return core.ErrReviewStale
+		}
+		// Covers the interval between a policy change and queue reconciliation.
+		if required, err := publicationNeedsAI(tx, subject); err != nil {
+			return err
+		} else if required && task.HandoffReason == "" {
+			return authz.ErrDenied
 		}
 		result, err = finishReviewDecisionTx(tx, &task, subject, action, reason, now, fresh.ID, fresh.IsOperator)
 		return err
@@ -165,14 +183,21 @@ func finishReviewDecisionTx(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSub
 	if action == "reject" {
 		newStatus = int(ms.PostAuditRejected)
 	}
-	result := &core.ReviewDecision{Task: task, OldStatus: subject.Status, NewStatus: newStatus,
-		ParentID: subject.ParentID, OldValue: subject.OldValue, NewValue: subject.Snapshot}
+	result := &core.ReviewDecision{
+		Task: task, OldStatus: subject.Status, NewStatus: newStatus,
+		ParentID: subject.ParentID, OldValue: subject.OldValue, NewValue: subject.Snapshot,
+	}
 	if task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment {
 		if err := applyColumnReview(tx, subject, newStatus, reason); err != nil {
 			return nil, err
 		}
 	} else if err := applyReviewDecision(tx, task, subject, newStatus, now); err != nil {
 		return nil, err
+	}
+	if action == "approve" && !task.AIDiscussion && (task.AIRequired || task.HandoffReason != "") {
+		if err := creditPublication(tx, task, subject, now); err != nil {
+			return nil, err
+		}
 	}
 	task.State, task.CompletedOn, task.ModifiedOn = ms.ReviewCompleted, now, now
 	task.AILeaseToken, task.AIRetryOn = "", 0
@@ -191,8 +216,10 @@ func finishReviewDecisionTx(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSub
 	if task.Kind != ms.ReviewPost {
 		logAction = task.Kind + "_" + action
 	}
-	log := &ms.AuditLog{PostID: subject.ParentID, OperatorID: operatorID, Action: logAction,
-		OldStatus: uint8(subject.Status), NewStatus: uint8(newStatus), Reason: reason}
+	log := &ms.AuditLog{
+		PostID: subject.ParentID, OperatorID: operatorID, Action: logAction,
+		OldStatus: uint8(subject.Status), NewStatus: uint8(newStatus), Reason: reason,
+	}
 	if task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment {
 		log.PostID, log.ColumnID = 0, subject.ParentID
 	}
@@ -250,10 +277,12 @@ func applyReviewDecision(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSubjec
 				return err
 			}
 		}
-	case ms.ReviewNickname, ms.ReviewAvatar:
+	case ms.ReviewNickname, ms.ReviewAvatar, ms.ReviewAbout:
 		field, pending := "nickname", "pending_nickname"
 		if task.Kind == ms.ReviewAvatar {
 			field, pending = "avatar", "pending_avatar"
+		} else if task.Kind == ms.ReviewAbout {
+			field, pending = "profile_about", "pending_about"
 		}
 		changes = map[string]any{pending: "", "modified_on": now}
 		if approved {
@@ -288,9 +317,11 @@ func refreshReviewedPostMetric(tx *gorm.DB, id int64) error {
 	if err := tx.Where("id = ? AND is_del = 0", id).First(&post).Error; err != nil {
 		return err
 	}
-	return newTweetMetricServentA(tx).UpdateTweetMetric(&cs.TweetMetric{PostId: post.ID,
+	return newTweetMetricServentA(tx).UpdateTweetMetric(&cs.TweetMetric{
+		PostId:       post.ID,
 		CommentCount: post.CommentCount, UpvoteCount: post.UpvoteCount,
-		CollectionCount: post.CollectionCount, ShareCount: post.ShareCount})
+		CollectionCount: post.CollectionCount, ShareCount: post.ShareCount,
+	})
 }
 
 func incrementReviewedCourseComments(tx *gorm.DB, id int64) error {

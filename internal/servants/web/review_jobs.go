@@ -40,7 +40,7 @@ func scheduleReviewJobs() {
 		}
 	}
 	manager := cron.New(cron.WithChain(cron.SkipIfStillRunning(cron.DefaultLogger)))
-	if conf.AIModerationEnabled() {
+	if conf.AIWorkerEnabled() {
 		ctx, cancel := context.WithCancel(context.Background())
 		reviewJobs.cancel = cancel
 		reviewer := moderation.NewReviewer(conf.AIModerationSetting)
@@ -51,7 +51,17 @@ func scheduleReviewJobs() {
 		for range 3 {
 			manager.Schedule(cron.Every(2*time.Second), cron.FuncJob(workers.run))
 		}
-	} else {
+	} else if conf.PublicationAIRequired() {
+		logrus.Warn("publication moderation in queue mode: submissions will stay pending until an AI worker is configured")
+		adopt := func() {
+			if err := _ds.AdoptAIReviewPolicy(); err != nil {
+				logrus.Error("could not transfer publications to the AI review queue")
+			}
+		}
+		adopt()
+		manager.Schedule(cron.Every(time.Minute), cron.FuncJob(adopt))
+	}
+	if !conf.AIModerationEnabled() {
 		manager.Schedule(cron.Every(interval), cron.FuncJob(run))
 		run()
 	}
@@ -79,15 +89,18 @@ func StopReviewJobs() {
 	}
 }
 
+type reviewProvider interface {
+	Review(context.Context, moderation.Input, moderation.ImageReader) (moderation.Verdict, error)
+}
 type aiReviewWorkers struct {
 	ctx      context.Context
-	reviewer *moderation.Reviewer
+	reviewer reviewProvider
 	audit    *auditSrv
 	ready    chan struct{}
 	once     sync.Once
 }
 
-func newAIReviewWorkers(ctx context.Context, reviewer *moderation.Reviewer, audit *auditSrv) *aiReviewWorkers {
+func newAIReviewWorkers(ctx context.Context, reviewer reviewProvider, audit *auditSrv) *aiReviewWorkers {
 	return &aiReviewWorkers{ctx: ctx, reviewer: reviewer, audit: audit, ready: make(chan struct{})}
 }
 
@@ -190,12 +203,15 @@ func (s *auditSrv) afterAIReview(result *core.ReviewDecision, verdict moderation
 		s.notifyCommentAuditResult(task.AuthorID, task.Kind == ms.ReviewReply, post.ID, fmt.Sprintf("#%d", task.TargetID), verdict.Reason, approved)
 	case ms.ReviewCourseQuestion, ms.ReviewCourseAnswer:
 		s.notifyCommentAuditResult(task.AuthorID, task.Kind == ms.ReviewCourseAnswer, 0, fmt.Sprintf("#%d", task.TargetID), verdict.Reason, approved)
-	case ms.ReviewNickname, ms.ReviewAvatar:
+	case ms.ReviewNickname, ms.ReviewAvatar, ms.ReviewAbout:
 		user, err := s.Ds.GetUserByID(task.AuthorID)
 		if err != nil {
 			return
 		}
 		field := "昵称"
+		if task.Kind == ms.ReviewAbout {
+			field = "个人资料"
+		}
 		if task.Kind == ms.ReviewAvatar {
 			field = "头像"
 			expireAvatarCaches(user.ID, user.Username)

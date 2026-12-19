@@ -1,0 +1,8 @@
+/node_modules/
+/service-dist/
+/dist/
+/checks/
+/tsconfig.check.json
+/src/icons.json
+*.local
+.env*
