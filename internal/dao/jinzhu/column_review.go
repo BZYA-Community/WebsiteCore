@@ -26,7 +26,12 @@ func loadColumnReviewSubject(tx *gorm.DB, kind string, id int64) (*reviewSubject
 		if err != nil {
 			return nil, err
 		}
-		payload, _ := json.Marshal([]any{r.Title, r.Summary, r.Body, r.Cover, r.Attachments})
+		// Keep snapshots of pre-migration, untagged submissions valid.
+		evidence := []any{r.Title, r.Summary, r.Body, r.Cover, r.Attachments}
+		if len(r.Tags) > 0 {
+			evidence = append(evidence, r.Tags)
+		}
+		payload, _ := json.Marshal(evidence)
 		result.ColumnSubmission, result.Column = r, row
 		result.AuthorID, result.ParentID, result.Status = r.UserID, row.ID, int(r.AuditStatus)
 		result.Snapshot = fmt.Sprintf("%d:%x", r.ID, sha256.Sum256(payload))
@@ -104,11 +109,19 @@ func reviewResultText(status int, reason string) string {
 // Policy changes and task reconciliation both use the same policy lock. Keep the
 // submitted content recoverable while invalidating its pending publication.
 func cancelRevokedColumnSubmissionsTx(tx *gorm.DB) error {
+	return cancelRevokedColumnSubmissionsForTx(tx, 0)
+}
+
+func cancelRevokedColumnSubmissionsForTx(tx *gorm.DB, userID int64) error {
 	if !tx.Migrator().HasTable(&ms.Column{}) {
 		return nil
 	}
 	var tasks []*ms.ReviewTask
-	if err := tx.Where("kind=? AND state=?", ms.ReviewColumn, ms.ReviewPending).Find(&tasks).Error; err != nil {
+	query := tx.Where("kind=? AND state=?", ms.ReviewColumn, ms.ReviewPending)
+	if userID > 0 {
+		query = query.Where("author_id=?", userID)
+	}
+	if err := query.Find(&tasks).Error; err != nil {
 		return err
 	}
 	for _, task := range tasks {

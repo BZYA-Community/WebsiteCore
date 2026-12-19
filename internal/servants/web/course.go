@@ -56,7 +56,11 @@ type courseAdminSrv struct {
 }
 
 func (s *courseLooseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{func(c *gin.Context) {
+		// The catalog now includes account-specific bookmarks and progress.
+		c.Header("Cache-Control", "private, no-store")
+		c.Next()
+	}, chain.JwtLoose(), chain.Authorize()}
 }
 
 func (s *coursePrivSrv) Chain() gin.HandlersChain {
@@ -90,6 +94,19 @@ func (s *courseLooseSrv) CourseList(req *web.CourseListReq) (*web.CourseListResp
 	if err != nil {
 		return nil, web.ErrGetCourseListFailed
 	}
+	if len(formated) > 0 {
+		ids := make([]int64, len(formated))
+		for i, c := range formated {
+			ids[i] = c.ID
+		}
+		library, err := s.Ds.CourseLibrary(req.User, ids)
+		if err != nil {
+			return nil, reviewError(err)
+		}
+		for _, c := range formated {
+			c.Shelf = library[c.ID]
+		}
+	}
 	return (*web.CourseListResp)(joint.PageRespFrom(formated, req.Page, req.PageSize, total)), nil
 }
 
@@ -101,6 +118,13 @@ func (s *courseLooseSrv) CourseDetail(req *web.CourseDetailReq) (*web.CourseDeta
 	formated, err := s.formatCourses([]*ms.Course{course})
 	if err != nil || len(formated) == 0 {
 		return nil, web.ErrCourseNotExist
+	}
+	if req.User != nil && req.User.Model != nil && req.User.ID > 0 && req.User.HasPermission(authz.CourseCatalog) {
+		shelf, err := s.Ds.CourseLibrary(req.User, []int64{req.ID})
+		if err != nil {
+			return nil, reviewError(err)
+		}
+		formated[0].Shelf = shelf[req.ID]
 	}
 	return &web.CourseDetailResp{Course: formated[0]}, nil
 }
@@ -213,7 +237,7 @@ func (s *courseLooseSrv) CourseVideo(req *web.CourseVideoReq) (*web.CourseVideoR
 		return nil, web.ErrCourseNotExist
 	}
 	objectKey := s.oss.ObjectKey(course.VideoURL)
-	if objectKey == "" || !strings.HasPrefix(objectKey, courseVideoPrefix) {
+	if objectKey == "" || !strings.HasPrefix(objectKey, courseVideoPrefix) || strings.HasPrefix(objectKey, courseVideoPrefix+"staging/") {
 		return nil, web.ErrCourseVideoInvalid
 	}
 	signedURL, err := s.oss.SignURL(objectKey, courseVideoSignExpireSec)

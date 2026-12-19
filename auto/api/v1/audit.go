@@ -21,6 +21,8 @@ type Audit interface {
 	ListAuditLogs(*web.AdminAuditLogsReq) (*web.AdminAuditLogsResp, error)
 	AuditAvatarAction(*web.AdminAuditAvatarReq) error
 	ListAuditAvatars(*web.AdminAuditAvatarsReq) (*web.AdminAuditAvatarsResp, error)
+	AuditProfileAction(*web.AdminAuditAvatarReq) error
+	ListAuditProfiles(*web.AdminAuditAvatarsReq) (*web.AdminAuditAvatarsResp, error)
 	AuditNicknameAction(*web.AdminAuditNicknameReq) error
 	ListAuditNicknames(*web.AdminAuditNicknamesReq) (*web.AdminAuditNicknamesResp, error)
 	AuditCommentAction(*web.AdminAuditCommentReq) error
@@ -80,6 +82,33 @@ func RegisterAuditServant(e *gin.Engine, s Audit) {
 			return
 		}
 		resp, err := s.ListAuditAvatars(req)
+		s.Render(c, resp, err)
+	})
+	router.Handle("POST", "admin/audit/profile", func(c *gin.Context) {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		default:
+		}
+		req := new(web.AdminAuditAvatarReq)
+		if err := s.Bind(c, req); err != nil {
+			s.Render(c, nil, err)
+			return
+		}
+		s.Render(c, nil, s.AuditProfileAction(req))
+	})
+	router.Handle("GET", "admin/audit/profiles", func(c *gin.Context) {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		default:
+		}
+		req := new(web.AdminAuditAvatarsReq)
+		if err := s.Bind(c, req); err != nil {
+			s.Render(c, nil, err)
+			return
+		}
+		resp, err := s.ListAuditProfiles(req)
 		s.Render(c, resp, err)
 	})
 	router.Handle("POST", "admin/audit/nickname", func(c *gin.Context) {
@@ -209,6 +238,14 @@ func (UnimplementedAuditServant) AuditAvatarAction(req *web.AdminAuditAvatarReq)
 }
 
 func (UnimplementedAuditServant) ListAuditAvatars(req *web.AdminAuditAvatarsReq) (*web.AdminAuditAvatarsResp, error) {
+	return nil, mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
+}
+
+func (UnimplementedAuditServant) AuditProfileAction(req *web.AdminAuditAvatarReq) error {
+	return mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
+}
+
+func (UnimplementedAuditServant) ListAuditProfiles(req *web.AdminAuditAvatarsReq) (*web.AdminAuditAvatarsResp, error) {
 	return nil, mir.Errorln(http.StatusNotImplemented, http.StatusText(http.StatusNotImplemented))
 }
 

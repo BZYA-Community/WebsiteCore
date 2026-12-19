@@ -14,6 +14,7 @@ const (
 	ReviewCourseAnswer   = dbr.ReviewCourseAnswer
 	ReviewNickname       = dbr.ReviewNickname
 	ReviewAvatar         = dbr.ReviewAvatar
+	ReviewAbout          = dbr.ReviewAbout
 	ReviewPending        = dbr.ReviewPending
 	ReviewCompleted      = dbr.ReviewCompleted
 	ReviewCancelled      = dbr.ReviewCancelled

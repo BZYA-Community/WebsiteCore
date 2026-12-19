@@ -7,6 +7,9 @@ type CourseLesson struct {
 	CourseID    int64                     `json:"course_id"`
 	Title       string                    `json:"title"`
 	Intro       string                    `json:"intro"`
+	Kind        string                    `json:"kind"`
+	Module      string                    `json:"module"`
+	Minutes     int                       `json:"minutes"`
 	Sort        int                       `json:"sort"`
 	Attachments []*CourseLessonAttachment `gorm:"-" json:"attachments"`
 }

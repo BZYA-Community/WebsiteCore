@@ -72,20 +72,21 @@ func TestWhisperUsesPermissionsAndConversationState(t *testing.T) {
 		queryError                           error
 		want                                 error
 	}{
-		{name: "no identity-based peer restriction", permissions: []string{"message.initiate"}},
+		{name: "message an assigned teacher", permissions: []string{"message.initiate"}},
 		{name: "one pending message", permissions: []string{"message.initiate"}, outgoing: true, want: model.ErrWhisperOnePending},
 		{name: "reply needs permission", permissions: []string{"message.initiate"}, incoming: true, want: model.ErrNoPermission},
 		{name: "reply-only user", permissions: []string{"message.reply"}, incoming: true},
 		{name: "reply cannot initiate", permissions: []string{"message.reply"}, want: model.ErrNoPermission},
 		{name: "revoked permissions", want: model.ErrNoPermission},
-		{name: "operator respects pending limit", operator: true, outgoing: true, want: model.ErrWhisperOnePending},
+		{name: "operator can follow up", operator: true, outgoing: true},
+		{name: "teacher can follow up", permissions: []string{"message.initiate", "teacher.contact"}, outgoing: true},
 		{name: "closed recipient", permissions: []string{"message.initiate"}, closed: true, want: model.ErrNoPermission},
 		{name: "storage error fails closed", permissions: []string{"message.initiate"}, queryError: errors.New("offline"), want: model.ErrSendWhisperFailed},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sender := permissionUser(1, tt.permissions...)
 			sender.IsOperator = tt.operator
-			receiver := permissionUser(2)
+			receiver := permissionUser(2, "teacher.contact")
 			if tt.closed {
 				receiver.Status = ms.UserStatusClosed
 			}

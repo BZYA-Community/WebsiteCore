@@ -90,6 +90,21 @@ jobs:
       - name: Code quality (golangci-lint)
         run: golangci-lint run ./...
 
+      - name: Setup Node for the Starisle build
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: starisle/package-lock.json
+
+      - name: Check the opt-in Starisle bundle and embedded routes
+        run: |
+          npm --prefix starisle ci --no-audit --no-fund
+          npm --prefix starisle run typecheck
+          npm --prefix starisle run build
+          go test -tags 'embed migration starisle' ./internal/servants/statick
+          CGO_ENABLED=0 go build -trimpath -tags 'embed migration starisle' -o "$RUNNER_TEMP/websitecore-starisle" .
+
   frontend:
     name: Frontend Check
     runs-on: ubuntu-latest

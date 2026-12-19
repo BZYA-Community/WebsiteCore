@@ -33,6 +33,8 @@ func RouteWeb(e *gin.Engine) {
 	lazyInitial()
 	ds := base.NewDaoServant()
 	security := newAccountSecurity()
+	api.RegisterCommunityLooseServant(e, &communityLooseSrv{DaoServant: ds})
+	api.RegisterCommunityPrivServant(e, &communityPrivSrv{DaoServant: ds, oss: _oss})
 	api.RegisterColumnsLooseServant(e, &columnsLooseSrv{DaoServant: ds, oss: _oss})
 	api.RegisterColumnsPrivServant(e, &columnsPrivSrv{DaoServant: ds, oss: _oss})
 	api.RegisterIdentityServant(e, &identitySrv{DaoServant: ds})

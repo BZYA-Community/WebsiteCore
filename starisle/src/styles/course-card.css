@@ -1,0 +1,94 @@
+.course-card {
+  position: relative;
+  min-width: 0;
+}
+.course-card {
+  display: flex;
+  flex-direction: column;
+}
+.course-card > a {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+.course-card .art.courses,
+.course-card .library-cover {
+  border-radius: 14px;
+  transition: transform 0.55s var(--ease-out);
+}
+.course-card .byline .row {
+  margin-left: auto;
+  gap: 5px;
+}
+.course-card h3 {
+  margin: 7px 0 17px;
+  line-height: 1.45;
+  font-size: clamp(17px, 1.27vw, 21px);
+  font-weight: 680;
+  letter-spacing: -0.015em;
+}
+.course-copy .byline:first-child {
+  font-size: 13px;
+  font-weight: 510;
+}
+.course-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.course-foot {
+  padding: 0 2px 5px;
+}
+.course-copy {
+  padding: 16px 2px 0;
+}
+.course-card:hover .art.courses,
+.course-card:hover .library-cover {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 28px -16px #17284955;
+}
+.course-card:hover h3 {
+  color: var(--link);
+}
+.save.icon-btn {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  background: #fffffff0;
+  width: 36px;
+  min-height: 36px;
+  font-size: 16px;
+}
+.save[aria-pressed='true'],
+.save:hover {
+  background: var(--accent);
+}
+.course-track {
+  margin-top: 14px;
+  color: var(--link);
+  font-size: 12px;
+}
+.course-track .progress {
+  flex: 1;
+}
+@media (max-width: 620px) {
+  .course-card h3 {
+    min-height: auto;
+  }
+}
+.course-card .cert-icon {
+  margin-left: auto;
+  font-size: 12px;
+  display: flex;
+  gap: 4px;
+  color: #815622;
+  align-items: center;
+}
+.course-card .byline {
+  flex-wrap: wrap;
+}
+.course-card .byline .row {
+  white-space: nowrap;
+}

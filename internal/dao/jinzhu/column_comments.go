@@ -167,7 +167,7 @@ func (s *columnSrv) CreateColumnComment(actor *ms.User, input *ms.ColumnComment)
 		}
 		c.UserID = fresh.ID
 		c.AuditStatus = ms.PostAuditApproved
-		if reviewRequired(fresh) {
+		if conf.DiscussionAIRequired() || reviewRequired(fresh) {
 			c.AuditStatus = ms.PostAuditPending
 		}
 		if err := tx.Create(&c).Error; err != nil {

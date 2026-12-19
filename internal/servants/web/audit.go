@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
+	"github.com/BZYA-Community/WebsiteCore/internal/textcontent"
 
 	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -144,6 +145,9 @@ func auditPostSummary(ds core.DataService, post *ms.Post) string {
 
 // markdownSummaryText 去除Markdown语法标记提取摘要文本(通知等纯文本场景)
 func markdownSummaryText(s string) string {
+	// Captions and slot identifiers belong to the illustration, not the
+	// card excerpt. The original body remains intact for content review.
+	s = textcontent.WithoutIllustrations(s, nil)
 	s = strings.ReplaceAll(s, "```", "")
 	lines := strings.Split(s, "\n")
 	kept := make([]string, 0, len(lines))

@@ -18,14 +18,24 @@ const (
 var automaticIdentityGroupKeys = []string{guestIdentityGroupKey, memberIdentityGroupKey}
 var reviewAdministrationPermissions = []string{authz.UserManage, authz.IdentityManage, authz.SiteManage}
 
+// GroupBadge is a display label, independent of grants, role checks and IDs.
+type GroupBadge struct {
+	Label    string `json:"label"`
+	Color    string `json:"color"`
+	Priority int    `json:"priority"`
+	Hidden   bool   `json:"hidden,omitempty"`
+}
+
 // IdentityGroup is a policy definition. Guest/member membership is automatic.
 type IdentityGroup struct {
-	ID          int64    `gorm:"primaryKey" json:"id"`
-	Key         string   `gorm:"uniqueIndex;size:64;not null" json:"key"`
-	Name        string   `gorm:"size:100;not null" json:"name"`
-	Description string   `gorm:"size:500;not null" json:"description"`
-	Builtin     bool     `json:"builtin"`
-	Permissions []string `gorm:"-" json:"permissions"`
+	BadgeStyle    *GroupBadge `gorm:"->;serializer:json;type:jsonb" json:"badge_style,omitempty"`
+	OperatorBadge *GroupBadge `gorm:"->;serializer:json;type:jsonb" json:"operator_badge,omitempty"`
+	ID            int64       `gorm:"primaryKey" json:"id"`
+	Key           string      `gorm:"uniqueIndex;size:64;not null" json:"key"`
+	Name          string      `gorm:"size:100;not null" json:"name"`
+	Description   string      `gorm:"size:500;not null" json:"description"`
+	Builtin       bool        `json:"builtin"`
+	Permissions   []string    `gorm:"-" json:"permissions"`
 }
 
 type IdentityGroupPermission struct {
@@ -174,17 +184,33 @@ func findApplicableIdentityGroups(db *gorm.DB, baseKeys []string, userIDs []int6
 // LoadUserIdentities resolves current policy in bulk, without trusting old roles.
 // The caller must use fresh account fields for authorization, never cached flags.
 func LoadUserIdentities(db *gorm.DB, users ...*User) error {
+	var operators []*User
 	subjects := make(map[*User]struct{}, len(users))
 	for _, u := range users {
 		if u == nil {
 			continue
 		}
 		u.Groups, u.Permissions = []IdentityGroup{}, []string{}
+		u.OperatorBadge = nil
 		if !u.IsOperator || u.OAuthPhonePending() {
 			subjects[u] = struct{}{}
+		} else {
+			operators = append(operators, u)
 		}
 	}
 	if len(subjects) == 0 {
+		if len(operators) == 0 {
+			return nil
+		}
+		// An operator needs no membership or grant lookup. Fetch only the
+		// presentation setting, once even for a batch of operator profiles.
+		var row IdentityGroup
+		if err := db.Select("operator_badge").Where("key = ?", adminIdentityGroupKey).Limit(1).Find(&row).Error; err != nil {
+			return err
+		}
+		for _, op := range operators {
+			op.OperatorBadge = row.OperatorBadge
+		}
 		return nil
 	}
 
@@ -201,12 +227,23 @@ func LoadUserIdentities(db *gorm.DB, users ...*User) error {
 		}
 	}
 
+	// Fetch the presentation override in the existing batch. Operators
+	// receive neither a membership nor any of the group's permissions.
+	if len(operators) > 0 {
+		byBaseKey[adminIdentityGroupKey] = nil
+	}
 	groups, err := findApplicableIdentityGroups(db, slices.Collect(maps.Keys(byBaseKey)), slices.Collect(maps.Keys(byUserID)))
 	if err != nil {
 		return err
 	}
 	for _, policy := range groups {
 		group := policy.IdentityGroup
+		if group.Key == adminIdentityGroupKey {
+			for _, op := range operators {
+				op.OperatorBadge = group.OperatorBadge
+			}
+			group.OperatorBadge = nil
+		}
 		group.Permissions = make([]string, 0, len(policy.Grants))
 		for _, permission := range policy.Grants {
 			if authz.Valid(permission) {
@@ -241,4 +278,78 @@ func (u *User) ContactVerified() bool {
 		return u.Phone != ""
 	}
 	return u.Email != ""
+}
+
+// Only explicit trusted grants qualify. A display name, a project invitation,
+// an audit-only group or a permission accidentally set on all members cannot
+// turn a student into an adult contact. Existing teacher groups manage their
+// own courses. teacher.contact also supports teachers without authoring rights.
+func (u *User) IsCommunityTeacher() bool {
+	if u == nil || u.Status != UserStatusNormal || u.IsOperator || u.OAuthPhonePending() || (u.Model != nil && u.IsDel != 0) {
+		return false
+	}
+	if u.HasPermission(authz.TeacherContact) {
+		return true
+	}
+	return slices.ContainsFunc(u.Groups, func(g IdentityGroup) bool {
+		return !slices.Contains(automaticIdentityGroupKeys, g.Key) && g.Key != adminIdentityGroupKey && slices.Contains(g.Permissions, authz.CourseManageOwn)
+	})
+}
+
+// A visual badge is never a credential. In particular a creator badge or
+// catalog permission must not give a student access to private conversations.
+func (u *User) BadgePresentation() *GroupBadge {
+	if u == nil || u.Status != UserStatusNormal || u.OAuthPhonePending() || (u.Model != nil && u.IsDel != 0) {
+		return nil
+	}
+	if u.IsOperator {
+		return u.OperatorBadge
+	}
+	var best *GroupBadge
+	var selectedID int64
+	for _, g := range u.Groups {
+		b := g.BadgeStyle
+		if b != nil && (best == nil || b.Priority > best.Priority || (b.Priority == best.Priority && g.ID < selectedID)) {
+			best = b
+			selectedID = g.ID
+		}
+	}
+	return best
+}
+
+func (u *User) PublicBadge() string {
+	role := u.CommunityRole()
+	if role == "admin" || u.HasPermission(authz.RewardManage) || u.HasPermission(authz.TaxonomyManage) || u.HasPermission(authz.ContentManage) || u.HasPermission(authz.CourseManage) {
+		return "admin"
+	}
+	if role == "teacher" {
+		return "teacher"
+	}
+	if u.HasPermission(authz.VerifiedCreator) {
+		return "verified"
+	}
+	return ""
+}
+
+func (u *User) CommunityRole() string {
+	if u == nil || u.Status != UserStatusNormal || u.OAuthPhonePending() || (u.Model != nil && u.IsDel != 0) {
+		return ""
+	}
+	if u.IsOperator || slices.ContainsFunc(u.Groups, func(g IdentityGroup) bool {
+		return g.Key == adminIdentityGroupKey || (!slices.Contains(automaticIdentityGroupKeys, g.Key) && slices.ContainsFunc(g.Permissions, func(p string) bool { return slices.Contains(reviewAdministrationPermissions, p) }))
+	}) {
+		return "admin"
+	}
+	if u.IsCommunityTeacher() {
+		return "teacher"
+	}
+	return ""
+}
+
+// Both endpoints and the transaction enforce this rule, including replies.
+// Groups and co-authorship are never a way to unlock peer conversations.
+func (u *User) CanChatWith(peer *User) bool {
+	return u != nil && peer != nil && u.Model != nil && peer.Model != nil && u.ID > 0 && peer.ID > 0 && u.ID != peer.ID &&
+		u.Status == UserStatusNormal && peer.Status == UserStatusNormal && u.IsDel == 0 && peer.IsDel == 0 && !u.OAuthPhonePending() && !peer.OAuthPhonePending() &&
+		(u.CommunityRole() != "" || peer.CommunityRole() != "")
 }

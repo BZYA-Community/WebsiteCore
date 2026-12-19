@@ -28,7 +28,7 @@ func newReviewService(db *gorm.DB, index *columnindex.Index) core.ReviewService 
 func validReviewKind(kind string) bool {
 	switch kind {
 	case ms.ReviewPost, ms.ReviewComment, ms.ReviewReply, ms.ReviewCourseQuestion,
-		ms.ReviewCourseAnswer, ms.ReviewNickname, ms.ReviewAvatar, ms.ReviewColumn, ms.ReviewColumnComment:
+		ms.ReviewCourseAnswer, ms.ReviewNickname, ms.ReviewAvatar, ms.ReviewAbout, ms.ReviewColumn, ms.ReviewColumnComment:
 		return true
 	}
 	return false
@@ -50,7 +50,7 @@ type reviewAssigneePicker func(*gorm.DB, *ms.ReviewTask) (int64, error)
 // the same transaction. The caller locks reviewPolicyLock before content rows.
 // A failed assignment/log write then rolls back the complete submission.
 func enqueueReviewTx(tx *gorm.DB, kind string, targetID int64, deadline time.Duration) error {
-	return enqueueReviewPolicyTx(tx, kind, targetID, deadline, pickReviewAssignee, conf.AIModerationEnabled())
+	return enqueueReviewPolicyTx(tx, kind, targetID, deadline, pickReviewAssignee, true)
 }
 
 func enqueueReviewWithPickerTx(tx *gorm.DB, kind string, targetID int64, deadline time.Duration, pick reviewAssigneePicker) error {
@@ -77,8 +77,26 @@ func enqueueReviewPolicyTx(tx *gorm.DB, kind string, targetID int64, deadline ti
 		}
 		return nil
 	}
-	if screen {
-		input, err := loadAIReviewInput(tx, &ms.ReviewTask{Kind: kind, TargetID: targetID, AuthorID: subject.AuthorID}, subject)
+	required, err := publicationNeedsAI(tx, subject)
+	if err != nil {
+		return err
+	}
+	// Preserve a routed revision during reconciliation. Only a replacement
+	// must go through automated review again.
+	if task.ID > 0 && task.State == ms.ReviewPending && task.Snapshot == subject.Snapshot && task.HandoffReason != "" {
+		return nil
+	}
+	discussion := false
+	switch kind {
+	case ms.ReviewPost, ms.ReviewComment, ms.ReviewReply, ms.ReviewColumnComment, ms.ReviewCourseQuestion, ms.ReviewCourseAnswer:
+		discussion = !required && (conf.DiscussionAIRequired() || task.AIDiscussion)
+	}
+	required = required || discussion
+	// A configuration change must never turn an outstanding AI review into a
+	// manual approval. The flag survives retries and content replacement.
+	required = required || task.AIRequired
+	if screen && (required || conf.AIModerationEnabled()) {
+		input, err := loadAIReviewInput(tx, &ms.ReviewTask{Kind: kind, TargetID: targetID, AuthorID: subject.AuthorID, AIRequired: required, AIDiscussion: discussion}, subject)
 		if err != nil {
 			return err
 		}
@@ -86,11 +104,11 @@ func enqueueReviewPolicyTx(tx *gorm.DB, kind string, targetID int64, deadline ti
 			return moderation.ErrForbiddenWord
 		}
 	}
-	if task.ID > 0 && task.State == ms.ReviewPending && task.Snapshot == subject.Snapshot {
+	if task.ID > 0 && task.State == ms.ReviewPending && task.Snapshot == subject.Snapshot && task.AIRequired == required {
 		return nil
 	}
 	if task.ID == 0 {
-		task = ms.ReviewTask{Kind: kind, TargetID: targetID, AuthorID: subject.AuthorID, Revision: 1,
+		task = ms.ReviewTask{Kind: kind, TargetID: targetID, AuthorID: subject.AuthorID, Revision: 1, AIRequired: required, AIDiscussion: discussion,
 			State: ms.ReviewPending, Snapshot: subject.Snapshot, CreatedOn: now, ModifiedOn: now}
 		if err := tx.Create(&task).Error; err != nil {
 			return err
@@ -100,6 +118,8 @@ func enqueueReviewPolicyTx(tx *gorm.DB, kind string, targetID int64, deadline ti
 			return err
 		}
 		task.Revision++
+		task.AIRequired = required
+		task.AIDiscussion, task.HandoffReason, task.AIModel = discussion, "", ""
 		task.State, task.Snapshot = ms.ReviewPending, subject.Snapshot
 		task.AssigneeID, task.PreviousAssigneeID, task.AssignedOn, task.DeadlineOn, task.CompletedOn = 0, 0, 0, 0, 0
 		task.AILeaseToken, task.AIRetryOn, task.AIAttempts = "", 0, 0
@@ -130,6 +150,9 @@ func pickReviewAssignee(tx *gorm.DB, task *ms.ReviewTask) (int64, error) {
 }
 
 func assignReviewTask(tx *gorm.DB, task *ms.ReviewTask, deadline time.Duration, now int64, pick reviewAssigneePicker) error {
+	if task.AIRequired {
+		return nil
+	}
 	assignee, err := pick(tx, task)
 	if err != nil || assignee == 0 {
 		return err
@@ -179,7 +202,7 @@ func (s *reviewSrv) ReconcileReviewTasks(deadline time.Duration) error {
 			return err
 		}
 		var tasks []*ms.ReviewTask
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("state = ?", ms.ReviewPending).Order("id").Find(&tasks).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("state = ? AND NOT ai_required", ms.ReviewPending).Order("id").Find(&tasks).Error; err != nil {
 			return err
 		}
 		if len(tasks) == 0 {

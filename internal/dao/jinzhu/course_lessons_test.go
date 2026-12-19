@@ -20,6 +20,10 @@ import (
 )
 
 func TestCourseAttachmentLimits(t *testing.T) {
+	stage := &ms.Attachment{Verified: true, Purpose: "course_resource", FileSize: 80, Content: "attachment/course/staging/unfinished", MimeType: "video/mp4"}
+	if courseAttachmentValid(stage, "resource") {
+		t.Fatal("staged objects are not course materials")
+	}
 	for _, tc := range []struct {
 		kind, purpose  string
 		size           int64

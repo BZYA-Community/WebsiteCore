@@ -34,6 +34,7 @@ type User struct {
 	IsAdmin        bool            `json:"is_admin"`
 	Roles          string          `json:"roles"`
 	IsOperator     bool            `json:"is_operator"`
+	OperatorBadge  *GroupBadge     `gorm:"-" json:"-"`
 	Groups         []IdentityGroup `gorm:"-" json:"groups"`
 	Permissions    []string        `gorm:"-" json:"permissions"`
 	// PendingNickname 昵称变更暂存: 提交后先存此处 审核通过才写入Nickname
@@ -41,7 +42,10 @@ type User struct {
 	PendingNickname string `json:"-"`
 	// PendingAvatar 头像变更暂存: 提交后先存此处 审核通过才写入Avatar
 	// json:"-" 避免对外泄露未审核内容
-	PendingAvatar string `json:"-"`
+	ProfileAbout      string `json:"-"`
+	PendingAbout      string `json:"-"`
+	ProfileVisibility string `json:"-"`
+	PendingAvatar     string `json:"-"`
 }
 
 func (u *User) OAuthPhonePending() bool {
@@ -49,30 +53,36 @@ func (u *User) OAuthPhonePending() bool {
 }
 
 type UserFormated struct {
-	ID          int64    `db:"id" json:"id"`
-	Nickname    string   `json:"nickname"`
-	Username    string   `json:"username"`
-	Status      int      `json:"status"`
-	Avatar      string   `json:"avatar"`
-	IsAdmin     bool     `json:"is_admin"`
-	Roles       []string `json:"roles"`
-	Identity    string   `json:"identity"`
-	IsOperator  bool     `json:"is_operator"`
-	IsFollowing bool     `json:"is_following"`
+	ID            int64       `db:"id" json:"id"`
+	Nickname      string      `json:"nickname"`
+	Username      string      `json:"username"`
+	Status        int         `json:"status"`
+	Avatar        string      `json:"avatar"`
+	IsAdmin       bool        `json:"is_admin"`
+	Roles         []string    `json:"roles"`
+	Identity      string      `json:"identity"`
+	IsOperator    bool        `json:"is_operator"`
+	IsFollowing   bool        `json:"is_following"`
+	CommunityRole string      `json:"community_role,omitempty"`
+	BadgeStyle    *GroupBadge `json:"badge_style,omitempty"`
+	Badge         string      `json:"badge,omitempty"`
 }
 
 func (u *User) Format() *UserFormated {
 	if u.Model != nil {
 		return &UserFormated{
-			ID:         u.ID,
-			Nickname:   u.Nickname,
-			Username:   u.Username,
-			Status:     u.Status,
-			Avatar:     u.AvatarURL(),
-			IsAdmin:    u.HasPermission("user.manage"),
-			Roles:      u.RoleList(),
-			Identity:   u.DisplayIdentity(),
-			IsOperator: u.IsOperator,
+			ID:            u.ID,
+			Nickname:      u.Nickname,
+			Username:      u.Username,
+			Status:        u.Status,
+			Avatar:        u.AvatarURL(),
+			IsAdmin:       u.HasPermission("user.manage"),
+			Roles:         u.RoleList(),
+			Identity:      u.DisplayIdentity(),
+			IsOperator:    u.IsOperator,
+			CommunityRole: u.CommunityRole(),
+			Badge:         u.PublicBadge(),
+			BadgeStyle:    u.BadgePresentation(),
 		}
 	}
 

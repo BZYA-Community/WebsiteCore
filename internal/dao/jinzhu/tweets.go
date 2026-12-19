@@ -203,6 +203,15 @@ func (s *tweetManageSrv) CreateAttachment(obj *ms.Attachment) (int64, error) {
 }
 
 func (s *tweetManageSrv) DeletePost(post *ms.Post) ([]string, error) {
+	files, err := s.deletePostData(post)
+	if err == nil {
+		s.cacheIndex.SendAction(core.IdxActDeletePost, post)
+	}
+	return files, err
+}
+
+// When called inside a moderation transaction, only update indexes after the outer commit.
+func (s *tweetManageSrv) deletePostData(post *ms.Post) ([]string, error) {
 	var mediaContents []string
 	postId := post.ID
 	postContent := &dbr.PostContent{}
@@ -254,7 +263,6 @@ func (s *tweetManageSrv) DeletePost(post *ms.Post) ([]string, error) {
 		return nil, err
 	}
 
-	s.cacheIndex.SendAction(core.IdxActDeletePost, post)
 	return mediaContents, nil
 }
 

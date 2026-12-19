@@ -199,6 +199,13 @@ Audit:
   AssignmentIntervalSeconds: 60   # Assignment and timeout scan interval
 ai_moderation:
   enabled: false
+  # Preserve existing manual discussion queues and global AI configurations.
+  # Enable scoped discussion review explicitly in the site configuration.
+  conversations: false
+  publications: queue
+  discussion_models: []
+  publication_models: []
+  paper_models: []
   api_url: https://api.openai.com/v1/chat/completions
   api_key: ""
   api_key_env: WEBSITECORE_AI_MODERATION_KEY

@@ -1,0 +1,269 @@
+.content.community {
+  max-width: 1540px;
+  --side-pad: clamp(25px, 3.4vw, 62px);
+  padding-top: 0;
+}
+.feed-head {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: #fffffff5;
+  backdrop-filter: blur(12px);
+  z-index: 12;
+  padding: 18px 0;
+  min-height: 88px;
+  margin: 0 auto 10px;
+}
+.feed-head .menu-tabs {
+  border: none;
+  gap: clamp(20px, 2.2vw, 36px);
+}
+.feed-head .menu-tabs button {
+  font-size: 16px;
+  min-height: 43px;
+}
+.feed-head .menu-tabs button.active {
+  font-weight: 700;
+}
+.feed-head .menu-tabs button::after {
+  left: calc(50% - 11px);
+  width: 22px;
+  right: auto;
+  background: var(--action);
+  height: 3px;
+}
+.feed-controls {
+  gap: 14px;
+}
+.feed-controls .search-field {
+  width: clamp(210px, 23vw, 335px);
+  border: 1px solid transparent;
+  background: var(--wash);
+}
+.feed-controls .search-field:focus-within {
+  background: white;
+  border-color: #93a6bc;
+}
+.community-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(224px, 20vw, 292px);
+  gap: clamp(24px, 2.5vw, 46px);
+}
+.feed-space {
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 1;
+}
+.home-list {
+  container: feed / inline-size;
+}
+.community-layout.my-space {
+  display: block;
+}
+.my-space .feed-space {
+  animation: rise 0.4s var(--ease-out) 0.08s backwards;
+}
+.personal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 clamp(16px, 2.45vw, 38px);
+  border-bottom: 1px solid var(--edge);
+}
+.personal-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 540;
+  min-height: 50px;
+  color: var(--muted);
+  font-size: 15px;
+  position: relative;
+}
+.personal-nav button span {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.personal-nav button.active {
+  color: var(--ink);
+  font-weight: 680;
+}
+.personal-nav button:hover {
+  color: var(--link);
+}
+.personal-nav button.active::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--ink);
+}
+.personal-nav + .member-links {
+  margin-top: 10px;
+}
+@media (max-width: 900px) {
+  .community-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .feed-space,
+  .status-rail {
+    width: 100%;
+  }
+}
+.topic-panel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 2px 0 24px;
+}
+.topic-panel button {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.topic-panel .pill {
+  padding: 5px 14px;
+  min-height: 34px;
+  max-width: 100%;
+}
+.more-topics {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+  padding: 7px 11px;
+}
+.personal-area {
+  margin: 0 0 18px;
+}
+.member-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+.member-links button {
+  font-size: 14px;
+  line-height: 2.8;
+  color: var(--muted);
+}
+.member-links .active {
+  color: var(--ink);
+  font-weight: 680;
+}
+.member-links a {
+  margin-left: auto;
+  color: var(--link);
+}
+.load-more {
+  text-align: center;
+  padding: 20px;
+}
+@media (max-width: 1050px) {
+  .feed-head {
+    gap: 13px;
+  }
+  .feed-head .menu-tabs {
+    gap: 19px;
+  }
+  .feed-head .menu-tabs button {
+    font-size: 15px;
+  }
+  .feed-controls .search-field {
+    width: 190px;
+  }
+  .feed-controls {
+    gap: 10px;
+  }
+}
+@media (max-width: 900px) {
+  .feed-head {
+    top: var(--top);
+    min-height: 68px;
+    margin: 0;
+    padding: 12px 0;
+  }
+}
+@media (max-width: 675px) {
+  .personal-nav {
+    justify-content: space-between;
+    gap: 0 clamp(6px, calc(10vw - 26px), 14px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .personal-nav button {
+    font-size: 13px;
+    min-height: 43px;
+    flex: none;
+  }
+  .personal-nav button span {
+    display: none;
+  }
+  .personal-nav button.active::after {
+    bottom: 0;
+  }
+  .content.community {
+    --side-pad: 16px;
+  }
+  .feed-head {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 6px;
+    padding: 11px 0 4px;
+  }
+  .feed-head .menu-tabs {
+    gap: 26px;
+  }
+  .feed-controls .search-field {
+    flex: 1;
+    min-width: 0;
+  }
+  .feed-controls .btn {
+    padding-inline: 15px;
+  }
+  .feed-controls .btn,
+  .feed-controls .search-field {
+    min-height: 38px;
+  }
+  .feed-head .menu-tabs button {
+    min-height: 38px;
+  }
+
+  .topic-panel {
+    gap: 6px;
+    margin: 0 0 17px;
+  }
+  .topic-panel .pill {
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+  .member-links {
+    gap: 12px;
+  }
+  .member-links button,
+  .member-links a {
+    font-size: 13px;
+  }
+  .member-links .text-link {
+    display: none;
+  }
+  .feed-head .menu-tabs {
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .feed-head .menu-tabs button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 390px) {
+  .feed-head .menu-tabs button {
+    font-size: 13px;
+  }
+}

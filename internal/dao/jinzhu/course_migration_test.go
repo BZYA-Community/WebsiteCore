@@ -71,6 +71,9 @@ func TestCommunityMigrationsRoundTrip(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if filepath.Base(path) == "0073_course_enrollment.up.sql" {
+			verifyLegacyEnrollment(t, tx, func() { run(path) })
+		}
 		run(path)
 	}
 	var project struct{ Title, URL string }
@@ -95,6 +98,12 @@ func TestCommunityMigrationsRoundTrip(t *testing.T) {
 		}
 	}
 	assertProjectTags()
+	// The newer modules extend p_project, p_review_task and p_course_lesson.
+	// Follow the real reverse order before exercising those legacy rollbacks.
+	modules := []string{"0054_publication_review", "0055_community", "0056_learning", "0057_project_teams", "0058_publication_categories", "0059_lesson_format", "0060_moderated_profiles", "0061_operations", "0062_lesson_completion", "0063_review_handoff", "0064_community_reports", "0065_course_studio", "0066_program_editor", "0067_review_model", "0068_course_certificates", "0069_group_badges", "0070_review_updates", "0072_interviews", "0073_course_enrollment", "0074_program_galleries"}
+	for i := len(modules) - 1; i >= 0; i-- {
+		run(directory + modules[i] + ".down.sql")
+	}
 	run(directory + "0036_project_module.down.sql")
 	run(directory + "0036_project_module.up.sql")
 	assertProjectTags()
@@ -104,14 +113,18 @@ func TestCommunityMigrationsRoundTrip(t *testing.T) {
 	for _, name := range []string{"0032_course_uploads", "0031_contact_verification", "0030_review_assignment", "0026_course_lessons"} {
 		run(directory + name + ".down.sql")
 	}
-	for _, name := range []string{"0026_course_lessons", "0030_review_assignment", "0031_contact_verification", "0032_course_uploads"} {
+	for _, name := range []string{"0026_course_lessons", "0030_review_assignment", "0031_contact_verification", "0032_course_uploads", "0047_ai_moderation"} {
 		run(directory + name + ".up.sql")
 	}
+	for _, name := range modules {
+		run(directory + name + ".up.sql")
+	}
+	assertProjectTags()
 	var count int64
 	if err := tx.Raw("SELECT count(*) FROM p_user WHERE username='migration-preserved-user'").Scan(&count).Error; err != nil || count != 1 {
 		t.Fatalf("migration removed existing user: %v", err)
 	}
-	for _, table := range []string{"p_course_lesson", "p_review_task", "p_contact_verification", "p_operation_log"} {
+	for _, table := range []string{"p_course_lesson", "p_review_task", "p_contact_verification", "p_operation_log", "p_course_checkpoint", "p_course_video_open", "p_course_library", "p_community_reward", "p_reader_feedback", "p_community_program"} {
 		if err := tx.Exec("SELECT 1 FROM " + table + " LIMIT 0").Error; err != nil {
 			t.Fatal(err)
 		}
@@ -120,6 +133,37 @@ func TestCommunityMigrationsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := tx.Exec("SELECT purpose,verified,mime_type,name,upload_expires_on FROM p_attachment LIMIT 0").Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Exercise actual pre-enrollment data without changing the remaining rollback
+// fixture. A previous visit is intentionally weaker evidence than a quiz try.
+func verifyLegacyEnrollment(t *testing.T, tx *gorm.DB, upgrade func()) {
+	t.Helper()
+	if err := tx.SavePoint("legacy_enrollment").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Exec(`
+ INSERT INTO p_user(id,username) VALUES (8101,'visitor'),(8102,'prior-reader'),(8103,'prior-attempt');
+ INSERT INTO p_course_group(id,name) VALUES (8200,'Legacy');
+ INSERT INTO p_course(id,teacher_id,group_id,title,intro) VALUES (8201,8101,8200,'Title','Intro');
+ INSERT INTO p_course_lesson(id,course_id,title,intro,sort) VALUES (8202,8201,'Lesson','Intro',1);
+ INSERT INTO p_course_library(user_id,course_id,saved,opened_on,last_lesson_id) VALUES (8101,8201,true,12,8202),(8102,8201,true,13,8202);
+ INSERT INTO p_lesson_completion(lesson_id,user_id,revision,completed_on) VALUES (8202,8102,1,21);
+ INSERT INTO p_course_checkpoint(id,course_id,manager_id,question,choices,solution,points,bonus) VALUES (8203,8201,8101,'Question','["A","B"]',1,10,10);
+ INSERT INTO p_checkpoint_attempt(checkpoint_id,user_id,revision,attempts,window_start) VALUES(8203,8103,1,1,33);`).Error; err != nil {
+		t.Fatal(err)
+	}
+	upgrade()
+	var valid int64
+	if err := tx.Raw(`SELECT count(*) FROM p_course_library WHERE course_id=8201 AND (
+ (user_id=8101 AND saved AND last_lesson_id=8202 AND opened_on=12 AND enrolled_on=0) OR
+ (user_id=8102 AND saved AND last_lesson_id=8202 AND opened_on=13 AND enrolled_on=21) OR
+ (user_id=8103 AND NOT saved AND enrolled_on=33))`).Scan(&valid).Error; err != nil || valid != 3 {
+		t.Fatalf("backfill preserved %d/3 legacy learners: %v", valid, err)
+	}
+	if err := tx.RollbackTo("legacy_enrollment").Error; err != nil {
 		t.Fatal(err)
 	}
 }

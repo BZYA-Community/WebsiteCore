@@ -11,6 +11,7 @@ import (
 type (
 	Course                     = dbr.Course
 	CourseFormated             = dbr.CourseFormated
+	CourseShelf                = dbr.CourseShelf
 	CourseGroup                = dbr.CourseGroup
 	CourseGroupFormated        = dbr.CourseGroupFormated
 	CourseLesson               = dbr.CourseLesson

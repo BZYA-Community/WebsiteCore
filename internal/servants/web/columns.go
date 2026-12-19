@@ -162,7 +162,12 @@ func (s *columnsPrivSrv) SubmitColumn(r *web.ColumnSubmitReq) (*web.ColumnResp, 
 		}
 		r.Summary = string(summary)
 	}
-	submission := &ms.ColumnSubmission{Title: r.Title, Summary: r.Summary, Body: r.Body, Cover: r.Cover, Attachments: attachments}
+	for _, tag := range r.Tags {
+		if err := requireVisibleName(tag); err != nil {
+			return nil, err
+		}
+	}
+	submission := &ms.ColumnSubmission{Title: r.Title, Summary: r.Summary, Body: r.Body, Cover: r.Cover, Attachments: attachments, Category: r.Category, Tags: r.Tags}
 	var row *ms.Column
 	if r.RecreatedFromID > 0 {
 		row, err = s.Ds.RecreateColumn(r.User, r.RecreatedFromID, submission)

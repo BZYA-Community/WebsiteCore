@@ -46,6 +46,15 @@ const projectTitleMaxLength = 30
 const projectIntroMaxLength = 800
 const projectURLMaxLength = 2048
 
+// Older clients create a repository preview. Typed works also support a
+// complete write-up without a repository (e.g. a paper).
+func projectTextLimits(kind string) (int, int) {
+	if kind == "project" || kind == "paper" {
+		return 120, 30000
+	}
+	return projectTitleMaxLength, projectIntroMaxLength
+}
+
 type privSrv struct {
 	api.UnimplementedPrivServant
 	*base.DaoServant
@@ -418,11 +427,24 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		return nil, web.ErrNoPermission
 	}
 	title, intro := strings.TrimSpace(req.Title), strings.TrimSpace(req.Intro)
-	repository, valid := core.ParseProjectRepository(req.URL)
-	if !valid {
+	kind := req.Kind
+	if kind != "" && kind != "project" && kind != "paper" {
+		return nil, web.ErrProjectInputInvalid
+	}
+	projectURL := strings.TrimSpace(req.URL)
+	repository, valid := core.ParseProjectRepository(projectURL)
+	if valid {
+		projectURL = repository.URL()
+	} else if kind == "" || (kind == "project" && projectURL != "") {
 		return nil, web.ErrProjectInputInvalid.WithDetails("请输入 GitHub 或 Codeberg 仓库地址")
 	}
-	if title == "" {
+	if kind != "" && !core.ValidWorkContent(kind, projectURL, intro) {
+		return nil, web.ErrProjectInputInvalid.WithDetails("请填写正文，论文链接需使用 HTTPS")
+	}
+	if !valid && (title == "" || intro == "") {
+		return nil, web.ErrProjectInputInvalid.WithDetails("请填写标题和正文")
+	}
+	if title == "" && valid {
 		title = repositoryProjectTitle(repository)
 	}
 	if err := requireVisibleName(title); err != nil {
@@ -431,10 +453,11 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	if err := validateTextFormatting(intro, html.UnescapeString(intro), req.URL); err != nil {
 		return nil, err
 	}
-	if utf8.RuneCountInString(title) > projectTitleMaxLength {
+	maxTitle, maxIntro := projectTextLimits(kind)
+	if utf8.RuneCountInString(title) > maxTitle {
 		return nil, web.ErrProjectTitleTooLong
 	}
-	if utf8.RuneCountInString(intro) > projectIntroMaxLength {
+	if utf8.RuneCountInString(intro) > maxIntro {
 		return nil, web.ErrProjectInputInvalid
 	}
 	projectTags := make([]string, 0, len(req.Tags))
@@ -468,7 +491,7 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		if intro == "" {
 			intro = description
 		}
-	} else if intro == "" {
+	} else if valid && intro == "" {
 		intro = githubProjectDescription(req.Context, repository)
 	}
 	if err := validateTextFormatting(intro, html.UnescapeString(intro)); err != nil {
@@ -490,12 +513,19 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		contents = append(contents, &ms.PostContent{Content: images[0].URL, Type: ms.ContentTypeImage, Sort: 101})
 	}
 	project, post, err := s.Ds.CreateProject(req.User, &core.ProjectCreateInput{
-		Project: &ms.Project{CreatorID: req.User.ID, Title: title, Intro: intro, URL: repository.URL()},
+		CreatorRole: req.CreatorRole, Invites: req.Invites,
+		Project: &ms.Project{CreatorID: req.User.ID, Subject: req.Subject, Kind: kind, Title: title, Intro: intro, URL: projectURL},
 		Images:  images, Tags: tags, Post: post, Contents: contents,
 	})
 	if err != nil {
 		if errors.Is(err, moderation.ErrForbiddenWord) {
 			return nil, errAIModerationForbidden
+		}
+		if errors.Is(err, authz.ErrDenied) {
+			return nil, web.ErrNoPermission
+		}
+		if errors.Is(err, authz.ErrInvalid) {
+			return nil, xerror.InvalidParams
 		}
 		logrus.Errorf("Ds.CreateProject err: %s", err)
 		return nil, web.ErrCreateProjectFailed
@@ -504,7 +534,11 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		s.PushPostToSearch(post)
 	}
 	onProjectCreated(req.User)
-	return formatCreatedProject(project, req.User, images, tags, s.oss), nil
+	response := formatCreatedProject(project, req.User, images, tags, s.oss)
+	if req.CreatorRole != "" {
+		response.Members[0].Role = req.CreatorRole
+	}
+	return response, nil
 }
 
 var onProjectCreated = func(user *ms.User) {
@@ -533,7 +567,7 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		if title == "" {
 			title = repositoryProjectTitle(repository)
 		}
-	} else {
+	} else if req.Kind == "" {
 		parsed, err := url.ParseRequestURI(projectURL)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
 			return nil, web.ErrProjectInputInvalid.WithDetails("项目链接必须是有效的 http(s) 地址")
@@ -543,7 +577,11 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		}
 		projectURL = parsed.String()
 	}
-	if utf8.RuneCountInString(title) > projectTitleMaxLength {
+	if req.Kind != "" && !core.ValidWorkContent(req.Kind, projectURL, intro) {
+		return nil, web.ErrProjectInputInvalid
+	}
+	maxTitle, maxIntro := projectTextLimits(req.Kind)
+	if utf8.RuneCountInString(title) > maxTitle {
 		return nil, web.ErrProjectTitleTooLong
 	}
 	if title != "" {
@@ -551,7 +589,7 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 			return nil, err
 		}
 	}
-	if title == "" || utf8.RuneCountInString(intro) > projectIntroMaxLength {
+	if title == "" || (projectURL == "" && intro == "") || utf8.RuneCountInString(intro) > maxIntro {
 		return nil, web.ErrProjectInputInvalid
 	}
 	if utf8.RuneCountInString(projectURL) > projectURLMaxLength {
@@ -590,7 +628,8 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		tags = append(tags, &ms.ProjectTag{Name: tag})
 	}
 	input := &core.ProjectUpdateInput{
-		Project: &ms.Project{Model: &dbr.Model{ID: req.ID}, Title: title, Intro: intro, URL: projectURL},
+		Subject: req.Subject,
+		Project: &ms.Project{Model: &dbr.Model{ID: req.ID}, Kind: req.Kind, Title: title, Intro: intro, URL: projectURL},
 		Images:  images, Tags: tags,
 		PersistMedia: func() error { return persistMediaContents(s.oss, mediaContents) },
 	}
@@ -642,6 +681,7 @@ func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*m
 	}
 	creator := creatorUser.Format()
 	return (*web.CreateProjectResp)(&ms.ProjectFormated{
+		Kind: project.Kind, AuditStatus: project.AuditStatus,
 		ID: project.ID, CreatorID: project.CreatorID, Creator: creator, PostID: project.PostID,
 		Title: project.Title, Intro: project.Intro, URL: project.URL, Images: imageURLs, Tags: tagNames,
 		Members: []*ms.ProjectMemberFormated{{User: creator, Role: "owner"}}, FollowCount: project.FollowCount,

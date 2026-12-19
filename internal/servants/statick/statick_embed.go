@@ -2,8 +2,7 @@
 // Use of this source code is governed by a MIT style
 // license that can be found in the LICENSE file.
 
-//go:build !(slim && embed)
-// +build !slim !embed
+//go:build !(slim && embed) && !starisle
 
 package statick
 

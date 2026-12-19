@@ -1,0 +1,272 @@
+/* Use the same typography, rhythm and color tokens as the offline workspace. */
+.core-review {
+  max-width: 1120px;
+}
+.core-empty {
+  padding: clamp(42px, 7vw, 92px) 14px;
+  color: var(--muted);
+  text-align: center;
+}
+.core-empty h2 {
+  font-size: 17px;
+  font-weight: 550;
+  margin-bottom: 14px;
+}
+.core-empty .text-link {
+  margin-inline: 10px;
+}
+.core-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 24px;
+  margin-top: 24px;
+}
+.core-skeleton i {
+  height: 190px;
+  border-radius: 14px;
+  background: linear-gradient(105deg, var(--wash) 32%, #eaedf0 48%, var(--wash) 64%);
+  background-size: 250% 100%;
+  animation: core-loading 1.45s linear infinite;
+}
+@keyframes core-loading {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -65% 0;
+  }
+}
+.core-form {
+  display: grid;
+  gap: 18px;
+  margin: 20px 0 0;
+}
+.core-form .field {
+  margin: 0;
+  min-width: 0;
+}
+.core-form .spread .field {
+  flex: 1;
+}
+.core-form textarea {
+  resize: vertical;
+  min-height: 66px;
+}
+.core-form > video {
+  width: 100%;
+  border-radius: 12px;
+}
+.feed-utility,
+.core-tags,
+.core-kind,
+.core-quiz label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.core-panel {
+  padding: 24px 0;
+  border-top: 1px solid var(--edge);
+}
+.core-panel h2 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+.core-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.core-panel summary + * {
+  margin-top: 16px;
+}
+.feed-utility a:hover {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.feed-utility {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 16px 0;
+}
+.card-open {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  flex: 1;
+}
+.card-open h2,
+.submission-row h2 {
+  font-size: 18px;
+  line-height: 1.5;
+  margin: 5px 0;
+}
+.card-open p {
+  line-height: 1.72;
+  font-size: 14px;
+  color: var(--muted);
+}
+.card-open:hover h2 {
+  color: var(--link);
+}
+.core-tags {
+  flex-wrap: wrap;
+  color: var(--link);
+  font-size: 13px;
+  max-width: 100%;
+}
+.core-kind {
+  display: inline-flex;
+  padding: 4px 8px;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--action);
+  background: var(--wash);
+  border-radius: 6px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.core-kind .icon {
+  font-size: 15px;
+}
+.core-kind.approved {
+  color: #246256;
+  background: #eaf4f0;
+}
+.core-kind.returned {
+  color: #93441d;
+  background: #fff0e5;
+}
+.core-detail {
+  max-width: 930px;
+}
+.core-detail > article {
+  line-height: 1.8;
+}
+.core-detail > article {
+  margin-top: 36px;
+}
+.core-detail > article h1 {
+  font-size: clamp(25px, 3vw, 38px);
+  line-height: 1.35;
+  margin: 12px 0 20px;
+}
+.core-detail > article > .byline {
+  margin-bottom: 24px;
+  --face: 36px;
+  font-size: 14px;
+}
+.core-detail > article > .core-tags {
+  margin: 16px 0;
+}
+.core-detail > article img {
+  max-width: 100%;
+  border-radius: 10px;
+  display: block;
+  margin: 16px 0;
+}
+.core-detail > article .byline img {
+  margin: 0;
+  border-radius: 50%;
+}
+.submission-row,
+.review-row {
+  border-bottom: 1px solid var(--edge);
+  padding: 22px 0;
+}
+.submission-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+}
+.submission-row > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.submission-row > .icon,
+.submission-row .btn {
+  flex-shrink: 0;
+}
+.review-row p {
+  white-space: pre-wrap;
+  line-height: 1.8;
+  margin: 14px 0;
+}
+.review-row .actions {
+  margin-top: 20px;
+}
+.core-classroom .field {
+  margin-top: 22px;
+}
+.core-quiz {
+  border-top: 1px solid var(--edge);
+  margin: 30px 0;
+  padding-top: 24px;
+}
+.core-quiz .spread h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.core-quiz fieldset {
+  padding: 0;
+  border: none;
+  margin: 20px 0;
+  min-width: 0;
+}
+.core-quiz legend {
+  padding: 0;
+  margin-bottom: 10px;
+}
+.core-quiz label {
+  font-size: 15px;
+  cursor: pointer;
+  padding: 11px 16px;
+  margin: 8px 0;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+}
+.core-quiz input {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.core-quiz label:has(:checked) {
+  border-color: var(--link);
+  background: var(--accent);
+}
+.core-quiz p,
+.next-unit {
+  margin-top: 18px;
+}
+.core-certificate {
+  margin-top: 24px;
+  border-radius: 10px;
+  border: 1px solid #c0a582;
+  outline: 1px solid #e5d9c8;
+  outline-offset: -8px;
+  padding: 30px 18px;
+  text-align: center;
+  background: #fffcf5;
+  color: #765426;
+}
+.core-certificate .icon {
+  font-size: 38px;
+  margin-bottom: 12px;
+}
+@media (max-width: 740px) {
+  .submission-row {
+    gap: 9px;
+  }
+  .submission-row h2 {
+    font-size: 16px;
+  }
+  .submission-row .byline {
+    font-size: 12px;
+  }
+  .submission-row .core-kind {
+    font-size: 12px;
+  }
+}
