@@ -36,6 +36,7 @@ func (s *identitySrv) GetIdentity(req *web.IdentityReq) (*web.IdentityResp, erro
 	out := &web.IdentityResp{Operations: true, Permissions: user.PermissionList()}
 	if req.User != nil && req.User.Model != nil && req.User.ID > 0 && publicAccountOpen(req.User) {
 		out.User = req.User.Format()
+		out.NeedsContactVerification = !req.User.IsOperator && !req.User.ContactVerified()
 	}
 	return out, nil
 }

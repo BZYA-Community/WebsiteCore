@@ -144,6 +144,12 @@ projects:
 courses:
   enabled: true
 `
+	// Only this isolated test process can opt into the existing development
+	// delivery stub. No SMS or email leaves the browser smoke.
+	if mode := os.Getenv("STARISLE_SMOKE_CONTACT"); mode == "phone" || mode == "email" {
+		cfg = strings.Replace(cfg, "RunMode: release", "RunMode: debug", 1)
+		cfg = strings.Replace(cfg, "mode: email", "mode: "+mode+"\n  dev_skip_code: true", 1)
+	}
 	if os.Getenv("STARISLE_SOCIAL_CHECK") == "1" {
 		cfg = strings.Replace(cfg, "publications: auto", "publications: auto\n  conversations: true", 1)
 	}
@@ -334,6 +340,18 @@ func TestCommunityBrowserPipe(t *testing.T) {
 	provider := &smokeTransport{}
 	db := setupCommunitySmoke(t, provider)
 	smokeUsers(t, db)
+	if conf.ContactVerificationDevBypass() {
+		// A new schema gets its own signup ID so separate runs do not share
+		// a Redis credential-rate bucket. Preserve the real rate limits.
+		if err := db.Exec(`
+ SELECT setval(pg_get_serial_sequence('p_user', 'id'), 'p_user'::regclass::oid::bigint);
+ DELETE FROM p_identity_group_permission
+ WHERE group_id=(SELECT id FROM p_identity_group WHERE key='guest') AND permission <> 'post.view';
+ INSERT INTO p_identity_group_permission(group_id,permission)
+ SELECT id,'message.initiate' FROM p_identity_group WHERE key='member' ON CONFLICT DO NOTHING;`).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	engine := gin.New()
 	_ = engine.SetTrustedProxies(nil)
 	RouteWeb(engine)

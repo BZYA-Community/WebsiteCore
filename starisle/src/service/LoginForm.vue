@@ -96,7 +96,11 @@ async function attempt(useKey = false) {
       error.value = t('auth.pleaseSignWithRegisteredAccount');
       return;
     }
-    await enter(result.token, String(route.query.next || '/home'));
+    await enter(
+      result.token,
+      String(route.query.next || '/home'),
+      signup.value,
+    );
   } catch (e) {
     error.value = passkeyProblem(e) || problem(e);
     code.value = '';
