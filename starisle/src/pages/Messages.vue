@@ -12,7 +12,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { en, notify, type DirectMessage } from '../store';
 import { t } from '../locales';
 import { connected } from '../service/env';
-import { problem } from '../service/client';
+import { ApiError, problem } from '../service/client';
 import type { Person } from '../data/catalog';
 import {
   self,
@@ -43,7 +43,9 @@ const messages = ref<DirectMessage[]>([]),
   log = ref<HTMLElement>(),
   busy = ref(false),
   issue = ref(''),
-  loading = ref(true);
+  loading = ref(true),
+  opening = ref(false),
+  historyIssue = ref('');
 const canSend = ref(false),
   tip = ref(''),
   canLoad = ref(false),
@@ -83,9 +85,6 @@ function date(stamp: number) {
           hourCycle: 'h23',
         },
   ).format(d);
-}
-function pick(id: number) {
-  router.push(chatPath(id));
 }
 function go(tab = '') {
   router.push({ path: '/messages', query: tab ? { tab } : {} });
@@ -131,11 +130,34 @@ async function updateHistory(mode: 'open' | 'more' | 'check' | 'sent') {
   else if (mode === 'open' || mode === 'sent' || (atEnd && newest))
     log.value.scrollTop = log.value.scrollHeight;
 }
+async function readRoom(mode: 'open' | 'check') {
+  if (!peerId) return;
+  if (!canOpenChat.value) {
+    historyIssue.value = t('message.messagingIsUnavailable');
+    canSend.value = false;
+    return;
+  }
+  opening.value = !peer.value;
+  historyIssue.value = '';
+  try {
+    await updateHistory(mode);
+  } catch (e) {
+    historyIssue.value =
+      e instanceof ApiError && e.status === 403
+        ? t('message.thisConversationIsUnavailableCheckPermissions')
+        : problem(e);
+    canSend.value = false;
+  } finally {
+    opening.value = false;
+  }
+}
 async function reload(mode: 'open' | 'check' = 'open') {
-  if (busy.value) return;
+  if (busy.value || opening.value) return;
   if (mode === 'open') issue.value = '';
   try {
-    if (peerId && canOpenChat.value) await updateHistory(mode);
+    // History updates read receipts. Refresh the list even if this room fails.
+    await readRoom(mode);
+    if (!alive) return;
     const jobs: Promise<unknown>[] = [refreshTeam()];
     if (canOpenChat.value)
       jobs.push(chatContacts().then((r) => (contacts.value = r)));
@@ -146,11 +168,7 @@ async function reload(mode: 'open' | 'check' = 'open') {
       log.value.scrollTop = log.value.scrollHeight;
     }
   } catch (e) {
-    issue.value =
-      mode === 'open' && peerId
-        ? t('message.thisConversationIsUnavailableCheckPermissions')
-        : problem(e);
-    canSend.value = false;
+    issue.value = problem(e);
   } finally {
     loading.value = false;
   }
@@ -208,6 +226,7 @@ function poll() {
     !document.hidden &&
     document.hasFocus() &&
     !issue.value &&
+    !historyIssue.value &&
     !loading.value &&
     !busy.value
   )
@@ -245,7 +264,7 @@ onBeforeUnmount(() => {
         <button
           class="icon-btn mail-refresh"
           :aria-label="t('common.refresh')"
-          :disabled="busy || loading"
+          :disabled="busy || loading || opening"
           @click="reload()"
         >
           <Icon name="arrows-clockwise" />
@@ -288,13 +307,13 @@ onBeforeUnmount(() => {
                   ><strong class="truncate">{{ c.person.name }}</strong
                   ><Badge :badge="c.person.badge"
                 /></PersonLink>
-                <button
+                <router-link
                   class="open-chat"
                   :aria-label="t('message.message') + c.person.name + t('message.conversationSuffix')"
-                  @click="pick(c.person.id)"
+                  :to="chatPath(c.person.id)"
                 >
                   <span class="truncate">{{ c.last_content }}</span>
-                </button>
+                </router-link>
               </div>
               <div class="mail-meta">
                 <time>{{ date(c.last_time) }}</time
@@ -317,13 +336,13 @@ onBeforeUnmount(() => {
                 ><strong class="truncate">{{ p.name }}</strong
                 ><Badge :badge="p.badge"
               /></PersonLink>
-              <button
+              <router-link
                 class="open-chat text-link"
                 :aria-label="t('common.message') + ' ' + p.name"
-                @click="pick(p.id)"
+                :to="chatPath(p.id)"
               >
                 <Icon name="chat-circle-text" />
-              </button>
+              </router-link>
             </div>
             <p class="mail-small" v-if="!suggestions.length && !shown.length">
               {{
@@ -400,11 +419,21 @@ onBeforeUnmount(() => {
             ><Badge :badge="peer.badge" expanded
           /></PersonLink>
         </header>
-        <div class="message-log" ref="log" role="log" aria-live="polite">
+        <div class="message-log" ref="log" role="log" aria-live="polite" :aria-busy="opening">
+          <div v-if="opening" class="mail-blank opening-room" role="status">
+            <Icon name="chats-circle" />
+            <p>{{ t('message.openingConversation') }}</p>
+          </div>
+          <div v-else-if="historyIssue" class="mail-blank room-error">
+            <p role="alert">{{ historyIssue }}</p>
+            <button v-if="canOpenChat" class="btn border" :disabled="busy" @click="reload()">
+              <Icon name="arrows-clockwise" />{{ t('common.retry') }}
+            </button>
+          </div>
           <button class="text-link" v-if="canLoad" @click="older" :disabled="busy">
             {{ t('message.earlierMessages') }}
           </button>
-          <div v-if="!messages.length && !loading && peer" class="mail-blank">
+          <div v-if="!messages.length && !historyIssue && peer" class="mail-blank">
             <h2>{{ t('message.chatWith') }}{{ peer.name }}{{ t('message.greeting') }}</h2>
             <p v-if="!selfStaff">
               {{
@@ -422,7 +451,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="mail-compose">
           <p v-if="issue" role="alert">{{ issue }}</p>
-          <p v-if="!canSend && !loading && peer" class="waiting">
+          <p v-if="!canSend && !loading && !historyIssue && peer" class="waiting">
             {{ tip || t('message.cannotSendAtThisTime') }}
           </p>
           <form v-if="canSend" @submit.prevent="publish">
@@ -567,7 +596,7 @@ onBeforeUnmount(() => {
 .correspondent :deep(a.person-link) {
   width: fit-content;
 }
-.correspondent button {
+.correspondent .open-chat {
   background: none;
   border: 0;
   padding: 0;
@@ -577,7 +606,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   cursor: pointer;
 }
-.correspondent button:after {
+.correspondent .open-chat::after {
   position: absolute;
   inset: 0;
   content: '';
@@ -603,6 +632,7 @@ onBeforeUnmount(() => {
   gap: 5px;
 }
 .mail-meta {
+  pointer-events: none;
   display: grid;
   gap: 5px;
   text-align: right;
@@ -629,6 +659,9 @@ time,
 .mail-blank > .icon {
   font-size: 46px;
   color: #728ba4;
+}
+.mail-blank.room-error [role='alert'] {
+  color: #994432;
 }
 .mail-blank h2,
 .invite-inbox h2 {

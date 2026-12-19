@@ -53,10 +53,18 @@ router.beforeEach(async (to, from) => {
       query: { ...to.query, tab: undefined, saved: '1' },
       replace: true,
     };
+  // Keep room switches responsive. Initial entry and deep links still load
+  // identity, and the server authorizes each history and send request.
+  const withinInbox =
+    from.name === 'messages' &&
+    to.name === 'messages' &&
+    signed.value &&
+    !offline.value;
   if (
-    !from.matched.length ||
-    to.meta.account ||
-    (from.path !== to.path && signed.value)
+    !withinInbox &&
+    (!from.matched.length ||
+      to.meta.account ||
+      (from.path !== to.path && signed.value))
   )
     await readIdentity();
   if (to.path === '/github-auth') return;

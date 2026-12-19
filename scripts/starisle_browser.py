@@ -991,7 +991,34 @@ def collaboration_check(b, root, output):
         writer.locator("button.send").click()
         expect(writer.locator(".waiting")).to_be_visible()
         app.go(teacher, "messages", ".correspondent .mail-info")
-        teacher.locator(".mail-info .open-chat").first.click()
+        recent = teacher.locator(".mail-info .open-chat").first
+        expect(recent).to_have_attribute("href", "#/messages/101")
+        expect(teacher.locator(".mail-meta b")).to_have_text("1")
+        # A failed history read must leave the contact and its unread mark intact.
+        teacher.route(
+            "**/v1/user/chat/history?*",
+            lambda route: route.fulfill(json={"code": 500, "msg": "请稍后重试"}),
+            times=1,
+        )
+        requests = []
+
+        def track_room(req):
+            requests.append(urlsplit(req.url).path)
+
+        teacher.on("request", track_room)
+        recent.click()
+        expect(teacher).to_have_url(ORIGIN + "/#/messages/101")
+        expect(teacher.locator(".room-error [role=alert]")).to_be_visible()
+        expect(teacher.locator(".mail-meta b")).to_have_text("1")
+        expect(teacher.locator(".mail-compose textarea")).to_have_count(0)
+        teacher.locator(".room-error button").click()
+        expect(teacher.locator(".bubble")).to_contain_text("实验设计")
+        expect(teacher.locator(".mail-meta b")).to_have_count(0)
+        teacher.remove_listener("request", track_room)
+        assert "/v1/identity" not in requests
+        teacher.go_back()
+        expect(teacher.locator(".mail-blank.initial")).to_be_visible()
+        recent.press("Enter")
         expect(teacher.locator(".bubble")).to_contain_text("实验设计")
         teacher.locator(".mail-compose textarea").fill(
             "可以。先把对照组的结果补上，我们再看分析。"
@@ -1003,6 +1030,12 @@ def collaboration_check(b, root, output):
         app.shot(writer, "messages")
         writer.set_viewport_size({"width": 390, "height": 844})
         app.shot(writer, "messages-390")
+        writer.locator(".mail-back").click()
+        stamp = writer.locator(".mail-meta time").first
+        expect(stamp).to_be_visible()
+        box = stamp.bounding_box()
+        writer.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(writer.locator(".bubble")).to_have_count(2)
         writer.set_viewport_size({"width": 1165, "height": 901})
         app.go(reader, "members/101", ".profile-header")
         expect(reader.locator(".profile-chat")).to_have_count(0)
