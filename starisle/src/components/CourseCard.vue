@@ -1,28 +1,41 @@
 <script setup lang="ts">
-import type { ShelfItem } from '../service/library'
-import { can, signed } from '../service/client'
-import { computed, ref } from 'vue'
-import { account, t, toggle, notify, state } from '../state'
-import { classroom, progress, certificateFor, type Course } from '../data/courses'
-import Badge from './Badge.vue'
-const props = defineProps<{ course: Course | ShelfItem; saving?: boolean }>()
-const emit = defineEmits<{ save: [item: ShelfItem]; enroll: [item: ShelfItem] }>()
-const failed = ref('')
-const info = computed(() => ('source' in props.course ? props.course.info : progress(props.course)))
-const key = computed(() => 'course/' + props.course.id)
+import type { ShelfItem } from '../service/library';
+import { can, signed } from '../service/client';
+import { computed, ref } from 'vue';
+import { account, toggle, notify, state, localize } from '../store';
+import { t } from '../locales';
+import {
+  classroom,
+  progress,
+  certificateFor,
+  type Course,
+} from '../data/courses';
+import Badge from './Badge.vue';
+const props = defineProps<{ course: Course | ShelfItem; saving?: boolean }>();
+const emit = defineEmits<{
+  save: [item: ShelfItem];
+  enroll: [item: ShelfItem];
+}>();
+const failed = ref('');
+const info = computed(() =>
+  'source' in props.course ? props.course.info : progress(props.course),
+);
+const key = computed(() => 'course/' + props.course.id);
 const saved = computed(() =>
-  'source' in props.course ? props.course.saved : account.value.saved.includes(key.value),
-)
+  'source' in props.course
+    ? props.course.saved
+    : account.value.saved.includes(key.value),
+);
 function save() {
-  if ('source' in props.course) return emit('save', props.course)
-  toggle(account.value.saved, key.value)
+  if ('source' in props.course) return emit('save', props.course);
+  toggle(account.value.saved, key.value);
   notify(
     saved.value
       ? state.role
-        ? t('已收藏到个人主页', 'Saved to profile')
-        : t('已加入访客收藏', 'Saved as guest')
-      : t('已移出收藏', 'Removed from saved'),
-  )
+        ? t('course.savedToProfile')
+        : t('common.savedAsGuest')
+      : t('common.removedFromSaved'),
+  );
 }
 </script>
 <template>
@@ -38,32 +51,32 @@ function save() {
         />
         <div v-else class="library-cover cover-fallback" aria-hidden="true" :data-tone="course.id % 3">
           <div class="contours"><i v-for="line in 12" :key="line" :style="{ '--ring': line }" /></div>
-          <Icon name="graduation-cap" /><span>{{ t(course.topic) || t('课程', 'Course') }}</span>
+          <Icon name="graduation-cap" /><span>{{ localize(course.topic) || t('common.course') }}</span>
         </div>
       </template>
       <Art v-else set="courses" :index="course.cover" />
       <div class="course-copy">
         <div class="byline">
-          <span>{{ t(course.topic) || t('课程', 'Course') }}</span
+          <span>{{ localize(course.topic) || t('common.course') }}</span
           ><template v-if="course.level"
-            ><i class="dot" /><span>{{ t(course.level) }}</span></template
+            ><i class="dot" /><span>{{ localize(course.level) }}</span></template
           ><span
             class="cert-icon"
             v-if="'source' in course ? course.certificate : certificateFor(course).enabled"
-            ><Icon name="certificate" />{{ t('证书', 'Certificate') }}</span
+            ><Icon name="certificate" />{{ t('common.certificate') }}</span
           >
         </div>
-        <h3>{{ t(course.title) }}</h3>
+        <h3>{{ localize(course.title) }}</h3>
       </div>
     </router-link>
     <div class="course-foot">
       <div class="byline">
         <PersonLink v-if="course.teacherId" :id="course.teacherId"
-          ><Art set="people" :index="course.face" :label="t(course.teacher)" /><span
-            >{{ t(course.teacher) }} <Badge :badge="course.teacherBadge" /></span
+          ><Art set="people" :index="course.face" :label="localize(course.teacher)" /><span
+            >{{ localize(course.teacher) }} <Badge :badge="course.teacherBadge" /></span
         ></PersonLink>
         <span v-if="info.total != null" class="row"
-          ><Icon name="stack" /> {{ info.total }} {{ t('课节', 'lessons') }}</span
+          ><Icon name="stack" /> {{ info.total }} {{ t('common.lessons') }}</span
         >
       </div>
       <div class="enrollment-row" v-if="'source' in course && course.source.shelf">
@@ -71,7 +84,7 @@ function save() {
           <div
             class="course-track row"
             role="progressbar"
-            :aria-label="t(course.title)"
+            :aria-label="localize(course.title)"
             :aria-valuenow="info.percent"
             aria-valuemin="0"
             aria-valuemax="100"
@@ -80,11 +93,11 @@ function save() {
             {{ info.percent }}%
           </div>
           <router-link class="text-link course-resume" :to="course.to"
-            >{{ t('继续学习', 'Continue learning') }}<Icon name="arrow-right"
+            >{{ t('common.continueLearning') }}<Icon name="arrow-right"
           /></router-link>
         </template>
         <button v-else class="btn soft course-enroll" :disabled="saving" @click="emit('enroll', course)">
-          {{ t('立即报名', 'Enroll Now') }}<Icon name="arrow-right" />
+          {{ t('common.enrollNow') }}<Icon name="arrow-right" />
         </button>
       </div>
       <div v-else-if="'source' in course ? course.started : account.last[course.id]" class="course-track row">
@@ -97,7 +110,7 @@ function save() {
       :disabled="saving"
       class="save icon-btn"
       :aria-pressed="saved"
-      :aria-label="t('收藏课程', 'Save course') + ' ' + t(course.title)"
+      :aria-label="t('course.saveCourse') + ' ' + localize(course.title)"
       @click="save"
     >
       <Icon :name="saved ? 'bookmark-simple-fill' : 'bookmark-simple'" />

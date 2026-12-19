@@ -1,47 +1,59 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { blocked, feedback } from '../service/feedback'
-import { usePublication } from '../service/publications'
-import { account, t, toggle, notify } from '../state'
-import CommentThread from './CommentThread.vue'
-import ItemShare from './ItemShare.vue'
-import { type FeedItem, itemMap, countLikes, excerpt } from '../data/feed'
-import { dateKey } from '../data/study'
-import Dialog from './Dialog.vue'
-import Badge from './Badge.vue'
-import Gallery from './Gallery.vue'
-import RichText from './RichText.vue'
-const props = defineProps<{ item: FeedItem; comment?: boolean }>()
-const emit = defineEmits<{ close: []; tag: [name: string]; commented: [] }>()
-const card = props.item.remote
+import { computed } from 'vue';
+import { blocked, feedback } from '../service/feedback';
+import { usePublication } from '../service/publications';
+import { account, toggle, notify } from '../store';
+import { t } from '../locales';
+import CommentThread from './CommentThread.vue';
+import ItemShare from './ItemShare.vue';
+import { type FeedItem, itemMap, countLikes, excerpt } from '../data/feed';
+import { dateKey } from '../data/study';
+import Dialog from './Dialog.vue';
+import Badge from './Badge.vue';
+import Gallery from './Gallery.vue';
+import RichText from './RichText.vue';
+const props = defineProps<{ item: FeedItem; comment?: boolean }>();
+const emit = defineEmits<{ close: []; tag: [name: string]; commented: [] }>();
+const card = props.item.remote;
 const source = card
-  ? usePublication(card.id, card.kind === 'article' ? 'article' : card.kind === 'post' ? 'post' : 'work')
-  : null
-const liked = computed(() => (card ? card.preference === 1 : account.value.liked.includes(props.item.key)))
-const saved = computed(() => (card ? card.saved : account.value.saved.includes(props.item.key)))
+  ? usePublication(
+      card.id,
+      card.kind === 'article'
+        ? 'article'
+        : card.kind === 'post'
+          ? 'post'
+          : 'work',
+    )
+  : null;
+const liked = computed(() =>
+  card ? card.preference === 1 : account.value.liked.includes(props.item.key),
+);
+const saved = computed(() =>
+  card ? card.saved : account.value.saved.includes(props.item.key),
+);
 const related = computed(() =>
   card
     ? source?.detail.value?.linked || props.item.linked
     : props.item.attachment
       ? itemMap.value.get(props.item.attachment)
       : undefined,
-)
+);
 const media = computed(() =>
   source?.detail.value?.images.length
     ? source.detail.value.images
     : props.item.images.length
       ? props.item.images
       : related.value?.images || [],
-)
-const body = computed(() => source?.detail.value?.body || props.item.body)
+);
+const body = computed(() => source?.detail.value?.body || props.item.body);
 function like() {
-  if (card) return feedback(card, liked.value ? 'neutral' : 'like')
-  toggle(account.value.liked, props.item.key)
+  if (card) return feedback(card, liked.value ? 'neutral' : 'like');
+  toggle(account.value.liked, props.item.key);
 }
 function save() {
-  if (card) return feedback(card, saved.value ? 'unsave' : 'save')
-  toggle(account.value.saved, props.item.key)
-  notify(saved.value ? t('已加入收藏', 'Saved') : t('已取消收藏', 'Removed from saved'))
+  if (card) return feedback(card, saved.value ? 'unsave' : 'save');
+  toggle(account.value.saved, props.item.key);
+  notify(saved.value ? t('common.saved') : t('comment.removedFromSaved'));
 }
 </script>
 <template>
@@ -53,7 +65,7 @@ function save() {
         :images="media"
       />
       <div class="conversation">
-        <div class="discussion-scroll" tabindex="0" :aria-label="t('动态与评论', 'Post and comments')">
+        <div class="discussion-scroll" tabindex="0" :aria-label="t('comment.postAndComments')">
           <div class="byline">
             <PersonLink :id="item.person.id"
               ><Art set="people" :index="item.person.avatar" :label="item.person.name" />
@@ -64,7 +76,7 @@ function save() {
           </div>
           <h3 v-if="item.title">{{ item.title }}</h3>
           <button type="button" class="text-link" v-if="source?.error.value" @click="source.load()">
-            {{ source.error.value }} · {{ t('重试', 'Retry') }}
+            {{ source.error.value }} · {{ t('common.retry') }}
           </button>
           <p class="message-copy" v-if="item.local || card?.kind === 'post'">{{ body }}</p>
           <RichText v-else :body="body" />
@@ -73,7 +85,7 @@ function save() {
           </div>
           <router-link v-if="item.url && item.kind !== 'post'" :to="item.url" class="thread-link">
             <Icon :name="item.kind === 'story' ? 'newspaper' : 'cube'" />
-            {{ item.kind === 'story' ? t('阅读全文', 'Read the full story') : t('查看作品', 'View work') }}
+            {{ item.kind === 'story' ? t('comment.readTheFullStory') : t('comment.viewWork') }}
             <Icon name="arrow-right" />
           </router-link>
           <router-link v-if="related?.url" :to="related.url" class="thread-link">
@@ -91,7 +103,7 @@ function save() {
               :disabled="blocked(card)"
               @click="like"
             >
-              <Icon :name="liked ? 'heart-fill' : 'heart'" />{{ countLikes(item) || t('喜欢', 'Like') }}
+              <Icon :name="liked ? 'heart-fill' : 'heart'" />{{ countLikes(item) || t('common.like') }}
             </button>
             <button
               type="button"
@@ -101,7 +113,7 @@ function save() {
               @click="save"
             >
               <Icon :name="saved ? 'bookmark-simple-fill' : 'bookmark-simple'" />{{
-                saved ? t('已收藏', 'Saved') : t('收藏', 'Save')
+                saved ? t('common.bookmarked') : t('common.bookmark')
               }}
             </button>
             <ItemShare
@@ -109,7 +121,7 @@ function save() {
               :item="item"
               compact
             />
-            <small v-else>{{ t('仅本机可见', 'Local preview') }}</small>
+            <small v-else>{{ t('comment.localPreview') }}</small>
           </div>
         </div>
       </div>

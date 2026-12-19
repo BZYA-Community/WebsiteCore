@@ -155,6 +155,8 @@ class BrowserApp:
         p.evaluate("document.fonts.ready")
 
     def shot(self, p, name):
+        # Cards can be mounted but still inert beneath the list placeholder.
+        expect(p.locator(".collection[aria-busy=true], .preview-loading")).to_have_count(0)
         p.evaluate("document.fonts.ready")
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (
             "overflow",
@@ -215,6 +217,89 @@ def chromium(b, root, output):
             raise
         finally:
             browser.close()
+
+
+def workspace_check(app):
+    """Upgrade a signed-in v1 workspace, then protect a newer edit from a second tab."""
+    p = app.login("writer")
+    title = "保留这份草稿"
+    markdown = "## 研究记录\n\n<b>文本</b> 与 $x^2$"
+    uid = p.evaluate("sessionStorage.getItem('starisle.uid.v1')")
+    assert uid and int(uid) > 0
+    key = f"starisle.workspace.v1.{uid}"
+    legacy = {
+        "lang": "zh",
+        "role": "member",
+        "student": {},
+        "admin": {},
+        "labs": {},
+        "member": {
+            "articleDraft": {
+                "title": title,
+                "body": markdown,
+                "category": "note",
+                "tags": ["实验"],
+                "updated": 1700000000000,
+            },
+            "notes": {"11/1": "旧笔记"},
+            "watched": {"11/2": [[0, 12]]},
+        },
+    }
+    p.evaluate("([k, v]) => localStorage.setItem(k, JSON.stringify(v))", [key, legacy])
+    p.reload()
+    p.locator(".rail-bottom .language").click()
+    expect(p.locator("html")).to_have_attribute("lang", "en")
+    app.go(p, "write", ".write-title")
+    expect(p.locator(".write-title")).to_have_value(title)
+    expect(p.locator(".share-note")).to_contain_text("will be public")
+    body = p.locator(".write-body")
+    expect(body).to_have_value(markdown)
+    bold = p.locator('[data-key="bold"]')
+    expect(bold).to_have_attribute("title", "Bold")
+    body.press("Control+End")
+    bold.click()
+    expect(body).to_have_value(re.compile(r"\*\*.+\*\*$"))
+    p.locator('[data-key="undo"]').click()
+    expect(body).to_have_value(markdown)
+    expect(p.locator(".publish-story")).to_be_enabled()
+    app.shot(p, "writer-restored")
+    p.locator(".preview-toggle").click()
+    preview = p.locator(".draft-preview .rich-copy")
+    expect(preview.locator(".katex")).to_be_visible()
+    expect(preview).to_contain_text("<b>文本</b>")
+    expect(preview.locator("b")).to_have_count(0)
+    expect(p.locator(".draft-preview .story-tags")).to_contain_text("实验")
+    p.set_viewport_size({"width": 390, "height": 820})
+    app.shot(p, "writer-mobile-preview")
+    p.locator(".preview-toggle").click()
+    p.locator(".write-title").fill(title + " v2")
+    p.reload()
+    expect(p.locator(".write-title")).to_have_value(title + " v2")
+    expect(p.locator("html")).to_have_attribute("lang", "en")
+
+    def snapshot():
+        return p.evaluate("k => JSON.parse(localStorage.getItem(k))", key)
+
+    saved = snapshot()
+    for field in ("notes", "watched"):
+        assert saved["member"][field] == legacy["member"][field]
+    p.set_viewport_size({"width": 320, "height": 700})
+    app.shot(p, "writer-narrow")
+    p.set_viewport_size({"width": 390, "height": 820})
+    other = p.context.new_page()
+    try:
+        other.goto(ORIGIN + "/#/")
+        saved["member"]["articleDraft"]["title"] = "另一个标签页的新内容"
+        other.evaluate(
+            "([k, v]) => localStorage.setItem(k, JSON.stringify(v))", [key, saved]
+        )
+        body.fill("本页的编辑不能覆盖另一页")
+        expect(p.locator(".storage-warning")).to_be_visible()
+        expect(p.locator(".publish-story")).to_be_disabled()
+        assert snapshot() == saved
+    finally:
+        other.close()
+    app.shot(p, "writer-conflict")
 
 
 def browser_smoke(b, root, output):
@@ -711,6 +796,7 @@ def collaboration_check(b, root, output):
         app.go(reader, "members/101", ".profile-header")
         expect(reader.locator(".profile-chat")).to_have_count(0)
         app.go(writer, "projects/new?type=paper", ".write-title")
+        expect(writer.locator(".share-note")).to_contain_text("审核通过后")
         writer.locator(".write-title").fill("一组可复现的实验")
         writer.locator(".write-body").fill("## 实验设计\n请结合图 1 理解这组测试。")
         writer.locator(".credit-editor .add-member").click()

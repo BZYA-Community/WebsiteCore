@@ -1,42 +1,50 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { notify, t } from '../state'
-import { problem } from './client'
-import { type Row, decideReview, mayReview, viewReason } from './reviewing'
-import Dialog from '../components/Dialog.vue'
-const props = defineProps<{ row: Row; missing?: boolean; detail?: boolean }>()
-const emit = defineEmits<{ done: []; editing: [boolean] }>()
-const approve = ref<boolean>()
+import { ref } from 'vue';
+import { notify } from '../store';
+import { t } from '../locales';
+import { problem } from './client';
+import { type Row, decideReview, mayReview, viewReason } from './reviewing';
+import Dialog from '../components/Dialog.vue';
+const props = defineProps<{ row: Row; missing?: boolean; detail?: boolean }>();
+const emit = defineEmits<{ done: []; editing: [boolean] }>();
+const approve = ref<boolean>();
 const reason = ref(''),
   busy = ref(false),
-  error = ref('')
+  error = ref('');
 function open(yes: boolean) {
-  if (!mayReview(props.row) || (yes && props.missing)) return
-  error.value = ''
-  approve.value = yes
-  emit('editing', true)
+  if (!mayReview(props.row) || (yes && props.missing)) return;
+  error.value = '';
+  approve.value = yes;
+  emit('editing', true);
 }
 function close() {
-  if (busy.value) return
-  approve.value = undefined
-  emit('editing', false)
+  if (busy.value) return;
+  approve.value = undefined;
+  emit('editing', false);
 }
 async function commit() {
   const row = props.row,
-    yes = approve.value
-  if (yes === undefined || busy.value || !mayReview(row) || (yes ? props.missing : !reason.value.trim()))
-    return
-  error.value = ''
-  busy.value = true
+    yes = approve.value;
+  if (
+    yes === undefined ||
+    busy.value ||
+    !mayReview(row) ||
+    (yes ? props.missing : !reason.value.trim())
+  )
+    return;
+  error.value = '';
+  busy.value = true;
   try {
-    await decideReview(row, yes, reason.value)
-    approve.value = undefined
-    notify(yes ? t('审核已通过', 'Approved') : t('已拒绝，修改建议已提交', 'Rejected with feedback'))
-    emit('done')
+    await decideReview(row, yes, reason.value);
+    approve.value = undefined;
+    notify(
+      yes ? t('adminAudit.approved') : t('adminAudit.rejectedWithFeedback'),
+    );
+    emit('done');
   } catch (e) {
-    error.value = problem(e)
+    error.value = problem(e);
   } finally {
-    busy.value = false
+    busy.value = false;
   }
 }
 </script>
@@ -45,29 +53,29 @@ async function commit() {
   <template v-else>
     <div class="actions review-actions" :class="{ wide: detail }">
       <button type="button" class="btn primary approve" :disabled="missing || busy" @click="open(true)">
-        <Icon name="check" />{{ t('通过', 'Approve') }}
+        <Icon name="check" />{{ t('adminAudit.approve') }}
       </button>
       <button type="button" class="btn border reject" :disabled="busy" @click="open(false)">
-        <Icon name="arrow-u-up-left" />{{ t('拒绝并反馈', 'Reject & explain') }}
+        <Icon name="arrow-u-up-left" />{{ t('adminAudit.rejectExplain') }}
       </button>
     </div>
     <Dialog
       v-if="approve !== undefined"
-      :title="approve ? t('确认通过', 'Approve submission') : t('拒绝并给出修改建议', 'Reject with feedback')"
+      :title="approve ? t('adminAudit.approveSubmission') : t('adminAudit.rejectWithFeedback')"
       @close="close"
     >
       <form class="core-form review-confirm" @submit.prevent="commit">
         <strong v-if="row.title">{{ row.title }}</strong>
         <p v-else-if="row.text" class="snippet">{{ row.text.slice(0, 240) }}</p>
         <p class="muted" v-if="approve">
-          {{ t('确认已核对本次提交的全部内容。', 'Confirm that you have reviewed the entire submission.') }}
+          {{ t('adminAudit.confirmThatYouHaveReviewedEntireSubmission') }}
         </p>
         <label class="field">
           <span class="spread"
             >{{
               approve
-                ? t('审核意见（选填）', 'Feedback (optional)')
-                : t('拒绝原因与修改建议（必填）', 'Reason and suggested changes (required)')
+                ? t('adminAudit.feedbackOptional')
+                : t('adminAudit.reasonAndSuggestedChangesRequired')
             }}<small class="muted">{{ reason.length }} / 240</small></span
           >
           <textarea
@@ -78,28 +86,25 @@ async function commit() {
             maxlength="240"
             :placeholder="
               approve
-                ? t('可以为作者留一句话', 'Optional note for the author')
-                : t(
-                    '请指出具体问题，以及作者可以怎样修改。',
-                    'Describe the issue and how the author can fix it.',
-                  )
+                ? t('adminAudit.optionalNoteForTheAuthor')
+                : t('adminAudit.describeIssueAndHowAuthorCanFix')
             "
           />
         </label>
         <small class="muted">{{
-          t('请勿在意见中填写私人联系方式或内部信息。', 'Do not include private contacts or internal notes.')
+          t('adminAudit.doNotIncludePrivateContactsOrInternal')
         }}</small>
         <p v-if="error" role="alert">{{ error }}</p>
         <div class="actions">
           <button class="btn border" type="button" :disabled="busy" @click="close">
-            {{ t('取消', 'Cancel') }}
+            {{ t('common.cancel') }}
           </button>
           <button
             class="btn primary"
             :class="{ negative: !approve }"
             :disabled="busy || !mayReview(row) || (approve ? missing : !reason.trim())"
           >
-            {{ approve ? t('确认通过', 'Approve') : t('确认拒绝并发送建议', 'Reject with feedback') }}
+            {{ approve ? t('adminAudit.confirmApproval') : t('adminAudit.confirmRejection') }}
           </button>
         </div>
       </form>

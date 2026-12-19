@@ -1,71 +1,97 @@
 <script setup lang="ts">
-import ReportActions from '../service/ReportActions.vue'
-import { computed, ref } from 'vue'
-import { blocked, feedback } from '../service/feedback'
-import ItemShare from './ItemShare.vue'
-import { t, account, toggle } from '../state'
-import { type FeedItem, excerpt, cleanText, itemMap, countLikes, countReplies } from '../data/feed'
-import manifest from '../data/assets.json'
-import { memberPath } from '../data/profile'
-import Badge from './Badge.vue'
-const props = defineProps<{ item: FeedItem; dated?: boolean }>()
-const emit = defineEmits<{ open: [comments: boolean]; tag: [name: string] }>()
+import ReportActions from '../service/ReportActions.vue';
+import { computed, ref } from 'vue';
+import { blocked, feedback } from '../service/feedback';
+import ItemShare from './ItemShare.vue';
+import { account, toggle } from '../store';
+import { t } from '../locales';
+import {
+  type FeedItem,
+  excerpt,
+  cleanText,
+  itemMap,
+  countLikes,
+  countReplies,
+} from '../data/feed';
+import manifest from '../data/assets.json';
+import { memberPath } from '../data/profile';
+import Badge from './Badge.vue';
+const props = defineProps<{ item: FeedItem; dated?: boolean }>();
+const emit = defineEmits<{ open: [comments: boolean]; tag: [name: string] }>();
 const related = computed(
   () =>
     props.item.linked ||
-    (!props.item.remote && props.item.attachment && itemMap.value.get(props.item.attachment)),
-)
+    (!props.item.remote &&
+      props.item.attachment &&
+      itemMap.value.get(props.item.attachment)),
+);
 const media = computed(() =>
-  props.item.images.length ? props.item.images : related.value ? related.value.images : [],
-)
-const cover = computed(() => media.value[0] || '')
-const sizes: Record<string, number[]> = manifest.sizes
-const aspect = computed(() => sizes[cover.value]?.join(' / ') || '16 / 9')
+  props.item.images.length
+    ? props.item.images
+    : related.value
+      ? related.value.images
+      : [],
+);
+const cover = computed(() => media.value[0] || '');
+const sizes: Record<string, number[]> = manifest.sizes;
+const aspect = computed(() => sizes[cover.value]?.join(' / ') || '16 / 9');
 const date = computed(() => {
-  const stamp = new Date(props.item.created)
-  const now = new Date()
+  const stamp = new Date(props.item.created);
+  const now = new Date();
   if (stamp.toDateString() === now.toDateString())
-    return stamp.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
-  return stamp.toLocaleDateString(t('zh-CN', 'en-GB'), {
+    return stamp.toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  return stamp.toLocaleDateString(t('common.enGb'), {
     day: 'numeric',
     month: 'short',
     year: stamp.getFullYear() === now.getFullYear() ? undefined : 'numeric',
-  })
-})
+  });
+});
 const liked = computed(() =>
-  props.item.remote ? props.item.remote.preference === 1 : account.value.liked.includes(props.item.key),
-)
-const options = ref(false)
+  props.item.remote
+    ? props.item.remote.preference === 1
+    : account.value.liked.includes(props.item.key),
+);
+const options = ref(false);
 function like() {
-  if (props.item.remote) return feedback(props.item.remote, liked.value ? 'neutral' : 'like')
-  toggle(account.value.liked, props.item.key)
+  if (props.item.remote)
+    return feedback(props.item.remote, liked.value ? 'neutral' : 'like');
+  toggle(account.value.liked, props.item.key);
 }
 function option(action: 'save' | 'unsave' | 'neutral' | 'dislike') {
-  if (props.item.remote) void feedback(props.item.remote, action)
-  options.value = false
+  if (props.item.remote) void feedback(props.item.remote, action);
+  options.value = false;
 }
 const text = computed(() => {
-  const row = props.item
-  if (row.title) return { title: row.title, body: excerpt(row.body) }
-  const full = cleanText(row.body)
-  const [head, ...lines] = full.split(/\n+/)
-  if (!head) return { title: row.body, body: '' }
-  const question = head.match(/「([^「」]{3,32}[？?])」$/u)
-  if (question && lines.length) return { title: question[1], body: lines.join(' ') }
-  const compact = head.replace(/^【[^】]+】\s*/u, '').trim()
+  const row = props.item;
+  if (row.title) return { title: row.title, body: excerpt(row.body) };
+  const full = cleanText(row.body);
+  const [head, ...lines] = full.split(/\n+/);
+  if (!head) return { title: row.body, body: '' };
+  const question = head.match(/「([^「」]{3,32}[？?])」$/u);
+  if (question && lines.length)
+    return { title: question[1], body: lines.join(' ') };
+  const compact = head.replace(/^【[^】]+】\s*/u, '').trim();
   if (lines.length && head.length < 72)
     return {
-      title: /[\p{L}\p{N}]/u.test(compact) ? compact : head.replace(/[【】]/gu, ''),
+      title: /[\p{L}\p{N}]/u.test(compact)
+        ? compact
+        : head.replace(/[【】]/gu, ''),
       body: lines.join(' '),
-    }
+    };
   if (head.startsWith('【') && compact && head.length > 48)
-    return { title: head.slice(1, head.indexOf('】')), body: compact }
-  return { title: '', body: full }
-})
-const removed = ref(false)
-const topic = computed(() => props.item.tags[0] || '')
-const label = computed(() => text.value.title || text.value.body.slice(0, 70))
-const isResource = computed(() => ['course', 'program'].includes(props.item.kind))
+    return { title: head.slice(1, head.indexOf('】')), body: compact };
+  return { title: '', body: full };
+});
+const removed = ref(false);
+const topic = computed(() => props.item.tags[0] || '');
+const label = computed(() => text.value.title || text.value.body.slice(0, 70));
+const isResource = computed(() =>
+  ['course', 'program'].includes(props.item.kind),
+);
 </script>
 <template>
   <div class="post-wrap" v-if="!removed">
@@ -76,12 +102,12 @@ const isResource = computed(() => ['course', 'program'].includes(props.item.kind
             ><Icon :name="item.ownerCopy.audit_status === 0 ? 'clock' : 'info'" />{{ item.label }}</span
           ><time>{{ date }}</time>
         </div>
-        <p>{{ item.body || t('动态', 'Post') }}</p>
+        <p>{{ item.body || t('common.post') }}</p>
         <small class="muted">{{
           item.ownerCopy.reason ||
           (item.ownerCopy.audit_status === 0
-            ? t('仅自己可见，审核通过后公开。', 'Only you can see this until approved.')
-            : t('此动态未公开，仅自己可见。', 'Only you can see this post.'))
+            ? t('home.onlyYouCanSeeUntilApproved')
+            : t('home.onlyYouCanSeeThisPost'))
         }}</small>
       </div>
     </article>
@@ -94,8 +120,8 @@ const isResource = computed(() => ['course', 'program'].includes(props.item.kind
               item.response
                 ? item.label
                 : item.activity?.replyTo
-                  ? t('回复 @', 'Replied to @') + item.activity.replyTo
-                  : t('我的评论', 'My comment')
+                  ? t('home.repliedTo') + item.activity.replyTo
+                  : t('home.myComment')
             }}</span
           ><time>{{ date }}</time>
         </div>
@@ -158,7 +184,7 @@ const isResource = computed(() => ['course', 'program'].includes(props.item.kind
           <template v-if="!isResource">
             <button
               class="reaction like"
-              :aria-label="t('喜欢', 'Like') + ' ' + label"
+              :aria-label="t('common.like') + ' ' + label"
               :aria-pressed="liked"
               :disabled="blocked(item.remote)"
               @click="like"
@@ -167,7 +193,7 @@ const isResource = computed(() => ['course', 'program'].includes(props.item.kind
             </button>
             <button
               class="reaction comment"
-              :aria-label="t('评论', 'Comments') + ' ' + label"
+              :aria-label="t('common.comments') + ' ' + label"
               @click="emit('open', true)"
             >
               <Icon name="chat-circle" />{{ countReplies(item) || '' }}
@@ -176,7 +202,7 @@ const isResource = computed(() => ['course', 'program'].includes(props.item.kind
               v-if="item.remote"
               class="reaction card-more"
               type="button"
-              :aria-label="t('更多操作', 'More actions')"
+              :aria-label="t('home.moreActions')"
               :aria-expanded="options"
               @click="options = !options"
             >
@@ -194,7 +220,7 @@ const isResource = computed(() => ['course', 'program'].includes(props.item.kind
             @click="option(item.remote.saved ? 'unsave' : 'save')"
           >
             <Icon :name="item.remote.saved ? 'bookmark-simple-fill' : 'bookmark-simple'" />{{
-              item.remote.saved ? t('已收藏', 'Saved') : t('收藏', 'Save')
+              item.remote.saved ? t('common.bookmarked') : t('common.bookmark')
             }}
           </button>
           <ItemShare :item="item" compact />
@@ -205,7 +231,7 @@ const isResource = computed(() => ['course', 'program'].includes(props.item.kind
             @click="option(item.remote.preference === -1 ? 'neutral' : 'dislike')"
           >
             <Icon :name="item.remote.preference === -1 ? 'thumbs-down-fill' : 'thumbs-down'" />{{
-              item.remote.preference === -1 ? t('恢复推荐', 'Restore') : t('不感兴趣', 'Show less')
+              item.remote.preference === -1 ? t('home.restore') : t('home.showLess')
             }}
           </button>
         </div>

@@ -1,20 +1,32 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { type Pair, words } from '../state'
-import MarkdownField from './MarkdownField.vue'
+import { computed } from 'vue';
+import { type Pair, words } from '../store';
+
+import MarkdownField from './MarkdownField.vue';
 const props = withDefaults(
-  defineProps<{ label: string; locale: 0 | 1; rows?: number; max?: number; markdown?: boolean }>(),
-  { max: 120 },
-)
-const model = defineModel<Pair>()
+  defineProps<{
+    label: string;
+    locale: 0 | 1;
+    rows?: number;
+    max?: number;
+    markdown?: boolean;
+  }>(),
+  { max: 120, rows: undefined },
+);
+const model = defineModel<Pair>();
 const value = computed({
   get: () => model.value?.[props.locale] || '',
   set: (text: string | undefined) => {
-    const pair = model.value || words('', '')
-    model.value = props.locale === 0 ? words(text || '', pair[1]) : words(pair[0], text || '')
+    const pair = model.value || words('', '');
+    model.value =
+      props.locale === 0
+        ? words(text || '', pair[1])
+        : words(pair[0], text || '');
   },
-})
-const fallback = computed(() => model.value?.[1 - props.locale]?.slice(0, 90) || '')
+});
+const fallback = computed(
+  () => model.value?.[1 - props.locale]?.slice(0, 90) || '',
+);
 </script>
 <template>
   <MarkdownField

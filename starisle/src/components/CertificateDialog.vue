@@ -1,29 +1,26 @@
 <script setup lang="ts">
-import { type Certificate } from '../data/config'
-import { t } from '../state'
-import Dialog from './Dialog.vue'
-import CertificateSheet from './CertificateSheet.vue'
-defineProps<{ record: Certificate }>()
-defineEmits<{ close: [] }>()
+import { type Certificate } from '../data/config';
+import { t } from '../locales';
+import Dialog from './Dialog.vue';
+import CertificateSheet from './CertificateSheet.vue';
+defineProps<{ record: Certificate }>();
+defineEmits<{ close: [] }>();
 function print() {
-  window.print()
+  window.print();
 }
 </script>
 <template>
-  <Dialog :title="t('结业证书', 'Certificate')" @close="$emit('close')">
+  <Dialog :title="t('course.certificate')" @close="$emit('close')">
     <div class="certificate-view">
       <CertificateSheet :record="record" />
       <div class="certificate-buttons spread">
         <p>
           {{
-            t(
-              '仅用于本地展示，不代表学院正式认证。',
-              'For this local demo only. No institutional accreditation.',
-            )
+            t('course.localDemoOnlyNoInstitutionalAccreditation')
           }}
         </p>
         <button class="btn primary" @click="print">
-          <Icon name="printer" />{{ t('打印或存为 PDF', 'Print or save as PDF') }}
+          <Icon name="printer" />{{ t('course.printOrSaveAsPdf') }}
         </button>
       </div>
     </div>

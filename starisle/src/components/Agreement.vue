@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { policies, references, version } from '../data/agreements'
-import { t } from '../state'
-const props = defineProps<{ initial?: string }>()
-const selected = ref(props.initial || 'terms')
+import { computed, ref, watch } from 'vue';
+import { policies, references, version } from '../data/agreements';
+import { localize } from '../store';
+import { t } from '../locales';
+const props = defineProps<{ initial?: string }>();
+const selected = ref(props.initial || 'terms');
 watch(
   () => props.initial,
   (id) => (selected.value = id || 'terms'),
-)
-const policy = computed(() => policies.find((p) => p.id === selected.value) || policies[0])
+);
+const policy = computed(
+  () => policies.find((p) => p.id === selected.value) || policies[0],
+);
 </script>
 <template>
   <section class="policies">
@@ -21,23 +24,23 @@ const policy = computed(() => policies.find((p) => p.id === selected.value) || p
         @click="selected = p.id"
         type="button"
       >
-        {{ t(p.name) }}
+        {{ localize(p.name) }}
       </button>
     </div>
     <div class="legal-version">
       {{
-        t('星屿社区规则', 'Starisle community rules')
+        t('auth.starisleCommunityRules')
       }}
       · {{ version }}
     </div>
     <section v-for="(section, i) in policy.sections" :key="i">
-      <h3>{{ i + 1 }}. {{ t(section.heading) }}</h3>
-      <p>{{ t(section.body) }}</p>
+      <h3>{{ i + 1 }}. {{ localize(section.heading) }}</h3>
+      <p>{{ localize(section.body) }}</p>
     </section>
     <details>
-      <summary>{{ t('相关法律法规与说明', 'Legal references (Chinese)') }}</summary>
+      <summary>{{ t('auth.legalReferencesChinese') }}</summary>
       <a v-for="[zh, en, url] of references" :key="url" :href="url" target="_blank" rel="noopener noreferrer"
-        >{{ t(zh, en) }} <Icon name="arrow-up-right"
+        >{{ localize([zh, en]) }} <Icon name="arrow-up-right"
       /></a>
     </details>
   </section>

@@ -1,28 +1,32 @@
 <script setup lang="ts">
-import { sameOriginMedia } from '../service/env'
-import { computed, ref, watch } from 'vue'
-import { useAsset } from '../data/attachments'
-import manifest from '../data/assets.json'
+import { sameOriginMedia } from '../service/env';
+import { computed, ref, watch } from 'vue';
+import { useAsset } from '../data/attachments';
+import manifest from '../data/assets.json';
 const props = defineProps<{
-  set: 'courses' | 'community' | 'people' | 'editorial'
-  index: string | number
-  alt?: string
-  label?: string
-}>()
+  set: 'courses' | 'community' | 'people' | 'editorial';
+  index: string | number;
+  alt?: string;
+  label?: string;
+}>();
 const upload = useAsset(() =>
-  typeof props.index === 'string' && props.index.startsWith('upload:') ? props.index.slice(7) : undefined,
-)
+  typeof props.index === 'string' && props.index.startsWith('upload:')
+    ? props.index.slice(7)
+    : undefined,
+);
 const source = computed(() =>
   typeof props.index === 'string' && Object.hasOwn(manifest.sha256, props.index)
     ? './art/' + props.index
     : upload.url.value || sameOriginMedia(props.index),
-)
-const ready = ref(false)
-const failed = ref(false)
-const initials = computed(() => Array.from((props.label || '').trim())[0]?.toUpperCase() || '')
+);
+const ready = ref(false);
+const failed = ref(false);
+const initials = computed(
+  () => Array.from((props.label || '').trim())[0]?.toUpperCase() || '',
+);
 watch(source, () => {
-  ready.value = failed.value = false
-})
+  ready.value = failed.value = false;
+});
 </script>
 <template>
   <span

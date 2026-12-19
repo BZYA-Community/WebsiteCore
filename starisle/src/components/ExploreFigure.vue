@@ -1,161 +1,195 @@
 <script setup lang="ts">
-import { computed, watch, ref, onMounted, onBeforeUnmount } from 'vue'
-import { t, prefersReducedMotion } from '../state'
-const props = defineProps<{ active: number; paused: boolean }>()
+import { computed, watch, ref, onMounted, onBeforeUnmount } from 'vue';
+import { prefersReducedMotion } from '../store';
+import { t } from '../locales';
+const props = defineProps<{ active: number; paused: boolean }>();
 // Each illustration has an independent click state. Pointer input is optional, so the
 // same controls work as discrete switches with a keyboard or reduced motion.
-const opened = ref([false, false, false])
-const over = ref(false)
-const pinned = computed(() => opened.value[props.active])
+const opened = ref([false, false, false]);
+const over = ref(false);
+const pinned = computed(() => opened.value[props.active]);
 const label = computed(
   () =>
     [
-      t('翻动书页', 'Turn the page'),
-      t('拆分或拼合方块', 'Explode or assemble the blocks'),
-      t('转动地球', 'Rotate the globe'),
+      t('landing.turnThePage'),
+      t('landing.explodeOrAssembleTheBlocks'),
+      t('landing.rotateTheGlobe'),
     ][props.active],
-)
+);
 // Keep high-frequency pointer input out of Vue's render cycle. Cache the SVG
 // elements, read geometry once per entry, then write only the active scene.
-const root = ref<HTMLButtonElement>()
-let observer: IntersectionObserver | undefined
-let visible = true
+const root = ref<HTMLButtonElement>();
+let observer: IntersectionObserver | undefined;
+let visible = true;
 function syncVisibility() {
-  if (!root.value) return
-  const idle = !visible || document.hidden
-  root.value.classList.toggle('offstage', idle)
+  if (!root.value) return;
+  const idle = !visible || document.hidden;
+  root.value.classList.toggle('offstage', idle);
   if (idle) {
-    cancelAnimationFrame(frame)
-    frame = last = 0
-    over.value = false
-    targetX = targetY = 0
-    resetBounds()
-  } else schedule()
+    cancelAnimationFrame(frame);
+    frame = last = 0;
+    over.value = false;
+    targetX = targetY = 0;
+    resetBounds();
+  } else schedule();
 }
-let rect: DOMRect | undefined
+let rect: DOMRect | undefined;
 let px = 0,
   py = 0,
   targetX = 0,
   targetY = 0,
   mix = 0,
-  progress = 0
+  progress = 0;
 let frame = 0,
-  last = 0
-let sheet: SVGGElement | null, book: SVGGElement | null, routes: SVGGElement | null
-let meridians: SVGGElement | null, satellite: SVGGElement | null
-let cells: SVGGElement[] = []
-const bound = (value: number) => Math.max(-1, Math.min(1, value))
+  last = 0;
+let turningPage: SVGGElement | null,
+  book: SVGGElement | null,
+  routes: SVGGElement | null;
+let meridians: SVGGElement | null, satellite: SVGGElement | null;
+let cells: SVGGElement[] = [];
+const bound = (value: number) => Math.max(-1, Math.min(1, value));
 function aim(event: PointerEvent) {
-  if (props.paused || event.pointerType === 'touch' || prefersReducedMotion() || !root.value) return
-  rect ??= root.value.getBoundingClientRect()
-  if (!rect.width || !rect.height) return
-  targetX = bound(((event.clientX - rect.left) / rect.width - 0.5) * 2.45)
-  targetY = bound(((event.clientY - rect.top) / rect.height - 0.5) * 2.25)
-  over.value = true
-  schedule()
+  if (
+    props.paused ||
+    event.pointerType === 'touch' ||
+    prefersReducedMotion() ||
+    !root.value
+  )
+    return;
+  rect ??= root.value.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  targetX = bound(((event.clientX - rect.left) / rect.width - 0.5) * 2.45);
+  targetY = bound(((event.clientY - rect.top) / rect.height - 0.5) * 2.25);
+  over.value = true;
+  schedule();
 }
 function resetBounds() {
-  rect = undefined
+  rect = undefined;
 }
 function leave() {
-  resetBounds()
-  over.value = false
-  targetX = targetY = 0
-  schedule()
+  resetBounds();
+  over.value = false;
+  targetX = targetY = 0;
+  schedule();
 }
 function schedule() {
-  if (!frame && root.value && visible && !document.hidden) frame = requestAnimationFrame(draw)
+  if (!frame && root.value && visible && !document.hidden)
+    frame = requestAnimationFrame(draw);
 }
 function draw(now: number) {
-  frame = 0
-  const still = props.paused || prefersReducedMotion()
-  const dt = last ? Math.min(65, now - last) : 16
-  last = now
-  const damp = still ? 1 : 1 - Math.exp(-dt / (over.value ? 55 : 96))
-  const goal = over.value ? 1 : 0
-  const pinnedGoal = pinned.value ? 1 : 0
-  px += (targetX - px) * damp
-  py += (targetY - py) * damp
-  mix += (goal - mix) * damp
-  progress += (pinnedGoal - progress) * (still ? 1 : 1 - Math.exp(-dt / 107))
-  if (props.active === 0 && sheet && book) {
+  frame = 0;
+  const still = props.paused || prefersReducedMotion();
+  const dt = last ? Math.min(65, now - last) : 16;
+  last = now;
+  const damp = still ? 1 : 1 - Math.exp(-dt / (over.value ? 55 : 96));
+  const goal = over.value ? 1 : 0;
+  const pinnedGoal = pinned.value ? 1 : 0;
+  px += (targetX - px) * damp;
+  py += (targetY - py) * damp;
+  mix += (goal - mix) * damp;
+  progress += (pinnedGoal - progress) * (still ? 1 : 1 - Math.exp(-dt / 107));
+  if (props.active === 0 && turningPage && book) {
     // A page hinges at the spine. The other leaves move as one layer.
-    const fraction = Math.max(0.006, Math.min(0.994, 0.006 + mix * 0.41 - px * 0.38))
-    const turn = Math.cos(Math.PI * (fraction + (1 - fraction * 2) * progress))
-    sheet.style.transform = 'scaleX(' + turn + ') skewY(' + (1 - turn * turn) * 19 + 'deg)'
-    sheet.style.opacity = String(Math.min(1, Math.max(progress, mix) * 2))
-    book.style.transform = 'rotate(' + px * 3 + 'deg) translateY(' + py * 7 + 'px)'
+    const fraction = Math.max(
+      0.006,
+      Math.min(0.994, 0.006 + mix * 0.41 - px * 0.38),
+    );
+    const turn = Math.cos(Math.PI * (fraction + (1 - fraction * 2) * progress));
+    turningPage.style.transform =
+      'scaleX(' + turn + ') skewY(' + (1 - turn * turn) * 19 + 'deg)';
+    turningPage.style.opacity = String(
+      Math.min(1, Math.max(progress, mix) * 2),
+    );
+    book.style.transform =
+      'rotate(' + px * 3 + 'deg) translateY(' + py * 7 + 'px)';
   } else if (props.active === 1) {
-    const spread = 0.4 * mix + progress * (1 - 0.4 * mix)
+    const spread = 0.4 * mix + progress * (1 - 0.4 * mix);
     cells.forEach((cell, i) => {
       const b = blocks[i],
         dx = b.i - b.j,
         dy = b.i + b.j - 2,
-        dz = b.k - 1
-      const x = dx * 26 * spread + px * dz * 28
-      const y = (dy * 9 - dz * 30) * spread + py * dx * 12
-      cell.style.transform = 'translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px)'
-    })
+        dz = b.k - 1;
+      const x = dx * 26 * spread + px * dz * 28;
+      const y = (dy * 9 - dz * 30) * spread + py * dx * 12;
+      cell.style.transform =
+        'translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px)';
+    });
   } else if (props.active === 2 && satellite && meridians && routes) {
-    const angle = progress * Math.PI + 0.31 + px * 2.4
+    const angle = progress * Math.PI + 0.31 + px * 2.4;
     satellite.style.transform =
-      'translate(' + (310 + 251 * Math.cos(angle)) + 'px,' + (205 + 68 * Math.sin(angle)) + 'px)'
+      'translate(' +
+      (310 + 251 * Math.cos(angle)) +
+      'px,' +
+      (205 + 68 * Math.sin(angle)) +
+      'px)';
     meridians.style.transform =
-      'rotate(' + (19 + progress * 48 + px * 32) + 'deg) scaleY(' + (1 - py * py * 0.09) + ')'
-    routes.style.transform = 'rotate(' + (-px * 28 + progress * 36) + 'deg) translateY(' + py * 13 + 'px)'
+      'rotate(' +
+      (19 + progress * 48 + px * 32) +
+      'deg) scaleY(' +
+      (1 - py * py * 0.09) +
+      ')';
+    routes.style.transform =
+      'rotate(' +
+      (-px * 28 + progress * 36) +
+      'deg) translateY(' +
+      py * 13 +
+      'px)';
   }
   const delta =
-    Math.abs(targetX - px) + Math.abs(targetY - py) + Math.abs(mix - goal) + Math.abs(pinnedGoal - progress)
-  if (delta > 0.001) schedule()
-  else last = 0
+    Math.abs(targetX - px) +
+    Math.abs(targetY - py) +
+    Math.abs(mix - goal) +
+    Math.abs(pinnedGoal - progress);
+  if (delta > 0.001) schedule();
+  else last = 0;
 }
 watch(
   () => props.active,
   () => {
-    px = py = mix = 0
-    progress = pinned.value ? 1 : 0
-    leave()
+    px = py = mix = 0;
+    progress = pinned.value ? 1 : 0;
+    leave();
   },
   { flush: 'post' },
-)
-watch(() => props.paused, leave)
-watch(pinned, schedule)
+);
+watch(() => props.paused, leave);
+watch(pinned, schedule);
 onMounted(() => {
-  const el = root.value!
-  sheet = el.querySelector('.turning-page')
-  book = el.querySelector('.book')
-  meridians = el.querySelector('.meridians')
-  satellite = el.querySelector('.satellite')
-  routes = el.querySelector('.flight-routes')
-  cells = Array.from(el.querySelectorAll('.cell'))
+  const el = root.value!;
+  turningPage = el.querySelector('.turning-page');
+  book = el.querySelector('.book');
+  meridians = el.querySelector('.meridians');
+  satellite = el.querySelector('.satellite');
+  routes = el.querySelector('.flight-routes');
+  cells = Array.from(el.querySelectorAll('.cell'));
   observer = new IntersectionObserver(
     ([entry]) => {
-      visible = entry.isIntersecting
-      syncVisibility()
+      visible = entry.isIntersecting;
+      syncVisibility();
     },
     { rootMargin: '80px' },
-  )
-  observer.observe(el)
-  document.addEventListener('visibilitychange', syncVisibility)
-  window.addEventListener('resize', resetBounds, { passive: true })
-  window.addEventListener('scroll', resetBounds, { passive: true })
-  schedule()
-})
+  );
+  observer.observe(el);
+  document.addEventListener('visibilitychange', syncVisibility);
+  window.addEventListener('resize', resetBounds, { passive: true });
+  window.addEventListener('scroll', resetBounds, { passive: true });
+  schedule();
+});
 onBeforeUnmount(() => {
-  cancelAnimationFrame(frame)
-  observer?.disconnect()
-  document.removeEventListener('visibilitychange', syncVisibility)
-  window.removeEventListener('resize', resetBounds)
-  window.removeEventListener('scroll', resetBounds)
-})
+  cancelAnimationFrame(frame);
+  observer?.disconnect();
+  document.removeEventListener('visibilitychange', syncVisibility);
+  window.removeEventListener('resize', resetBounds);
+  window.removeEventListener('scroll', resetBounds);
+});
 
 // The two halves share a spine, so every sheet fans out from the binding.
 function page(level: number) {
-  const n = level / 13
+  const n = level / 13;
   const x = 66 + 64 * n,
     y = 278 - 129 * n,
     top = 142 - 87 * n,
-    far = x + 43 - 13 * n
+    far = x + 43 - 13 * n;
   const nearEdge =
     'M310 ' +
     (330 - 27 * n) +
@@ -170,7 +204,7 @@ function page(level: number) {
     ' ' +
     x +
     ' ' +
-    y
+    y;
   const farEdge =
     'L ' +
     far +
@@ -183,12 +217,12 @@ function page(level: number) {
     ' 265 ' +
     (145 - 40 * n) +
     ' 310 ' +
-    (185 - 17 * n)
-  return { shape: nearEdge + ' ' + farEdge + ' Z', rim: nearEdge, level }
+    (185 - 17 * n);
+  return { shape: nearEdge + ' ' + farEdge + ' Z', rim: nearEdge, level };
 }
-const pages = Array.from({ length: 14 }, (_, n) => page(n))
+const pages = Array.from({ length: 14 }, (_, n) => page(n));
 const lines = Array.from({ length: 9 }, (_, i) => {
-  const n = i / 9
+  const n = i / 9;
   return (
     'M' +
     (178 - n * 21) +
@@ -200,13 +234,13 @@ const lines = Array.from({ length: 9 }, (_, i) => {
     (100 + n * 99) +
     ' 283 ' +
     (157 + n * 115)
-  )
-})
+  );
+});
 // A back-to-front ordering makes the solid faces occlude the edges behind them.
 const blocks = Array.from({ length: 27 }, (_, n) => {
   const i = n % 3,
     j = Math.floor(n / 3) % 3,
-    k = Math.floor(n / 9)
+    k = Math.floor(n / 9);
   return {
     i,
     j,
@@ -214,14 +248,26 @@ const blocks = Array.from({ length: 27 }, (_, n) => {
     x: 310 + (i - j) * 58,
     y: 186 + (i + j) * 28 - k * 65,
     accent: i === 2 && j === 1 && k === 2,
-  }
-}).sort((a, b) => a.k - b.k || a.i + a.j - b.i - b.j)
+  };
+}).sort((a, b) => a.k - b.k || a.i + a.j - b.i - b.j);
 const parallels = Array.from({ length: 11 }, (_, i) => {
   const angle = ((i - 5) * Math.PI) / 12,
     dy = Math.sin(angle) * 144,
-    dx = Math.cos(angle) * 144
-  return 'M' + (310 - dx) + ' ' + (205 + dy) + ' q' + dx + ' ' + dx * 0.27 + ' ' + 2 * dx + ' 0'
-})
+    dx = Math.cos(angle) * 144;
+  return (
+    'M' +
+    (310 - dx) +
+    ' ' +
+    (205 + dy) +
+    ' q' +
+    dx +
+    ' ' +
+    dx * 0.27 +
+    ' ' +
+    2 * dx +
+    ' 0'
+  );
+});
 const stars = [
   [69, 110],
   [137, 328],
@@ -243,19 +289,19 @@ const stars = [
   [209, 116],
   [433, 81],
   [374, 353],
-]
+];
 const glints = [
   [125, 79],
   [518, 141],
   [463, 346],
   [83, 302],
-]
+];
 const paths = [
   { d: 'M193 227 Q 228 71 346 153', end: [346, 153] },
   { d: 'M346 153 Q 290 158 283 300', end: [283, 300] },
   { d: 'M283 300 Q 412 143 437 199', end: [437, 199] },
   { d: 'M437 199 Q 335 95 193 227', end: [193, 227] },
-]
+];
 </script>
 <template>
   <button

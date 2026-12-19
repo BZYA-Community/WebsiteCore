@@ -1,33 +1,44 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
-import { t, prefersReducedMotion } from '../state'
-const expanded = ref(false)
-const showMore = ref(false)
-const props = defineProps<{ full?: boolean }>()
-const panel = ref<HTMLElement>()
+import { nextTick, ref, watch } from 'vue';
+import { prefersReducedMotion } from '../store';
+import { t } from '../locales';
+const expanded = ref(false);
+const showMore = ref(false);
+const props = defineProps<{ full?: boolean }>();
+const panel = ref<HTMLElement>();
 // Animate the same three groups into the wider dashboard without stretching the text.
 watch(
   () => props.full,
   async (full) => {
-    const el = panel.value
-    if (!el || prefersReducedMotion() || typeof el.animate !== 'function') return
-    const groups = Array.from(el.querySelectorAll<HTMLElement>('.status-section'))
-    for (const node of [el, ...groups]) node.getAnimations().forEach((a) => a.cancel())
-    const before = el.getBoundingClientRect()
-    await nextTick()
-    if (props.full !== full || !el.isConnected) return
-    const after = el.getBoundingClientRect()
-    if (!after.width) return
-    const slide = full && before.width ? Math.max(0, after.width - before.width) : 0
-    const ease = 'cubic-bezier(.18,.75,.22,1)'
+    const el = panel.value;
+    if (!el || prefersReducedMotion() || typeof el.animate !== 'function')
+      return;
+    const groups = Array.from(
+      el.querySelectorAll<HTMLElement>('.status-section'),
+    );
+    for (const node of [el, ...groups])
+      node.getAnimations().forEach((a) => a.cancel());
+    const before = el.getBoundingClientRect();
+    await nextTick();
+    if (props.full !== full || !el.isConnected) return;
+    const after = el.getBoundingClientRect();
+    if (!after.width) return;
+    const slide =
+      full && before.width ? Math.max(0, after.width - before.width) : 0;
+    const ease = 'cubic-bezier(.18,.75,.22,1)';
     if (slide > 0) {
       el.animate(
-        [{ clipPath: 'inset(0 0 0 ' + slide + 'px round 15px)' }, { clipPath: 'inset(0 round 15px)' }],
+        [
+          { clipPath: 'inset(0 0 0 ' + slide + 'px round 15px)' },
+          { clipPath: 'inset(0 round 15px)' },
+        ],
         { duration: 460, easing: ease },
-      )
+      );
     }
     groups.forEach((group, i) => {
-      const offset = slide ? Math.max(0, before.left - group.getBoundingClientRect().left) : 0
+      const offset = slide
+        ? Math.max(0, before.left - group.getBoundingClientRect().left)
+        : 0;
       group.animate(
         [
           {
@@ -36,22 +47,27 @@ watch(
           },
           { transform: 'translate(0,0)', opacity: 1 },
         ],
-        { duration: full ? 460 : 260, delay: full ? i * 42 : 0, easing: ease, fill: 'backwards' },
-      )
-    })
+        {
+          duration: full ? 460 : 260,
+          delay: full ? i * 42 : 0,
+          easing: ease,
+          fill: 'backwards',
+        },
+      );
+    });
   },
-)
+);
 </script>
 <template>
   <aside
     class="status-rail"
     :class="{ expanded: expanded || full, wide: full, 'show-more': showMore }"
-    :aria-label="t('我的状态', 'My status')"
+    :aria-label="t('home.myStatus')"
   >
     <div v-if="!full" class="status-mobile">
       <slot v-if="!expanded" name="mobile" />
       <button class="text-link" :aria-expanded="expanded" @click="expanded = !expanded">
-        {{ t('我的状态', 'My status') }}<Icon :name="expanded ? 'caret-up' : 'caret-down'" />
+        {{ t('home.myStatus') }}<Icon :name="expanded ? 'caret-up' : 'caret-down'" />
       </button>
     </div>
     <div class="status-panel" ref="panel">
@@ -63,7 +79,7 @@ watch(
           :aria-expanded="showMore"
           @click="showMore = !showMore"
         >
-          {{ t('学习与日程', 'Learning & schedule') }}<Icon :name="showMore ? 'caret-up' : 'caret-down'" />
+          {{ t('home.learningSchedule') }}<Icon :name="showMore ? 'caret-up' : 'caret-down'" />
         </button>
       </div>
       <div class="status-section status-learning">

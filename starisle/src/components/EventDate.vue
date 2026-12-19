@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { t } from '../state'
-import { calendarDate, type Program } from '../data/programs'
-const props = defineProps<{ entry: Program }>()
-const date = computed(() => calendarDate(props.entry.starts))
+import { computed } from 'vue';
+import { localize } from '../store';
+import { t } from '../locales';
+import { calendarDate, type Program } from '../data/programs';
+const props = defineProps<{ entry: Program }>();
+const date = computed(() => calendarDate(props.entry.starts));
 </script>
 <template>
   <div class="event-date" :class="'event-' + entry.kind" aria-hidden="true">
     <small
-      >{{ entry.record ? t('回顾发布', 'PUBLISHED') : date.slice(0, 4) }} <span> / </span>
-      {{ entry.record ? date.slice(0, 4) : t(entry.format) }}</small
+      >{{ entry.record ? t('common.published') : date.slice(0, 4) }} <span> / </span>
+      {{ entry.record ? date.slice(0, 4) : localize(entry.format) }}</small
     >
     <strong>{{ date.slice(5, 7) }}<span>.</span>{{ date.slice(-2) }}</strong>
     <div><i v-for="n in 10" :key="n" :style="{ '--n': n }" /></div>

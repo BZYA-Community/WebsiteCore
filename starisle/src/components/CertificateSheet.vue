@@ -1,18 +1,28 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { t } from '../state'
-import { type Certificate } from '../data/config'
-import { useAsset } from '../data/attachments'
-import Mark from '../brand/brand-mark.vue'
-const props = defineProps<{ record: Certificate }>()
+import { computed } from 'vue';
+import { localize } from '../store';
+import { t } from '../locales';
+import { type Certificate } from '../data/config';
+import { useAsset } from '../data/attachments';
+import Mark from '../brand/brand-mark.vue';
+const props = defineProps<{ record: Certificate }>();
 const compact = computed(() => {
-  const r = props.record
-  return [r.template.title, r.holder, r.course, r.template.message, r.template.issuer].some((pair, i) => {
-    const size = Array.from(t(pair)).reduce((sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 1 : 0.58), 0)
-    return size > [16, 17, 28, 40, 29][i]
-  })
-})
-const { url } = useAsset(() => props.record.template.background?.id)
+  const r = props.record;
+  return [
+    r.template.title,
+    r.holder,
+    r.course,
+    r.template.message,
+    r.template.issuer,
+  ].some((pair, i) => {
+    const size = Array.from(localize(pair)).reduce(
+      (sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 1 : 0.58),
+      0,
+    );
+    return size > [16, 17, 28, 40, 29][i];
+  });
+});
+const { url } = useAsset(() => props.record.template.background?.id);
 </script>
 <template>
   <article class="certificate-sheet" :class="[record.template.accent, { condensed: compact }]">
@@ -20,23 +30,23 @@ const { url } = useAsset(() => props.record.template.background?.id)
       <img v-if="url" :src="url" alt="" />
       <header>
         <div><Mark /> Starisle</div>
-        <span>{{ t('本机预览', 'LOCAL PREVIEW') }}</span>
+        <span>{{ t('course.localPreview') }}</span>
       </header>
       <div class="certificate-center">
         <Icon name="certificate" />
-        <h2>{{ t(record.template.title) }}</h2>
-        <strong>{{ t(record.holder) }}</strong>
-        <p>{{ t(record.template.message) }}</p>
-        <h3>{{ t(record.course) }}</h3>
+        <h2>{{ localize(record.template.title) }}</h2>
+        <strong>{{ localize(record.holder) }}</strong>
+        <p>{{ localize(record.template.message) }}</p>
+        <h3>{{ localize(record.course) }}</h3>
       </div>
       <footer>
         <div>
-          <strong>{{ t(record.template.issuer) }}</strong
+          <strong>{{ localize(record.template.issuer) }}</strong
           ><small>{{ record.date }}</small>
         </div>
         <div>
           <strong v-if="record.score !== undefined"
-            >{{ t('测验成绩', 'Quiz score') }} {{ record.score }}%</strong
+            >{{ t('course.quizScore') }} {{ record.score }}%</strong
           ><small>{{ record.code }}</small>
         </div>
       </footer>

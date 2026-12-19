@@ -1,7 +1,13 @@
-import { words as w, type Pair } from '../state'
-import type { Question, Quiz, Template } from './config'
-function q(prompt: Pair, options: Pair[], answer: number, explanation: Pair): Question {
-  return { prompt, options, answer, explanation }
+import { words as w, type Pair } from '../store';
+
+import type { Question, Quiz, Template } from './config';
+function q(
+  prompt: Pair,
+  options: Pair[],
+  answer: number,
+  explanation: Pair,
+): Question {
+  return { prompt, options, answer, explanation };
 }
 const bank: Record<number, Question[]> = {
   1: [
@@ -18,8 +24,15 @@ const bank: Record<number, Question[]> = {
       ),
     ),
     q(
-      w('阈值为 1.0 时，哪种情况会亮灯？', 'With a threshold of 1.0, when will the lamp switch on?'),
-      [w('天黑，且有人经过', 'Dark with motion'), w('只有天黑', 'Dark only'), w('只有人经过', 'Motion only')],
+      w(
+        '阈值为 1.0 时，哪种情况会亮灯？',
+        'With a threshold of 1.0, when will the lamp switch on?',
+      ),
+      [
+        w('天黑，且有人经过', 'Dark with motion'),
+        w('只有天黑', 'Dark only'),
+        w('只有人经过', 'Motion only'),
+      ],
       0,
       w(
         '单个信号都低于 1.0，两个同时出现才能达到阈值。',
@@ -64,7 +77,10 @@ const bank: Record<number, Question[]> = {
         w('把传感器关掉', 'Turn off the sensor'),
       ],
       1,
-      w('反馈控制每一步都要重新测量。', 'Feedback control needs a new measurement each step.'),
+      w(
+        '反馈控制每一步都要重新测量。',
+        'Feedback control needs a new measurement each step.',
+      ),
     ),
   ],
   3: [
@@ -79,7 +95,10 @@ const bank: Record<number, Question[]> = {
         w('保留周次并检索对应片段', 'Retain dates and retrieve the right week'),
       ],
       2,
-      w('日期和标题能帮助检索定位到正确材料。', 'Dates and titles help retrieve the right passages.'),
+      w(
+        '日期和标题能帮助检索定位到正确材料。',
+        'Dates and titles help retrieve the right passages.',
+      ),
     ),
     q(
       w(
@@ -97,7 +116,10 @@ const bank: Record<number, Question[]> = {
   ],
   4: [
     q(
-      w('要理解「拿那个杯子」，哪两种信息适合一起使用？', 'Which signals help interpret “pick up that cup”?'),
+      w(
+        '要理解「拿那个杯子」，哪两种信息适合一起使用？',
+        'Which signals help interpret “pick up that cup”?',
+      ),
       [
         w('电量和时间', 'Battery and time'),
         w('语言和手指方向', 'Speech and pointing direction'),
@@ -107,7 +129,10 @@ const bank: Record<number, Question[]> = {
       w('把语言与视觉线索对齐才能缩小范围。', 'Align speech with visual cues.'),
     ),
     q(
-      w('两个候选物体都符合要求时，先做什么？', 'Two objects still match. What comes first?'),
+      w(
+        '两个候选物体都符合要求时，先做什么？',
+        'Two objects still match. What comes first?',
+      ),
       [
         w('同时抓取', 'Grab both'),
         w('随机选择', 'Pick randomly'),
@@ -119,17 +144,26 @@ const bank: Record<number, Question[]> = {
   ],
   5: [
     q(
-      w('只有一个周末，鸟鸣识别项目最好先验证什么？', 'What should a weekend birdsong project test first?'),
+      w(
+        '只有一个周末，鸟鸣识别项目最好先验证什么？',
+        'What should a weekend birdsong project test first?',
+      ),
       [
         w('能否区分三种常见鸟叫', 'Can it recognize three common calls?'),
         w('完整的社交系统', 'A social network'),
         w('全球鸟类地图', 'A global bird map'),
       ],
       0,
-      w('先验证最关键的识别步骤。', 'Validate the essential recognition task first.'),
+      w(
+        '先验证最关键的识别步骤。',
+        'Validate the essential recognition task first.',
+      ),
     ),
     q(
-      w('怎样检验原型能否用于新场景？', 'How can you check the prototype in a new setting?'),
+      w(
+        '怎样检验原型能否用于新场景？',
+        'How can you check the prototype in a new setting?',
+      ),
       [
         w('反复播放训练片段', 'Replay training audio'),
         w('用新录音试用并记录失败', 'Use new recordings and log failures'),
@@ -141,38 +175,60 @@ const bank: Record<number, Question[]> = {
   ],
   6: [
     q(
-      w('五分钟路演的开场应该让听众了解什么？', 'What should the opening of a five-minute demo explain?'),
+      w(
+        '五分钟路演的开场应该让听众了解什么？',
+        'What should the opening of a five-minute demo explain?',
+      ),
       [
         w('所有依赖版本', 'All dependency versions'),
         w('谁遇到了什么问题', 'Who has what problem'),
         w('每一行代码', 'Every line of code'),
       ],
       1,
-      w('具体场景帮助听众理解项目的用途。', 'A concrete situation explains why the work matters.'),
+      w(
+        '具体场景帮助听众理解项目的用途。',
+        'A concrete situation explains why the work matters.',
+      ),
     ),
     q(
       w('怎样让结论更可信？', 'What makes the conclusion more credible?'),
       [
         w('回避失败', 'Omit failures'),
         w('只讲目标', 'Talk only about goals'),
-        w('说明测试范围、结果和限制', 'Describe tests, results and limitations'),
+        w(
+          '说明测试范围、结果和限制',
+          'Describe tests, results and limitations',
+        ),
       ],
       2,
-      w('用证据说明已经验证了什么。', 'Evidence makes the scope of validation clear.'),
+      w(
+        '用证据说明已经验证了什么。',
+        'Evidence makes the scope of validation clear.',
+      ),
     ),
   ],
-}
+};
 export function defaultQuiz(id: number): Quiz {
-  const questions = bank[id] || []
-  return { enabled: !!questions.length, questions, threshold: 60, version: 'v1', points: 30 }
+  const questions = bank[id] || [];
+  return {
+    enabled: !!questions.length,
+    questions,
+    threshold: 60,
+    version: 'v1',
+    points: 30,
+  };
 }
 export function defaultTemplate(id: number): Template {
   return {
     enabled: [1, 3, 5].includes(id),
     title: w('课程结业证书', 'Certificate of Completion'),
     issuer: w('星屿 · Starisle', 'Starisle'),
-    message: w('已完成以下课程的全部学习要求', 'has completed all requirements for'),
+    message: w(
+      '已完成以下课程的全部学习要求',
+      'has completed all requirements for',
+    ),
     accent: 'navy',
-  }
+  };
 }
-export const newQuestion = (): Question => q(w('', ''), [w('', ''), w('', '')], 0, w('', ''))
+export const newQuestion = (): Question =>
+  q(w('', ''), [w('', ''), w('', '')], 0, w('', ''));

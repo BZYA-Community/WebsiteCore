@@ -1,134 +1,144 @@
-import { connected, sameOriginMedia } from '../service/env'
-import { ref, shallowRef, shallowReactive, watch } from 'vue'
-import snapshot from './library.json'
-import files from './assets.json'
+import { connected, sameOriginMedia } from '../service/env';
+import { ref, shallowRef, shallowReactive, watch } from 'vue';
+import snapshot from './library.json';
+import files from './assets.json';
 
 // Shared by the offline preview and WebsiteCore. The service build has no
 // fixture records, so its types must not depend on the first example row.
-export type BadgeStyle = { label: string; color: string; priority: number; hidden?: boolean }
+export type BadgeStyle = {
+  label: string;
+  color: string;
+  priority: number;
+  hidden?: boolean;
+};
 export type Person = {
-  contactRole?: 'admin' | 'teacher'
-  id: number
-  badge: string
-  name: string
-  avatar: string
-}
+  contactRole?: 'admin' | 'teacher';
+  id: number;
+  badge: string;
+  name: string;
+  avatar: string;
+};
 export type CourseRecord = {
-  id: number
-  title: string
-  intro: string
-  teacher_intro: string
-  group_id: number
-  group_name: string
-  teacher: Person
-  cover: string
-  lessons: { title: string; intro: string }[]
-}
+  id: number;
+  title: string;
+  intro: string;
+  teacher_intro: string;
+  group_id: number;
+  group_name: string;
+  teacher: Person;
+  cover: string;
+  lessons: { title: string; intro: string }[];
+};
 export type ProjectRecord = {
-  id: number
-  title: string
-  intro: string
-  tags: string[]
-  url: string
-  created_on: number
-  follow_count: number
-  post_id: number
-  images: string[]
-  creator: Person
-  members: Person[]
-}
+  id: number;
+  title: string;
+  intro: string;
+  tags: string[];
+  url: string;
+  created_on: number;
+  follow_count: number;
+  post_id: number;
+  images: string[];
+  creator: Person;
+  members: Person[];
+};
 export type ColumnRecord = {
-  id: number
-  title: string
-  body: string
-  summary: string
-  official: boolean
-  published_on: number
-  author: Person
-  images: string[]
-}
+  id: number;
+  title: string;
+  body: string;
+  summary: string;
+  official: boolean;
+  published_on: number;
+  author: Person;
+  images: string[];
+};
 export type EventRecord = {
-  id: number
-  title: string
-  kind: string
-  summary: string
-  location: string
-  body: string
-  starts_on: number
-  ends_on: number
-  cover: string
-}
+  id: number;
+  title: string;
+  kind: string;
+  summary: string;
+  location: string;
+  body: string;
+  starts_on: number;
+  ends_on: number;
+  cover: string;
+};
 export type PostRecord = {
-  id: number
-  created_on: number
-  comment_count: number
-  upvote_count: number
-  body: string
-  author: Person
-  images: string[]
-  tags: string[]
-}
+  id: number;
+  created_on: number;
+  comment_count: number;
+  upvote_count: number;
+  body: string;
+  author: Person;
+  images: string[];
+  tags: string[];
+};
 export type Catalog = {
-  courses: CourseRecord[]
-  projects: ProjectRecord[]
-  columns: ColumnRecord[]
-  events: EventRecord[]
-  posts: PostRecord[]
-}
-const initial: Catalog = snapshot
-export const catalog = shallowRef<Catalog>(initial)
-export const syncState = ref<'snapshot' | 'loading' | 'live' | 'unavailable'>('snapshot')
+  courses: CourseRecord[];
+  projects: ProjectRecord[];
+  columns: ColumnRecord[];
+  events: EventRecord[];
+  posts: PostRecord[];
+};
+const initial: Catalog = snapshot;
+export const catalog = shallowRef<Catalog>(initial);
+export const syncState = ref<'snapshot' | 'loading' | 'live' | 'unavailable'>(
+  'snapshot',
+);
 export const localPreview =
-  location.protocol === 'file:' && !!document.querySelector('meta[name="starisle-source"][content="local"]')
-export const day = (seconds: number) => new Date(seconds * 1000 + 28800000).toISOString().slice(0, 10)
+  location.protocol === 'file:' &&
+  !!document.querySelector('meta[name="starisle-source"][content="local"]');
+export const day = (seconds: number) =>
+  new Date(seconds * 1000 + 28800000).toISOString().slice(0, 10);
 export function derive<T>(make: (data: Catalog) => T[]) {
-  const rows = shallowReactive(make(catalog.value))
+  const rows = shallowReactive(make(catalog.value));
   watch(
     catalog,
     (data) => {
-      rows.splice(0, rows.length, ...make(data))
+      rows.splice(0, rows.length, ...make(data));
     },
     { flush: 'sync' },
-  )
-  return rows
+  );
+  return rows;
 }
 
 // Only media with a verified local original can appear. Remote illustrations and
 // unknown uploads are never loaded, even if somebody edits a post after export.
-const paths: Record<string, string> = files.paths
+const paths: Record<string, string> = files.paths;
 function image(raw: unknown): string {
-  if (connected) return sameOriginMedia(raw)
-  if (typeof raw !== 'string' || !raw) return ''
+  if (connected) return sameOriginMedia(raw);
+  if (typeof raw !== 'string' || !raw) return '';
   try {
-    const url = new URL(raw, 'http://127.0.0.1:8008')
-    return ['127.0.0.1', 'localhost'].includes(url.hostname) && Object.hasOwn(paths, url.pathname)
+    const url = new URL(raw, 'http://127.0.0.1:8008');
+    return ['127.0.0.1', 'localhost'].includes(url.hostname) &&
+      Object.hasOwn(paths, url.pathname)
       ? paths[url.pathname]
-      : ''
+      : '';
   } catch {
-    return ''
+    return '';
   }
 }
 type RawPerson = {
-  id?: number
-  nickname?: string
-  username?: string
-  avatar?: string
-  roles?: string[] | string
-  role?: string
-  badge?: string
-  badge_style?: BadgeStyle
-  identity?: string
-  community_role?: 'admin' | 'teacher'
-  is_admin?: boolean
-  is_operator?: boolean
-  is_teacher?: boolean
-  is_verified?: boolean
-  is_verified_creator?: boolean
-}
+  id?: number;
+  nickname?: string;
+  username?: string;
+  avatar?: string;
+  roles?: string[] | string;
+  role?: string;
+  badge?: string;
+  badge_style?: BadgeStyle;
+  identity?: string;
+  community_role?: 'admin' | 'teacher';
+  is_admin?: boolean;
+  is_operator?: boolean;
+  is_teacher?: boolean;
+  is_verified?: boolean;
+  is_verified_creator?: boolean;
+};
 // One seal per account. The ordering of roles in the API must not change the displayed identity.
 const seals = [
   ['admin', ['admin', 'administrator', 'operator', '管理员', '课程管理员']],
-  ['teacher', ['teacher','instructor','老师','教师']],
+  ['teacher', ['teacher', 'instructor', '老师', '教师']],
   [
     'verified',
     [
@@ -142,22 +152,28 @@ const seals = [
       '认证创作者',
     ],
   ],
-] as const
+] as const;
 // Keep the existing one-string badge interface of course cards and profiles.
 // CSS receives only a validated 6-digit color. The name is rendered as text.
-const customSeal = /^#[0-9A-Fa-f]{6}:(.{1,24})$/u
+const customSeal = /^#[0-9A-Fa-f]{6}:(.{1,24})$/u;
 export function badgeToken(style?: BadgeStyle) {
-  if (!style || style.hidden) return ''
-  const token = style.color + ':' + style.label
-  return customSeal.test(token) ? token : ''
+  if (!style || style.hidden) return '';
+  const token = style.color + ':' + style.label;
+  return customSeal.test(token) ? token : '';
 }
 export function primaryBadge(...values: unknown[]) {
-  const custom = values.find((v): v is string => typeof v === 'string' && customSeal.test(v))
-  if (custom) return custom
+  const custom = values.find(
+    (v): v is string => typeof v === 'string' && customSeal.test(v),
+  );
+  if (custom) return custom;
   const names = new Set(
-    values.flatMap((name) => (typeof name === 'string' ? name.toLowerCase().split(/[\s,，、|/]+/u) : [])),
-  )
-  return seals.find(([, types]) => types.some((type) => names.has(type)))?.[0] || ''
+    values.flatMap((name) =>
+      typeof name === 'string' ? name.toLowerCase().split(/[\s,，、|/]+/u) : [],
+    ),
+  );
+  return (
+    seals.find(([, types]) => types.some((type) => names.has(type)))?.[0] || ''
+  );
 }
 export const user = (value?: RawPerson): Person => {
   const badge = connected
@@ -177,40 +193,43 @@ export const user = (value?: RawPerson): Person => {
         (value?.is_admin || value?.is_operator) && 'admin',
         value?.is_teacher && 'teacher',
         (value?.is_verified || value?.is_verified_creator) && 'verified',
-      )
+      );
   return {
     id: value?.id || 0,
     contactRole: value?.community_role,
     name: value?.nickname || value?.username || '',
     avatar: image(value?.avatar),
     badge,
-  }
-}
+  };
+};
 type RecordWithImages = {
-  images?: string[]
-  cover?: string
-  attachments?: { type: number; content: string }[]
-}
-type WebCourse = Omit<CourseRecord, 'teacher' | 'lessons'> & { teacher?: RawPerson }
+  images?: string[];
+  cover?: string;
+  attachments?: { type: number; content: string }[];
+};
+type WebCourse = Omit<CourseRecord, 'teacher' | 'lessons'> & {
+  teacher?: RawPerson;
+};
 type WebProject = Omit<ProjectRecord, 'creator' | 'members'> & {
-  creator: RawPerson
-  members?: { user: RawPerson }[]
-}
+  creator: RawPerson;
+  members?: { user: RawPerson }[];
+};
 type WebColumn = Omit<ColumnRecord, 'author' | 'images'> &
-  RecordWithImages & { blocked?: boolean; kind: string; user: RawPerson }
+  RecordWithImages & { blocked?: boolean; kind: string; user: RawPerson };
 type WebPost = Omit<PostRecord, 'body' | 'author' | 'images' | 'tags'> & {
-  tags: Record<string, number>
-  visibility: number
-  audit_status: number
-  user: RawPerson
-  contents: { type: number; content: string }[]
-}
+  tags: Record<string, number>;
+  visibility: number;
+  audit_status: number;
+  user: RawPerson;
+  contents: { type: number; content: string }[];
+};
 
 export async function refreshCatalog() {
-  if (!localPreview || syncState.value === 'loading' || !navigator.onLine) return
-  syncState.value = 'loading'
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 4500)
+  if (!localPreview || syncState.value === 'loading' || !navigator.onLine)
+    return;
+  syncState.value = 'loading';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
   async function read<T>(route: string): Promise<T> {
     const response = await fetch('http://127.0.0.1:8008/v1/' + route, {
       method: 'GET',
@@ -218,41 +237,63 @@ export async function refreshCatalog() {
       redirect: 'error',
       referrerPolicy: 'no-referrer',
       signal: controller.signal,
-    })
-    if (!response.ok) throw new Error('Local preview unavailable')
-    const result = await response.json()
-    if (result.code !== 0 || !result.data) throw new Error('Local response unavailable')
-    return result.data as T
+    });
+    if (!response.ok) throw new Error('Local preview unavailable');
+    const result = await response.json();
+    if (result.code !== 0 || !result.data)
+      throw new Error('Local response unavailable');
+    return result.data as T;
   }
   async function list<T>(route: string) {
-    const rows: T[] = []
+    const rows: T[] = [];
     for (let page = 1; page <= 20; page++) {
-      const data = await read<{ list?: T[]; items?: T[]; total?: number; pager?: { total_rows: number } }>(
-        route + (route.includes('?') ? '&' : '?') + 'page=' + page + '&page_size=50',
+      const data = await read<{
+        list?: T[];
+        items?: T[];
+        total?: number;
+        pager?: { total_rows: number };
+      }>(
+        route +
+          (route.includes('?') ? '&' : '?') +
+          'page=' +
+          page +
+          '&page_size=50',
+      );
+      const items = data.list || data.items || [];
+      rows.push(...items);
+      if (
+        !items.length ||
+        rows.length >= (data.total ?? data.pager?.total_rows ?? rows.length)
       )
-      const items = data.list || data.items || []
-      rows.push(...items)
-      if (!items.length || rows.length >= (data.total ?? data.pager?.total_rows ?? rows.length)) return rows
+        return rows;
     }
-    throw new Error('Catalog is larger than the local preview limit')
+    throw new Error('Catalog is larger than the local preview limit');
   }
   try {
-    const [courses, projects, articles, upcoming, past, posts] = await Promise.all([
-      list<WebCourse>('course/list'),
-      list<WebProject>('projects'),
-      list<WebColumn>('columns'),
-      list<EventRecord & { cancelled: boolean }>('events?past=false'),
-      list<EventRecord & { cancelled: boolean }>('events?past=true'),
-      list<WebPost>('posts?style=newest'),
-    ])
+    const [courses, projects, articles, upcoming, past, posts] =
+      await Promise.all([
+        list<WebCourse>('course/list'),
+        list<WebProject>('projects'),
+        list<WebColumn>('columns'),
+        list<EventRecord & { cancelled: boolean }>('events?past=false'),
+        list<EventRecord & { cancelled: boolean }>('events?past=true'),
+        list<WebPost>('posts?style=newest'),
+      ]);
     const columns = await Promise.all(
       articles
         .filter((a) => a.kind === 'article' && !a.blocked)
         .map(async (a) => {
-          const { item: x } = await read<{ item: WebColumn }>('column?id=' + Number(a.id))
-          const images = [x.cover, ...(x.attachments || []).filter((m) => m.type === 3).map((m) => m.content)]
+          const { item: x } = await read<{ item: WebColumn }>(
+            'column?id=' + Number(a.id),
+          );
+          const images = [
+            x.cover,
+            ...(x.attachments || [])
+              .filter((m) => m.type === 3)
+              .map((m) => m.content),
+          ]
             .map(image)
-            .filter(Boolean)
+            .filter(Boolean);
           return {
             id: x.id,
             title: x.title,
@@ -262,14 +303,16 @@ export async function refreshCatalog() {
             official: !!x.official,
             images,
             author: user(x.user || a.user),
-          }
+          };
         }),
-    )
+    );
     const events = await Promise.all(
       [...upcoming, ...past]
         .filter((x) => !x.cancelled)
         .map(async (e) => {
-          const { item: x } = await read<{ item: EventRecord }>('event?id=' + Number(e.id))
+          const { item: x } = await read<{ item: EventRecord }>(
+            'event?id=' + Number(e.id),
+          );
           return {
             id: x.id,
             title: x.title,
@@ -280,9 +323,9 @@ export async function refreshCatalog() {
             starts_on: x.starts_on,
             ends_on: x.ends_on,
             cover: image(x.cover),
-          }
+          };
         }),
-    )
+    );
     const result: Catalog = {
       events,
       columns,
@@ -295,7 +338,9 @@ export async function refreshCatalog() {
         group_name: c.group_name,
         teacher: user(c.teacher),
         cover: image(c.cover),
-        lessons: initial.courses.find((l) => l.id === c.id && l.title === c.title)?.lessons || [],
+        lessons:
+          initial.courses.find((l) => l.id === c.id && l.title === c.title)
+            ?.lessons || [],
       })),
       projects: projects.map((p) => ({
         id: p.id,
@@ -329,13 +374,15 @@ export async function refreshCatalog() {
             .map((c) => image(c.content))
             .filter(Boolean),
         }))
-        .filter((p) => p.body.length > 0 && (p.body.length >= 12 || p.tags.length)),
-    }
-    catalog.value = result
-    syncState.value = 'live'
+        .filter(
+          (p) => p.body.length > 0 && (p.body.length >= 12 || p.tags.length),
+        ),
+    };
+    catalog.value = result;
+    syncState.value = 'live';
   } catch {
-    syncState.value = 'unavailable'
+    syncState.value = 'unavailable';
   } finally {
-    clearTimeout(timer)
+    clearTimeout(timer);
   }
 }

@@ -1,88 +1,111 @@
 <script setup lang="ts">
-import ReportActions from '../service/ReportActions.vue'
-import { named } from '../service/operations'
-import { computed, ref } from 'vue'
-import { connected } from '../service/env'
-import { api, can, me, signed, problem } from '../service/client'
-import { feedback, blocked } from '../service/feedback'
-import { usePublication, projectEntry } from '../service/publications'
-import { courses, classroom } from '../data/courses'
-import { useRoute, useRouter } from 'vue-router'
-import { entries, labelFor, subjects } from '../data/projects'
-import { account, t, toggle, notify, state } from '../state'
-import { localCredits } from '../data/collaboration'
-import { localRoles } from '../data/people'
-import ProjectTeam from '../components/ProjectTeam.vue'
-import WorkLinks from '../components/WorkLinks.vue'
-import RichText from '../components/RichText.vue'
-import Gallery from '../components/Gallery.vue'
-import Badge from '../components/Badge.vue'
-import { viewer } from '../data/people'
-import CommentThread from '../components/CommentThread.vue'
-import ItemLike from '../components/ItemLike.vue'
-import ItemShare from '../components/ItemShare.vue'
-import { itemMap } from '../data/feed'
-const route = useRoute()
-const router = useRouter()
-const remote = connected ? usePublication(Number(route.params.id), 'work') : undefined
+import ReportActions from '../service/ReportActions.vue';
+import { named } from '../service/operations';
+import { computed, ref } from 'vue';
+import { connected } from '../service/env';
+import { api, can, me, signed, problem } from '../service/client';
+import { feedback, blocked } from '../service/feedback';
+import { usePublication, projectEntry } from '../service/publications';
+import { courses, classroom } from '../data/courses';
+import { useRoute, useRouter } from 'vue-router';
+import { entries, labelFor, subjects } from '../data/projects';
+import { account, toggle, notify, state, localize } from '../store';
+import { t } from '../locales';
+import { localCredits } from '../data/collaboration';
+import { localRoles } from '../data/people';
+import ProjectTeam from '../components/ProjectTeam.vue';
+import WorkLinks from '../components/WorkLinks.vue';
+import RichText from '../components/RichText.vue';
+import Gallery from '../components/Gallery.vue';
+import Badge from '../components/Badge.vue';
+import { viewer } from '../data/people';
+import CommentThread from '../components/CommentThread.vue';
+import ItemLike from '../components/ItemLike.vue';
+import ItemShare from '../components/ItemShare.vue';
+import { itemMap } from '../data/feed';
+const route = useRoute();
+const router = useRouter();
+const remote = connected
+  ? usePublication(Number(route.params.id), 'work')
+  : undefined;
 const item = computed(() =>
   remote
     ? remote.record.value
       ? projectEntry(remote.record.value, remote.detail.value)
       : undefined
     : entries.value.find((e) => e.id === route.params.id),
-)
+);
 const credits = computed(() => {
-  if (remote) return remote.detail.value?.credits || []
-  const w = localRoles.value.flatMap((r) => state[r].works).find((w) => w.id === item.value?.id)
-  return w && item.value ? localCredits(w, item.value.person) : []
-})
-const relatedCourse = computed(() => courses.find((c) => c.id === item.value?.courseId))
-const key = computed(() => 'work/' + item.value?.id)
-const discussion = computed(() => (remote ? remote.item.value : itemMap.value.get(key.value)))
+  if (remote) return remote.detail.value?.credits || [];
+  const w = localRoles.value
+    .flatMap((r) => state[r].works)
+    .find((w) => w.id === item.value?.id);
+  return w && item.value ? localCredits(w, item.value.person) : [];
+});
+const relatedCourse = computed(() =>
+  courses.find((c) => c.id === item.value?.courseId),
+);
+const key = computed(() => 'work/' + item.value?.id);
+const discussion = computed(() =>
+  remote ? remote.item.value : itemMap.value.get(key.value),
+);
 const saved = computed(() =>
-  remote ? !!remote.record.value?.saved : account.value.saved.includes(key.value),
-)
+  remote
+    ? !!remote.record.value?.saved
+    : account.value.saved.includes(key.value),
+);
 function save() {
-  if (remote?.record.value) return feedback(remote.record.value, saved.value ? 'unsave' : 'save')
-  if (!connected) toggle(account.value.saved, key.value)
+  if (remote?.record.value)
+    return feedback(remote.record.value, saved.value ? 'unsave' : 'save');
+  if (!connected) toggle(account.value.saved, key.value);
 }
 const following = computed(() =>
-  remote ? !!remote.detail.value?.followed : account.value.follows.includes(key.value),
-)
-const pending = ref(false)
+  remote
+    ? !!remote.detail.value?.followed
+    : account.value.follows.includes(key.value),
+);
+const pending = ref(false);
 async function follow() {
   if (remote) {
-    if (!signed.value) return router.push({ path: '/login', query: { next: route.fullPath } })
-    if (!remote.detail.value || pending.value || !can('community.interact')) return
-    pending.value = true
+    if (!signed.value)
+      return router.push({ path: '/login', query: { next: route.fullPath } });
+    if (!remote.detail.value || pending.value || !can('community.interact'))
+      return;
+    pending.value = true;
     try {
-      const res = await api<{ status: boolean }>('project/' + (following.value ? 'unfollow' : 'follow'), {
-        id: Number(item.value?.id),
-      })
-      remote.detail.value.followed = res.status
-      notify(res.status ? t('已关注项目动态', 'Following this project') : t('已取消关注', 'Unfollowed'))
+      const res = await api<{ status: boolean }>(
+        'project/' + (following.value ? 'unfollow' : 'follow'),
+        {
+          id: Number(item.value?.id),
+        },
+      );
+      remote.detail.value.followed = res.status;
+      notify(
+        res.status
+          ? t('project.followingThisProject')
+          : t('project.unfollowed'),
+      );
     } catch (e) {
-      notify(problem(e))
+      notify(problem(e));
     } finally {
-      pending.value = false
+      pending.value = false;
     }
-    return
+    return;
   }
-  toggle(account.value.follows, key.value)
+  toggle(account.value.follows, key.value);
   notify(
     following.value
       ? state.role
-        ? t('已关注，可在个人主页查看', 'Following. View it in your profile.')
-        : t('已加入访客关注列表', 'Following as a guest')
-      : t('已取消关注', 'Unfollowed'),
-  )
+        ? t('project.followingViewItInYourProfile')
+        : t('project.followingAsAGuest')
+      : t('project.unfollowed'),
+  );
 }
 </script>
 <template>
   <section class="content work-page">
     <router-link :to="{ path: '/projects', query: { tag: route.query.tag } }" class="text-link"
-      ><Icon name="arrow-left" />{{ t('项目', 'Projects') }}</router-link
+      ><Icon name="arrow-left" />{{ t('project.projects') }}</router-link
     >
     <div v-if="item" class="work-layout">
       <article>
@@ -90,13 +113,13 @@ async function follow() {
           <span class="tag blue">{{ labelFor(item) }}</span>
           <span class="muted">{{
             item.subject
-              ? t(named('subject', item.subject, subjects[item.subject]))
-              : t('社区作品', 'Community work')
+              ? localize(named('subject', item.subject, subjects[item.subject]))
+              : t('project.communityWork')
           }}</span>
         </div>
-        <h1>{{ t(item.title) }}</h1>
+        <h1>{{ localize(item.title) }}</h1>
         <p v-if="!item.autoSummary && item.summary[0] !== item.body" class="project-abstract">
-          {{ t(item.summary) }}
+          {{ localize(item.summary) }}
         </p>
         <div class="actions">
           <button
@@ -111,14 +134,14 @@ async function follow() {
             @click="follow"
           >
             <Icon :name="following ? 'check' : 'plus'" />{{
-              following ? t('已关注', 'Following') : t('关注动态', 'Follow updates')
+              following ? t('common.following') : t('project.followUpdates')
             }}
           </button>
           <WorkLinks :work="item" />
           <div class="row work-feedback">
             <button class="btn border" :aria-pressed="saved" @click="save" :disabled="blocked(item.remote)">
               <Icon :name="saved ? 'bookmark-simple-fill' : 'bookmark-simple'" />{{
-                saved ? t('已收藏', 'Saved') : t('收藏', 'Save')
+                saved ? t('common.bookmarked') : t('common.bookmark')
               }}
             </button>
             <ItemLike v-if="discussion" :item="discussion" />
@@ -132,22 +155,22 @@ async function follow() {
           :to="'/columns/' + item.story"
           class="btn soft"
           style="margin-top: 22px"
-          ><Icon name="newspaper" />{{ t('读学生开发日志', 'Read the student’s journal') }}</router-link
+          ><Icon name="newspaper" />{{ t('project.readTheStudentsJournal') }}</router-link
         >
       </article>
       <aside>
         <Gallery
           v-if="item.images.length && !item.assets?.length"
           :images="item.images"
-          :title="t(item.title)"
+          :title="localize(item.title)"
         />
         <div class="row">
-          <PersonLink :id="item.person.id" :name="t(item.author)"
-            ><Art set="people" :index="item.face" :label="t(item.author)"
+          <PersonLink :id="item.person.id" :name="localize(item.author)"
+            ><Art set="people" :index="item.face" :label="localize(item.author)"
           /></PersonLink>
           <div>
             <PersonLink :id="item.person.id"
-              ><strong>{{ t(item.author) }}</strong></PersonLink
+              ><strong>{{ localize(item.author) }}</strong></PersonLink
             >
             <Badge :badge="item.person.badge" />
             <p class="muted">{{ item.date }}</p>
@@ -163,8 +186,8 @@ async function follow() {
           >
         </div>
         <router-link v-if="relatedCourse" class="work-course" :to="classroom(relatedCourse)">
-          <span class="row muted"><Icon name="graduation-cap" /> {{ t('相关课程', 'Related course') }}</span>
-          <strong>{{ t(relatedCourse.title) }} <Icon name="arrow-up-right" /></strong>
+          <span class="row muted"><Icon name="graduation-cap" /> {{ t('project.relatedCourse') }}</span>
+          <strong>{{ localize(relatedCourse.title) }} <Icon name="arrow-up-right" /></strong>
         </router-link>
         <ProjectTeam
           v-if="credits.length"
@@ -173,7 +196,7 @@ async function follow() {
           :credits="credits"
         />
         <p v-else-if="item.members.length > 1" class="muted">
-          {{ t('项目成员', 'Team') }} ·
+          {{ t('project.team') }} ·
           <template v-for="(m, i) in item.members" :key="m.id"
             >{{ i ? '、' : '' }}<PersonLink :id="m.id">{{ m.name }}</PersonLink></template
           >
@@ -181,10 +204,10 @@ async function follow() {
         <p class="preview-note">
           {{
             item.local
-              ? t('本机可见', 'On this device')
+              ? t('project.onThisDevice')
               : item.discussion
-                ? t('社区成员分享的阅读笔记', 'Shared reading notes')
-                : t('来自星屿项目库', 'From Starisle projects')
+                ? t('project.sharedReadingNotes')
+                : t('project.fromStarisleProjects')
           }}
         </p>
       </aside>
@@ -193,10 +216,10 @@ async function follow() {
     <div v-else-if="remote?.loading.value" class="core-skeleton" role="status"><i /><i /></div>
     <div v-else-if="remote?.error.value" class="empty" role="alert">
       {{ remote.error.value }}
-      <button class="text-link" @click="remote.load()">{{ t('重试', 'Retry') }}</button>
+      <button class="text-link" @click="remote.load()">{{ t('common.retry') }}</button>
     </div>
     <section class="empty" v-else>
-      <h2>{{ t('当前身份下找不到这件作品', 'This work is unavailable for this profile') }}</h2>
+      <h2>{{ t('project.workUnavailableProfile') }}</h2>
     </section>
   </section>
 </template>

@@ -1,26 +1,32 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { GalleryPhoto } from '../data/markdown'
-import type { Program } from './client'
-import { t } from '../state'
-import { sameOriginMedia } from './env'
+import { computed, ref } from 'vue';
+import type { GalleryPhoto } from '../data/markdown';
+import type { Program } from './client';
+import { t } from '../locales';
+import { sameOriginMedia } from './env';
 
-const props = defineProps<{ photos: GalleryPhoto[]; images: Program['images'] }>()
+const props = defineProps<{
+  photos: GalleryPhoto[];
+  images: Program['images'];
+}>();
 const slides = computed(() => {
-  const lookup = new Map(props.images.map(({ slot, url }) => [slot, sameOriginMedia(url)]))
+  const lookup = new Map(
+    props.images.map(({ slot, url }) => [slot, sameOriginMedia(url)]),
+  );
   return props.photos
     .map(({ slot, alt }) => ({ slot, alt, src: lookup.get(slot) }))
-    .filter((slide) => slide.src)
-})
-const strip = ref<HTMLDivElement>()
-const current = ref(0)
+    .filter((slide) => slide.src);
+});
+const strip = ref<HTMLDivElement>();
+const current = ref(0);
 function update() {
-  const el = strip.value
-  if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
+  const el = strip.value;
+  if (el?.clientWidth)
+    current.value = Math.round(el.scrollLeft / el.clientWidth);
 }
 function go(offset: number) {
-  const el = strip.value
-  if (el) el.scrollTo({ left: (current.value + offset) * el.clientWidth })
+  const el = strip.value;
+  if (el) el.scrollTo({ left: (current.value + offset) * el.clientWidth });
 }
 </script>
 
@@ -28,7 +34,7 @@ function go(offset: number) {
   <section
     v-if="slides.length"
     class="program-gallery"
-    :aria-label="t('活动相册', 'Program photos')"
+    :aria-label="t('program.programPhotos')"
     @keydown.left.prevent="go(-1)"
     @keydown.right.prevent="go(1)"
   >
@@ -43,7 +49,7 @@ function go(offset: number) {
       >
         <img
           :src="slide.src"
-          :alt="slide.alt || t('活动照片', 'Program photo') + ' ' + (index + 1)"
+          :alt="slide.alt || t('program.programPhoto') + ' ' + (index + 1)"
           loading="lazy"
           decoding="async"
         />
@@ -54,7 +60,7 @@ function go(offset: number) {
         type="button"
         class="icon-btn"
         :disabled="!current"
-        :aria-label="t('上一张', 'Previous photo')"
+        :aria-label="t('program.previousPhoto')"
         @click="go(-1)"
       >
         <Icon name="arrow-left" />
@@ -64,7 +70,7 @@ function go(offset: number) {
         type="button"
         class="icon-btn"
         :disabled="current >= slides.length - 1"
-        :aria-label="t('下一张', 'Next photo')"
+        :aria-label="t('program.nextPhoto')"
         @click="go(1)"
       >
         <Icon name="arrow-right" />

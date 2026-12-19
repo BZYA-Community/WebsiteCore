@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { t } from '../state'
-const props = defineProps<{ images: string[]; title: string }>()
-const current = ref(0)
-const lightbox = ref<HTMLDialogElement>()
+import { ref } from 'vue';
+import { t } from '../locales';
+const props = defineProps<{ images: string[]; title: string }>();
+const current = ref(0);
+const lightbox = ref<HTMLDialogElement>();
 function step(n: number) {
-  current.value = (current.value + n + props.images.length) % props.images.length
+  current.value =
+    (current.value + n + props.images.length) % props.images.length;
 }
 </script>
 <template>
   <div class="gallery">
     <button
       class="gallery-main"
-      :aria-label="t('查看完整图片', 'View full image')"
+      :aria-label="t('common.viewFullImage')"
       @click="lightbox?.showModal()"
     >
       <Art set="community" :index="images[current]" :alt="title + ' ' + (current + 1)" />
@@ -21,7 +22,7 @@ function step(n: number) {
       <button
         v-for="(img, i) in images"
         :key="img"
-        :aria-label="t('第 ' + (i + 1) + ' 张图', 'Image ' + (i + 1))"
+        :aria-label="t('common.imageIndex', { index: i + 1 })"
         :aria-pressed="i === current"
         @click="current = i"
       >
@@ -37,17 +38,17 @@ function step(n: number) {
     >
       <div class="spread">
         <strong>{{ title }}</strong
-        ><button autofocus class="icon-btn" :aria-label="t('关闭', 'Close')" @click="lightbox?.close()">
+        ><button autofocus class="icon-btn" :aria-label="t('common.close')" @click="lightbox?.close()">
           <Icon name="x" />
         </button>
       </div>
       <Art set="community" :index="images[current]" :alt="title + ' ' + (current + 1)" />
       <div class="actions" v-if="images.length > 1">
-        <button class="icon-btn" @click="step(-1)" :aria-label="t('上一张', 'Previous')">
+        <button class="icon-btn" @click="step(-1)" :aria-label="t('common.previous')">
           <Icon name="arrow-left" />
         </button>
         {{ current + 1 }} / {{ images.length }}
-        <button class="icon-btn" @click="step(1)" :aria-label="t('下一张', 'Next')">
+        <button class="icon-btn" @click="step(1)" :aria-label="t('common.next')">
           <Icon name="arrow-right" />
         </button>
       </div>

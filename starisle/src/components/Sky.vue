@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { prefersReducedMotion, reduced } from '../state'
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { prefersReducedMotion, reduced } from '../store';
+
 // Repeatable coordinates avoid a different sky at every navigation.
 const stars = Array.from({ length: 123 }, (_, i) => ({
   left: ((i * 577) % 991) / 9.91 + '%',
   top: ((i * 2371) % 983) / 9.83 + '%',
   // Fade individual dots once instead of masking a full animated layer each frame.
-  '--light': (((i % 7) + 2) / 11) * Math.min(1, Math.max(0, (((i * 2371) % 983) / 983 - 0.24) / 0.18)),
+  '--light':
+    (((i % 7) + 2) / 11) *
+    Math.min(1, Math.max(0, (((i * 2371) % 983) / 983 - 0.24) / 0.18)),
   '--size': (i % 19 === 0 ? 3 : i % 4 === 0 ? 2 : 1) + 'px',
   animationDelay: -(i % 11) * 0.73 + 's',
-}))
-const sky = ref<HTMLElement>()
-const props = defineProps<{ paused: boolean }>()
+}));
+const sky = ref<HTMLElement>();
+const props = defineProps<{ paused: boolean }>();
 const constellations = [
   [
     [12, 100],
@@ -32,7 +35,7 @@ const constellations = [
     [158, 135],
     [87, 120],
   ],
-]
+];
 const edges = [
   [
     [0, 1],
@@ -55,165 +58,181 @@ const edges = [
     [5, 6],
     [2, 4],
   ],
-]
-let host: HTMLElement | null = null
-let bounds: DOMRect | undefined
+];
+let host: HTMLElement | null = null;
+let bounds: DOMRect | undefined;
 let frame = 0,
   last = 0,
   targetX = 0,
   targetY = 0,
   px = 0,
-  py = 0
-const resting = ref(false)
-let visible = true
-let layers: Array<{ el: HTMLElement | SVGElement; x: number; y: number; scroll: number }> = []
-let flare: HTMLElement | null = null
-let orbitLayout: ResizeObserver | undefined
-let visibility: IntersectionObserver | undefined
-const orbits = new Map<Element, Animation[]>()
+  py = 0;
+const resting = ref(false);
+let visible = true;
+let layers: Array<{
+  el: HTMLElement | SVGElement;
+  x: number;
+  y: number;
+  scroll: number;
+}> = [];
+let flare: HTMLElement | null = null;
+let orbitLayout: ResizeObserver | undefined;
+let visibility: IntersectionObserver | undefined;
+const orbits = new Map<Element, Animation[]>();
 
 // A moving offset-path makes Chromium run layout on every frame. Only the
 // dimensions depend on layout. Sample the ellipse when the track resizes,
 // then let the compositor animate small translated, tangent-aligned dots.
 function orbitFrames(rx: number, ry: number) {
-  const path: Keyframe[] = []
-  const samples = 144
+  const path: Keyframe[] = [];
+  const samples = 144;
   for (let j = 0; j <= samples; j++) {
-    const angle = (j / samples) * Math.PI * 2
+    const angle = (j / samples) * Math.PI * 2;
     const x = rx * Math.cos(angle) - 2,
-      y = ry * Math.sin(angle) - 2
+      y = ry * Math.sin(angle) - 2;
     const tangent =
       Math.atan2(rx * Math.sin(angle), ry * Math.cos(angle)) +
       (j > samples / 2 ? Math.PI * 2 : 0) +
-      Math.PI / 2
+      Math.PI / 2;
     path.push({
       transform:
-        'translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,0) rotate(' + tangent.toFixed(5) + 'rad)',
-    })
+        'translate3d(' +
+        x.toFixed(2) +
+        'px,' +
+        y.toFixed(2) +
+        'px,0) rotate(' +
+        tangent.toFixed(5) +
+        'rad)',
+    });
   }
-  return path
+  return path;
 }
 function orbitSize(changes: ResizeObserverEntry[]) {
   for (const { target, contentRect } of changes) {
-    const orbit = Number(target.getAttribute('data-orbit')) - 1
-    if (orbit < 0) continue
-    const frames = orbitFrames(contentRect.width / 2, contentRect.height / 2)
-    const previous = orbits.get(target)
+    const orbit = Number(target.getAttribute('data-orbit')) - 1;
+    if (orbit < 0) continue;
+    const frames = orbitFrames(contentRect.width / 2, contentRect.height / 2);
+    const previous = orbits.get(target);
     const animations = Array.from(target.querySelectorAll('i'), (dot, i) => {
       const a = dot.animate(frames, {
         duration: [52000, 65000, 75000, 67000][orbit],
         iterations: Infinity,
         direction: i ? 'reverse' : 'normal',
         delay: i ? -28000 : [-44000, -39000, -48000, -56000][orbit],
-      })
-      if (previous?.[i].currentTime != null) a.currentTime = previous[i].currentTime
-      if (resting.value) a.pause()
-      return a
-    })
-    previous?.forEach((a) => a.cancel())
-    orbits.set(target, animations)
+      });
+      if (previous?.[i].currentTime != null)
+        a.currentTime = previous[i].currentTime;
+      if (resting.value) a.pause();
+      return a;
+    });
+    previous?.forEach((a) => a.cancel());
+    orbits.set(target, animations);
   }
 }
 function sync() {
-  const pause = !visible || document.hidden || props.paused || prefersReducedMotion()
+  const pause =
+    !visible || document.hidden || props.paused || prefersReducedMotion();
   if (pause !== resting.value) {
-    resting.value = pause
+    resting.value = pause;
     for (const set of orbits.values())
-      for (const animation of set) pause ? animation.pause() : animation.play()
+      for (const animation of set) {
+        if (pause) animation.pause();
+        else animation.play();
+      }
   }
   if (pause) {
-    cancelAnimationFrame(frame)
-    frame = last = 0
-    bounds = undefined
-    targetX = targetY = 0
+    cancelAnimationFrame(frame);
+    frame = last = 0;
+    bounds = undefined;
+    targetX = targetY = 0;
     if (prefersReducedMotion()) {
-      px = py = 0
-      paint(0)
+      px = py = 0;
+      paint(0);
     }
-  } else move()
+  } else move();
 }
 function pointer(e: PointerEvent) {
-  if (!host || resting.value || e.pointerType !== 'mouse') return
-  bounds ??= host.getBoundingClientRect()
-  if (!bounds.width || !bounds.height) return
-  targetX = ((e.clientX - bounds.left) / bounds.width - 0.5) * 32
-  targetY = ((e.clientY - bounds.top) / bounds.height - 0.5) * 24
-  move()
+  if (!host || resting.value || e.pointerType !== 'mouse') return;
+  bounds ??= host.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  targetX = ((e.clientX - bounds.left) / bounds.width - 0.5) * 32;
+  targetY = ((e.clientY - bounds.top) / bounds.height - 0.5) * 24;
+  move();
 }
 function reset() {
-  targetX = targetY = 0
-  bounds = undefined
-  move()
+  targetX = targetY = 0;
+  bounds = undefined;
+  move();
 }
 function changeBounds() {
-  bounds = undefined
-  move()
+  bounds = undefined;
+  move();
 }
 function paint(shift: number) {
   for (const layer of layers) {
     const x = (px * layer.x).toFixed(2),
-      y = (py * layer.y + shift * layer.scroll).toFixed(2)
-    layer.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
+      y = (py * layer.y + shift * layer.scroll).toFixed(2);
+    layer.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
   }
-  if (flare) flare.style.translate = (-56 + px * 0.8125).toFixed(2) + '% -50%'
+  if (flare) flare.style.translate = (-56 + px * 0.8125).toFixed(2) + '% -50%';
 }
 function position(now: number) {
-  frame = 0
-  if (!host || resting.value) return
-  const a = 1 - Math.exp(-Math.min(50, last ? now - last : 16) / 82)
-  px += (targetX - px) * a
-  py += (targetY - py) * a
-  last = now
-  paint(Math.min(95, Math.max(0, window.scrollY) * 0.15))
-  if (Math.abs(targetX - px) + Math.abs(targetY - py) > 0.025) move()
-  else last = 0
+  frame = 0;
+  if (!host || resting.value) return;
+  const a = 1 - Math.exp(-Math.min(50, last ? now - last : 16) / 82);
+  px += (targetX - px) * a;
+  py += (targetY - py) * a;
+  last = now;
+  paint(Math.min(95, Math.max(0, window.scrollY) * 0.15));
+  if (Math.abs(targetX - px) + Math.abs(targetY - py) > 0.025) move();
+  else last = 0;
 }
 function move() {
-  if (!frame && !resting.value) frame = requestAnimationFrame(position)
+  if (!frame && !resting.value) frame = requestAnimationFrame(position);
 }
-watch(() => props.paused, sync)
+watch(() => props.paused, sync);
 onMounted(() => {
-  const root = sky.value!
-  host = root.parentElement
+  const root = sky.value!;
+  host = root.parentElement;
   const add = (selector: string, x: number, y: number, scroll: number) => {
-    const el = root.querySelector<HTMLElement | SVGElement>(selector)
-    if (el) layers.push({ el, x, y, scroll })
-  }
-  add('.cosmos', -0.52, -0.5, 1)
-  add('.orbits', 0.7, 0.65, 0.45)
-  add('.dawn', 0, 0, 0.28)
-  add('.chart-0', 1, 1, 0.68)
-  add('.chart-1', 1.5, 1.4, 0.68)
-  flare = root.querySelector('.horizon-flare')
-  sync()
+    const el = root.querySelector<HTMLElement | SVGElement>(selector);
+    if (el) layers.push({ el, x, y, scroll });
+  };
+  add('.cosmos', -0.52, -0.5, 1);
+  add('.orbits', 0.7, 0.65, 0.45);
+  add('.dawn', 0, 0, 0.28);
+  add('.chart-0', 1, 1, 0.68);
+  add('.chart-1', 1.5, 1.4, 0.68);
+  flare = root.querySelector('.horizon-flare');
+  sync();
   visibility = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting
-    sync()
-  })
-  visibility.observe(host || root)
-  orbitLayout = new ResizeObserver(orbitSize)
-  root.querySelectorAll('.orbit').forEach((el) => orbitLayout!.observe(el))
-  host?.addEventListener('pointermove', pointer, { passive: true })
-  host?.addEventListener('pointerleave', reset)
-  window.addEventListener('scroll', changeBounds, { passive: true })
-  window.addEventListener('resize', changeBounds, { passive: true })
-  document.addEventListener('visibilitychange', sync)
-  reduced.addEventListener('change', sync)
-})
+    visible = entry.isIntersecting;
+    sync();
+  });
+  visibility.observe(host || root);
+  orbitLayout = new ResizeObserver(orbitSize);
+  root.querySelectorAll('.orbit').forEach((el) => orbitLayout!.observe(el));
+  host?.addEventListener('pointermove', pointer, { passive: true });
+  host?.addEventListener('pointerleave', reset);
+  window.addEventListener('scroll', changeBounds, { passive: true });
+  window.addEventListener('resize', changeBounds, { passive: true });
+  document.addEventListener('visibilitychange', sync);
+  reduced.addEventListener('change', sync);
+});
 onBeforeUnmount(() => {
-  host?.removeEventListener('pointermove', pointer)
-  host?.removeEventListener('pointerleave', reset)
-  window.removeEventListener('scroll', changeBounds)
-  window.removeEventListener('resize', changeBounds)
-  document.removeEventListener('visibilitychange', sync)
-  reduced.removeEventListener('change', sync)
-  visibility?.disconnect()
-  orbitLayout?.disconnect()
-  for (const set of orbits.values()) set.forEach((a) => a.cancel())
-  orbits.clear()
-  cancelAnimationFrame(frame)
-  layers = []
-})
+  host?.removeEventListener('pointermove', pointer);
+  host?.removeEventListener('pointerleave', reset);
+  window.removeEventListener('scroll', changeBounds);
+  window.removeEventListener('resize', changeBounds);
+  document.removeEventListener('visibilitychange', sync);
+  reduced.removeEventListener('change', sync);
+  visibility?.disconnect();
+  orbitLayout?.disconnect();
+  for (const set of orbits.values()) set.forEach((a) => a.cancel());
+  orbits.clear();
+  cancelAnimationFrame(frame);
+  layers = [];
+});
 </script>
 <template>
   <div ref="sky" class="sky" :class="{ resting }" aria-hidden="true">

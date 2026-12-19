@@ -1,41 +1,60 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { t, en, account } from '../state'
-import { today, dateKey, shift, chain, activityLog, sayingFor } from '../data/study'
-import { trophies, bestTrophy, nextTrophy } from '../data/points'
-const best = computed(() => Math.max(chain.value.record, account.value.streakRecord))
-const selected = ref(today.value)
-const line = computed(() => sayingFor(selected.value))
+import { computed, ref, watch } from 'vue';
+import { en, account, localize } from '../store';
+import { t } from '../locales';
+import {
+  today,
+  dateKey,
+  shift,
+  chain,
+  activityLog,
+  sayingFor,
+} from '../data/study';
+import { trophies, bestTrophy, nextTrophy } from '../data/points';
+const best = computed(() =>
+  Math.max(chain.value.record, account.value.streakRecord),
+);
+const selected = ref(today.value);
+const line = computed(() => sayingFor(selected.value));
 watch(today, (day, last) => {
-  if (selected.value === last) selected.value = day
-})
-const month = computed(() => selected.value.slice(0, 7) + '-01')
-const first = computed(() => new Date(month.value + 'T12:00:00'))
+  if (selected.value === last) selected.value = day;
+});
+const month = computed(() => selected.value.slice(0, 7) + '-01');
+const first = computed(() => new Date(month.value + 'T12:00:00'));
 const title = computed(() =>
-  first.value.toLocaleDateString(en.value ? 'en-US' : 'zh-CN', { month: 'long', year: 'numeric' }),
-)
-const week = computed(() => t('一 二 三 四 五 六 日', 'Mo Tu We Th Fr Sa Su').split(' '))
+  first.value.toLocaleDateString(en.value ? 'en-US' : 'zh-CN', {
+    month: 'long',
+    year: 'numeric',
+  }),
+);
+const week = computed(() => t('points.moTuWeThFrSaSu').split(' '));
 const cells = computed(() => {
-  const offset = (first.value.getDay() + 6) % 7
-  const rows: string[] = []
-  for (let i = 0; i < offset; i++) rows.push('')
-  for (let day = month.value; day.slice(0, 7) === month.value.slice(0, 7); day = shift(day, 1)) rows.push(day)
-  return rows
-})
+  const offset = (first.value.getDay() + 6) % 7;
+  const rows: string[] = [];
+  for (let i = 0; i < offset; i++) rows.push('');
+  for (
+    let day = month.value;
+    day.slice(0, 7) === month.value.slice(0, 7);
+    day = shift(day, 1)
+  )
+    rows.push(day);
+  return rows;
+});
 function turn(n: number) {
-  const d = new Date(first.value)
-  d.setMonth(d.getMonth() + n)
-  const date = dateKey(d)
-  selected.value = date.slice(0, 7) === today.value.slice(0, 7) ? today.value : date
+  const d = new Date(first.value);
+  d.setMonth(d.getMonth() + n);
+  const date = dateKey(d);
+  selected.value =
+    date.slice(0, 7) === today.value.slice(0, 7) ? today.value : date;
 }
 const label = (day: string) =>
   activityLog.value.has(day)
     ? sayingFor(day)
-      ? t('已打卡', 'Checked in')
-      : t('历史活跃', 'Previous activity')
+      ? t('points.checkedIn')
+      : t('points.previousActivity')
     : chain.value.frozen.has(day)
-      ? t('已冻结', 'Protected')
-      : t('无记录', 'No activity')
+      ? t('points.protected')
+      : t('points.noActivity');
 </script>
 <template>
   <div class="activity-area">
@@ -43,15 +62,15 @@ const label = (day: string) =>
       <header class="spread">
         <h2>{{ title }}</h2>
         <div class="row">
-          <button class="text-link" @click="selected = today">{{ t('今天', 'Today') }}</button>
-          <button class="icon-btn" @click="turn(-1)" :aria-label="t('上个月', 'Previous month')">
+          <button class="text-link" @click="selected = today">{{ t('points.today') }}</button>
+          <button class="icon-btn" @click="turn(-1)" :aria-label="t('points.previousMonth')">
             <Icon name="caret-left" />
           </button>
           <button
             class="icon-btn"
             @click="turn(1)"
             :disabled="month.slice(0, 7) === today.slice(0, 7)"
-            :aria-label="t('下个月', 'Next month')"
+            :aria-label="t('points.nextMonth')"
           >
             <Icon name="caret-right" />
           </button>
@@ -79,31 +98,28 @@ const label = (day: string) =>
         <strong
           >{{ selected }} <span>{{ label(selected) }}</span></strong
         >
-        <p v-if="line">{{ t(line[0]) }} · {{ t(line[1]) }}</p>
+        <p v-if="line">{{ localize(line[0]) }} · {{ localize(line[1]) }}</p>
         <p v-if="chain.frozen.has(selected)">
           {{
-            t(
-              '自动使用 1 张冻结卡。当天保留连胜，不增加天数和积分。',
-              'One freeze protected this streak. No days or points added.',
-            )
+            t('points.oneFreezeProtectedStreakNoDaysOr')
           }}
         </p>
         <p v-else-if="!activityLog.has(selected)">
           {{
             selected === today
-              ? t('今天还没打卡，点击上方按钮领取每日一言。', 'Check in above to reveal today’s quote.')
-              : t('当天没有打卡记录。', 'No check-in on this date.')
+              ? t('points.checkAboveRevealTodaysQuote')
+              : t('points.noCheckInOnThisDate')
           }}
         </p>
       </div>
     </section>
     <section class="trophy-panel">
       <div class="spread">
-        <h2>{{ t('连胜奖杯', 'Streak trophies') }}</h2>
-        <span class="muted">{{ t('最长 ' + best + ' 天', 'Best · ' + best + ' days') }}</span>
+        <h2>{{ t('points.streakTrophies') }}</h2>
+        <span class="muted">{{ t('points.bestBestDays', { best }) }}</span>
       </div>
       <p v-if="bestTrophy" class="honor">
-        <Icon name="trophy-fill" /> {{ t('已获称号', 'Title') }} · {{ t(bestTrophy.title) }}
+        <Icon name="trophy-fill" /> {{ t('points.title') }} · {{ localize(bestTrophy.title) }}
       </p>
       <div class="trophy-grid">
         <div v-for="cup of trophies" :key="cup.days" :class="{ won: best >= cup.days }">
@@ -112,18 +128,15 @@ const label = (day: string) =>
               v-if="best >= cup.days"
               name="star-four"
           /></span>
-          <strong>{{ t(cup.title) }}</strong>
-          <small v-if="best >= cup.days">{{ t(cup.days + ' 天 · 已获得', cup.days + 'd · Earned') }}</small>
-          <small v-else>{{ t('连续 ' + cup.days + ' 天', cup.days + ' day streak') }}</small>
+          <strong>{{ localize(cup.title) }}</strong>
+          <small v-if="best >= cup.days">{{ t('points.daysDEarned', { days: cup.days }) }}</small>
+          <small v-else>{{ t('points.streakDays', { days: cup.days }) }}</small>
         </div>
       </div>
       <div v-if="nextTrophy" class="toward-next">
         <div class="spread">
           <span>{{
-            t(
-              '距离「' + t(nextTrophy.title) + '」还有 ' + (nextTrophy.days - chain.count) + ' 天',
-              nextTrophy.days - chain.count + ' days until ' + t(nextTrophy.title),
-            )
+            t('points.daysDaysUntilTrophy', { trophy: localize(nextTrophy.title), days: nextTrophy.days - chain.count })
           }}</span
           ><span>{{ chain.count }} / {{ nextTrophy.days }}</span>
         </div>
@@ -131,21 +144,18 @@ const label = (day: string) =>
       </div>
       <p class="activity-guide">
         {{
-          t(
-            '每天打卡领取一言，增加 1 点活跃度。按设备当地日期计算，每天限一次。课程、创作和活动单独计入积分。已获得的称号和奖杯永久保留。',
-            'Check in once per local day for a quote and 1 activity point. Lessons, publishing and programs earn separate points. Titles and trophies are yours to keep.',
-          )
+          t('points.checkOncePerLocalDayQuoteAnd')
         }}
       </p>
       <div class="activity-links row">
         <router-link to="/courses" class="text-link"
-          ><Icon name="graduation-cap" />{{ t('学课程', 'Courses') }}</router-link
+          ><Icon name="graduation-cap" />{{ t('points.courses') }}</router-link
         >
         <router-link to="/write" class="text-link"
-          ><Icon name="note-pencil" />{{ t('写文章', 'Write') }}</router-link
+          ><Icon name="note-pencil" />{{ t('points.write') }}</router-link
         >
         <router-link to="/projects/new" class="text-link"
-          ><Icon name="stack" />{{ t('发项目', 'Publish') }}</router-link
+          ><Icon name="stack" />{{ t('points.publish') }}</router-link
         >
       </div>
     </section>

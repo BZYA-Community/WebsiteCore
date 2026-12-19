@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { t } from '../state'
-import { countLikes, countReplies, countShares, excerpt } from '../data/feed'
-import type { portfolio } from '../data/profile'
-defineProps<{ items: ReturnType<typeof portfolio> }>()
+import { t } from '../locales';
+import { countLikes, countReplies, countShares, excerpt } from '../data/feed';
+import type { portfolio } from '../data/profile';
+defineProps<{ items: ReturnType<typeof portfolio> }>();
 </script>
 <template>
   <div class="portfolio-grid">
@@ -36,16 +36,16 @@ defineProps<{ items: ReturnType<typeof portfolio> }>()
         </div>
         <h3 class="clamp">{{ item.title }}</h3>
         <div class="portfolio-stats">
-          <span :title="t('点赞', 'Likes')"
-            ><Icon name="heart" /><span class="sr-only">{{ t('点赞', 'Likes') }}</span
+          <span :title="t('user.likes')"
+            ><Icon name="heart" /><span class="sr-only">{{ t('user.likes') }}</span
             >{{ countLikes(item) }}</span
           >
-          <span :title="t('评论', 'Comments')"
-            ><Icon name="chat-circle" /><span class="sr-only">{{ t('评论', 'Comments') }}</span
+          <span :title="t('common.comments')"
+            ><Icon name="chat-circle" /><span class="sr-only">{{ t('common.comments') }}</span
             >{{ countReplies(item) }}</span
           >
-          <span :title="t('分享', 'Shares')"
-            ><Icon name="share-network" /><span class="sr-only">{{ t('分享', 'Shares') }}</span
+          <span :title="t('user.shares')"
+            ><Icon name="share-network" /><span class="sr-only">{{ t('user.shares') }}</span
             >{{ countShares(item) }}</span
           >
           <Icon name="arrow-up-right" />

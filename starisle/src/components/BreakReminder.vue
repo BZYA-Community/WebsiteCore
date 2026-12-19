@@ -1,44 +1,40 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { account, state, t } from '../state'
-const shown = ref(false)
+import { ref, watch } from 'vue';
+import { account, state } from '../store';
+import { t } from '../locales';
+const shown = ref(false);
 // Only time in a visible, signed-in tab counts. Pause while the reminder is open.
 watch(
   [() => state.role, () => account.value.profile.studyReminder],
   ([role, minutes], _, cleanup) => {
-    shown.value = false
-    if (!role || !minutes) return
-    let elapsed = 0
+    shown.value = false;
+    if (!role || !minutes) return;
+    let elapsed = 0;
     const tick = window.setInterval(() => {
-      if (document.hidden || shown.value) return
-      elapsed += 5
+      if (document.hidden || shown.value) return;
+      elapsed += 5;
       if (elapsed >= minutes * 60) {
-        elapsed = 0
-        shown.value = true
+        elapsed = 0;
+        shown.value = true;
       }
-    }, 5000)
-    cleanup(() => window.clearInterval(tick))
+    }, 5000);
+    cleanup(() => window.clearInterval(tick));
   },
   { immediate: true },
-)
+);
 </script>
 <template>
   <aside v-if="shown" class="break-reminder" role="status">
     <Icon name="clock" />
     <div>
-      <strong>{{ t('休息一下吧', 'Time for a break') }}</strong>
+      <strong>{{ t('settingsPage.timeForABreak') }}</strong>
       <p>
         {{
-          t(
-            '已经使用 ' + account.profile.studyReminder + ' 分钟，起身走走，看看远处。',
-            'You’ve been here for ' +
-              account.profile.studyReminder +
-              ' minutes. Take a stretch and rest your eyes.',
-          )
+          t('settingsPage.youveBeenHereMinutesMinutesTakeStretch', { minutes: account.profile.studyReminder })
         }}
       </p>
     </div>
-    <button class="icon-btn" :aria-label="t('知道了', 'Dismiss')" @click="shown = false">
+    <button class="icon-btn" :aria-label="t('settingsPage.dismiss')" @click="shown = false">
       <Icon name="x" />
     </button>
   </aside>

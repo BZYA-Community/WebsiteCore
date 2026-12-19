@@ -1,65 +1,72 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
-import { state, en, t, language, registered } from '../state'
-import RollText from './RollText.vue'
-const route = useRoute()
-const nav = ref<HTMLElement>()
-const mobileOpen = ref<HTMLButtonElement>()
-const toggle = ref<HTMLButtonElement>()
-const partner = ref(false)
-const menu = ref(false)
-const landing = computed(() => route.path === '/')
-const scrolled = ref(false)
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
+import { useRoute } from 'vue-router';
+import { state, en, language, registered } from '../store';
+import { t } from '../locales';
+import RollText from './RollText.vue';
+const route = useRoute();
+const nav = ref<HTMLElement>();
+const mobileOpen = ref<HTMLButtonElement>();
+const toggle = ref<HTMLButtonElement>();
+const partner = ref(false);
+const menu = ref(false);
+const landing = computed(() => route.path === '/');
+const scrolled = ref(false);
 function skip() {
-  document.getElementById('content')?.focus()
+  document.getElementById('content')?.focus();
 }
 function scroll() {
-  scrolled.value = window.scrollY > 26
+  scrolled.value = window.scrollY > 26;
   if (landing.value && nav.value) {
-    const distance = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
-    nav.value.style.setProperty('--progress', String(Math.max(0, Math.min(1, window.scrollY / distance))))
+    const distance = Math.max(
+      1,
+      document.documentElement.scrollHeight - window.innerHeight,
+    );
+    nav.value.style.setProperty(
+      '--progress',
+      String(Math.max(0, Math.min(1, window.scrollY / distance))),
+    );
   }
 }
 function dismiss() {
-  partner.value = menu.value = false
+  partner.value = menu.value = false;
 }
 function outside(e: Event) {
-  if (!nav.value?.contains(e.target as Node)) dismiss()
+  if (!nav.value?.contains(e.target as Node)) dismiss();
 }
 function escape() {
   if (partner.value) {
-    partner.value = false
-    toggle.value?.focus()
+    partner.value = false;
+    toggle.value?.focus();
   } else if (menu.value) {
-    dismiss()
-    mobileOpen.value?.focus()
+    dismiss();
+    mobileOpen.value?.focus();
   }
 }
 watch(
   () => route.fullPath,
   () => {
-    dismiss()
-    scroll()
+    dismiss();
+    scroll();
   },
   { flush: 'post' },
-)
+);
 onMounted(() => {
-  scroll()
-  window.addEventListener('resize', scroll)
-  document.addEventListener('pointerdown', outside)
-  document.addEventListener('focusin', outside)
-  window.addEventListener('scroll', scroll, { passive: true })
-})
+  scroll();
+  window.addEventListener('resize', scroll);
+  document.addEventListener('pointerdown', outside);
+  document.addEventListener('focusin', outside);
+  window.addEventListener('scroll', scroll, { passive: true });
+});
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', scroll)
-  document.removeEventListener('pointerdown', outside)
-  document.removeEventListener('focusin', outside)
-  window.removeEventListener('scroll', scroll)
-})
+  window.removeEventListener('resize', scroll);
+  document.removeEventListener('pointerdown', outside);
+  document.removeEventListener('focusin', outside);
+  window.removeEventListener('scroll', scroll);
+});
 </script>
 <template>
-  <a class="skip" href="#content" @click.prevent="skip">{{ t('跳到内容', 'Skip to content') }}</a>
+  <a class="skip" href="#content" @click.prevent="skip">{{ t('nav.skipToContent') }}</a>
   <header
     ref="nav"
     class="public-header"
@@ -68,10 +75,10 @@ onBeforeUnmount(() => {
   >
     <div class="public-line">
       <Brand />
-      <nav id="visitor-menu" :class="{ shown: menu }" :aria-label="t('网站导航', 'Main navigation')">
-        <router-link to="/#about" @click="dismiss"><RollText :text="t('关于星屿', 'About')" /></router-link>
+      <nav id="visitor-menu" :class="{ shown: menu }" :aria-label="t('nav.mainNavigation')">
+        <router-link to="/#about" @click="dismiss"><RollText :text="t('common.about')" /></router-link>
         <router-link to="/#academies" @click="dismiss"
-          ><RollText :text="t('学院介绍', 'Academies')"
+          ><RollText :text="t('common.academies')"
         /></router-link>
         <div class="partner-menu">
           <button
@@ -80,40 +87,40 @@ onBeforeUnmount(() => {
             aria-controls="co-op-list"
             @click="partner = !partner"
           >
-            <RollText :text="t('合作', 'Partnerships')" /> <Icon name="caret-down" />
+            <RollText :text="t('common.partnerships')" /> <Icon name="caret-down" />
           </button>
           <div id="co-op-list" v-show="partner">
             <router-link to="/#enterprise" @click="dismiss"
-              ><Icon name="buildings" /><RollText :text="t('企业合作', 'Companies')" /><Icon
+              ><Icon name="buildings" /><RollText :text="t('nav.companies')" /><Icon
                 name="arrow-up-right"
             /></router-link>
             <router-link to="/#schools" @click="dismiss"
-              ><Icon name="graduation-cap" /><RollText :text="t('学校合作', 'Schools')" /><Icon
+              ><Icon name="graduation-cap" /><RollText :text="t('nav.schools')" /><Icon
                 name="arrow-up-right"
             /></router-link>
           </div>
         </div>
-        <router-link to="/#media" @click="dismiss"><RollText :text="t('媒体中心', 'Press')" /></router-link>
+        <router-link to="/#media" @click="dismiss"><RollText :text="t('common.press')" /></router-link>
         <router-link to="/#contact" @click="dismiss"
-          ><RollText :text="t('联系我们', 'Contact')"
+          ><RollText :text="t('common.contact')"
         /></router-link>
         <router-link
           class="mobile-signin"
           v-if="!state.role && !registered"
           :to="{ path: '/login', query: { next: landing ? '/home' : route.fullPath } }"
           @click="dismiss"
-          ><RollText :text="t('登录', 'Sign in')"
+          ><RollText :text="t('common.signIn')"
         /></router-link>
       </nav>
       <div class="visitor-actions row">
-        <button class="action" :aria-label="t('切换英文', 'Switch to Chinese')" @click="language">
+        <button class="action" :aria-label="t('common.switchToChinese')" @click="language">
           <Icon name="globe" />{{ en ? '中文' : 'EN' }}
         </button>
         <router-link
           v-if="!state.role && !registered"
           class="public-signin"
           :to="{ path: '/login', query: { next: landing ? '/home' : route.fullPath } }"
-          ><RollText :text="t('登录', 'Sign in')"
+          ><RollText :text="t('common.signIn')"
         /></router-link>
         <router-link
           class="btn"
@@ -121,10 +128,10 @@ onBeforeUnmount(() => {
           ><RollText
             :text="
               state.role
-                ? t('进入社区', 'Community')
+                ? t('nav.community')
                 : registered
-                  ? t('登录社区', 'Sign in')
-                  : t('加入星屿', 'Join Starisle')
+                  ? t('nav.signIn')
+                  : t('common.joinStarisle')
             " /><Icon name="arrow-up-right"
         /></router-link>
         <button
@@ -132,7 +139,7 @@ onBeforeUnmount(() => {
           class="icon-btn public-menu-button"
           :aria-expanded="menu"
           aria-controls="visitor-menu"
-          :aria-label="menu ? t('关闭导航', 'Close menu') : t('打开导航', 'Open menu')"
+          :aria-label="menu ? t('nav.closeMenu') : t('nav.openMenu')"
           @click="menu ? dismiss() : (menu = true)"
         >
           <Icon :name="menu ? 'x' : 'list'" />

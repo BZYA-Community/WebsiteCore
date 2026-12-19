@@ -1,23 +1,23 @@
 <script setup lang="ts">
-import { t } from '../state'
-import { usePerceptron } from '../data/perceptron'
-const { dark, person, threshold, score, lit } = usePerceptron()
+import { t } from '../locales';
+import { usePerceptron } from '../data/perceptron';
+const { dark, person, threshold, score, lit } = usePerceptron();
 </script>
 <template>
   <div class="perceptron">
     <div class="spread">
-      <strong>{{ t('切换环境信号', 'Change the inputs') }}</strong>
+      <strong>{{ t('courseWatch.changeTheInputs') }}</strong>
       <div class="actions">
         <button class="pill" :aria-pressed="dark" :class="{ active: dark }" @click="dark = !dark">
-          <Icon name="moon" />{{ t('天黑', 'Dark') }}
+          <Icon name="moon" />{{ t('courseWatch.dark') }}
         </button>
         <button class="pill" :aria-pressed="person" :class="{ active: person }" @click="person = !person">
-          <Icon name="user" />{{ t('有人经过', 'Motion') }}
+          <Icon name="user" />{{ t('courseWatch.motion') }}
         </button>
       </div>
     </div>
     <label class="threshold">
-      <span>{{ t('亮灯阈值', 'Threshold') }}</span>
+      <span>{{ t('courseWatch.threshold') }}</span>
       <input type="range" min="0" max="1.2" step="0.05" v-model.number="threshold" />
       <strong>{{ threshold.toFixed(2) }}</strong>
     </label>
@@ -25,7 +25,7 @@ const { dark, person, threshold, score, lit } = usePerceptron()
       <code>{{ dark ? 1 : 0 }} × 0.6 + {{ person ? 1 : 0 }} × 0.5 = {{ score.toFixed(1) }}</code>
       <code>{{ lit ? '≥' : '<' }} {{ threshold.toFixed(2) }}</code>
       <Icon name="arrow-right" /><span class="light" :class="{ on: lit }"
-        ><Icon name="lightbulb" />{{ lit ? t('亮灯', 'On') : t('熄灯', 'Off') }}</span
+        ><Icon name="lightbulb" />{{ lit ? t('courseWatch.on') : t('courseWatch.off') }}</span
       >
     </div>
   </div>

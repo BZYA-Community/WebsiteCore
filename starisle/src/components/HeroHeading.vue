@@ -1,51 +1,54 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { words as w, t, en, reduced, prefersReducedMotion } from '../state'
-const props = defineProps<{ paused: boolean }>()
-const title = ref<HTMLElement>()
-const first = computed(() => t('和全球少年一起', 'Learn AI together.'))
-const parts = computed(() => (en.value ? first.value.split(' ') : Array.from(first.value)))
-const actions = [
-  w('把想法做成作品', 'Build what you imagine.'),
-  w('把疑问变成实验', 'Try an experiment.'),
-  w('把发现写成文章', 'Share a discovery.'),
-  w('带作品走上舞台', 'Show your work.'),
-]
-const current = ref(0)
-const inView = ref(false)
-const enabled = ref(false)
-let timer = 0
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { en, reduced, prefersReducedMotion } from '../store';
+import { t } from '../locales';
+const props = defineProps<{ paused: boolean }>();
+const title = ref<HTMLElement>();
+const first = computed(() => t('landing.learnAiTogether'));
+const parts = computed(() =>
+  en.value ? first.value.split(' ') : Array.from(first.value),
+);
+const actions = computed(() => [
+  t('landing.makeIdea'),
+  t('landing.experiment'),
+  t('landing.shareDiscovery'),
+  t('landing.showWork'),
+]);
+const current = ref(0);
+const inView = ref(false);
+const enabled = ref(false);
+let timer = 0;
 function schedule() {
-  clearInterval(timer)
-  enabled.value = !prefersReducedMotion() && !props.paused
-  if (!enabled.value || !inView.value || document.hidden) return
+  clearInterval(timer);
+  enabled.value = !prefersReducedMotion() && !props.paused;
+  if (!enabled.value || !inView.value || document.hidden) return;
   timer = window.setInterval(() => {
-    current.value = (current.value + 1) % actions.length
-  }, 4800)
+    current.value = (current.value + 1) % actions.value.length;
+  }, 4800);
 }
 const observer = new IntersectionObserver(
   ([entry]) => {
-    inView.value = entry.isIntersecting
-    schedule()
+    inView.value = entry.isIntersecting;
+    schedule();
   },
   { threshold: 0.25 },
-)
+);
 onMounted(() => {
-  if (title.value) observer.observe(title.value)
-  document.addEventListener('visibilitychange', schedule)
-  reduced.addEventListener('change', schedule)
-  schedule()
-})
-watch(() => props.paused, schedule)
+  if (title.value) observer.observe(title.value);
+  document.addEventListener('visibilitychange', schedule);
+  reduced.addEventListener('change', schedule);
+  schedule();
+});
+watch(() => props.paused, schedule);
 onBeforeUnmount(() => {
-  observer.disconnect()
-  document.removeEventListener('visibilitychange', schedule)
-  reduced.removeEventListener('change', schedule)
-  window.clearInterval(timer)
-})
+  observer.disconnect();
+  document.removeEventListener('visibilitychange', schedule);
+  reduced.removeEventListener('change', schedule);
+  window.clearInterval(timer);
+});
 </script>
 <template>
-  <h1 ref="title" class="kinetic-title" :aria-label="first + ' ' + t(actions[0])">
+  <h1 ref="title" class="kinetic-title" :aria-label="first + ' ' + actions[0]">
     <span class="first-line" aria-hidden="true" :key="first"
       ><span v-for="(part, i) in parts" :key="i" :style="{ '--n': i }">{{
         part + (en && i + 1 !== parts.length ? ' ' : '')
@@ -53,7 +56,7 @@ onBeforeUnmount(() => {
     >
     <span class="changing-line" aria-hidden="true">
       <Transition name="phrase" type="transition">
-        <em :key="current">{{ t(actions[current]) }}</em>
+        <em :key="current">{{ actions[current] }}</em>
       </Transition>
     </span>
   </h1>

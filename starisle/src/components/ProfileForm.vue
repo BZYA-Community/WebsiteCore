@@ -1,23 +1,33 @@
 <script setup lang="ts">
-import { suggestions } from '../service/operations'
-import { connected, sameOriginMedia } from '../service/env'
-import { me, can, problem as issue } from '../service/client'
-import { type Info, saveAbout, aboutForm } from '../service/profile'
-import { computed, nextTick, ref, onBeforeUnmount } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { account, state, notify, t, name, storageError, type Profile } from '../state'
-import { profileProblem, handleFor, tags } from '../data/profile'
-import { abandon, saveFiles } from '../data/attachments'
-import { warnOnUnload } from '../data/unsaved'
-import UploadField from './UploadField.vue'
-const props = defineProps<{ live?: Info }>()
-const emit = defineEmits<{ saved: [value: Info] }>()
-const role = state.role!
-const remoteCover = computed(() => sameOriginMedia(props.live?.pending?.cover || props.live?.about.cover))
-const confirmation = ref('')
+import { suggestions } from '../service/operations';
+import { connected, sameOriginMedia } from '../service/env';
+import { me, can, problem as issue } from '../service/client';
+import { type Info, saveAbout, aboutForm } from '../service/profile';
+import { computed, nextTick, ref, onBeforeUnmount } from 'vue';
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import {
+  account,
+  state,
+  notify,
+  name,
+  storageError,
+  type Profile,
+} from '../store';
+import { t } from '../locales';
+import { profileProblem, handleFor, tags } from '../data/profile';
+import { abandon, saveFiles } from '../data/attachments';
+import { warnOnUnload } from '../data/unsaved';
+import UploadField from './UploadField.vue';
+const props = defineProps<{ live?: Info }>();
+const emit = defineEmits<{ saved: [value: Info] }>();
+const role = state.role!;
+const remoteCover = computed(() =>
+  sameOriginMedia(props.live?.pending?.cover || props.live?.about.cover),
+);
+const confirmation = ref('');
 function snapshot(live = props.live) {
   if (live) {
-    const { bio, ...p } = aboutForm(live)
+    const { bio, ...p } = aboutForm(live);
     return {
       ...p,
       cover: undefined as Profile['cover'],
@@ -25,9 +35,9 @@ function snapshot(live = props.live) {
       bio,
       interests: p.interests?.join('，') || '',
       skills: p.skills?.join('，') || '',
-    }
+    };
   }
-  const p = account.value.profile
+  const p = account.value.profile;
   return {
     ...p,
     display: p.display || '',
@@ -35,10 +45,10 @@ function snapshot(live = props.live) {
     bio: account.value.bio,
     interests: p.interests?.join('，') || '',
     skills: p.skills?.join('，') || '',
-  }
+  };
 }
-const initial = ref(snapshot())
-const form = ref({ ...initial.value })
+const initial = ref(snapshot());
+const form = ref({ ...initial.value });
 const face = computed(() =>
   form.value.photo
     ? 'upload:' + form.value.photo.id
@@ -47,93 +57,91 @@ const face = computed(() =>
       : role === 'student'
         ? 'avatar_xinghe.png'
         : '',
-)
-const dirty = computed(() => JSON.stringify(initial.value) !== JSON.stringify(form.value))
-const problem = ref('')
-const busy = ref(false)
-const pending = ref(0)
-warnOnUnload(() => dirty.value || busy.value || pending.value > 0)
+);
+const dirty = computed(
+  () => JSON.stringify(initial.value) !== JSON.stringify(form.value),
+);
+const problem = ref('');
+const busy = ref(false);
+const pending = ref(0);
+warnOnUnload(() => dirty.value || busy.value || pending.value > 0);
 function loading(flag: boolean) {
-  pending.value += flag ? 1 : -1
+  pending.value += flag ? 1 : -1;
 }
 function unsaved() {
   return (
     !busy.value &&
     ((!dirty.value && !pending.value) ||
-      window.confirm(t('修改尚未保存。放弃修改并离开？', 'Discard unsaved profile changes?')))
-  )
+      window.confirm(t('settingsPage.discardUnsavedProfileChanges')))
+  );
 }
-onBeforeRouteLeave(unsaved)
-onBeforeRouteUpdate((to, from) => to.query.tab === from.query.tab || unsaved())
+onBeforeRouteLeave(unsaved);
+onBeforeRouteUpdate((to, from) => to.query.tab === from.query.tab || unsaved());
 function clearStaged() {
-  abandon(form.value.photo?.id)
-  abandon(form.value.cover?.id)
+  abandon(form.value.photo?.id);
+  abandon(form.value.cover?.id);
 }
-onBeforeUnmount(clearStaged)
+onBeforeUnmount(clearStaged);
 function reset() {
-  clearStaged()
-  form.value = { ...initial.value }
-  problem.value = ''
+  clearStaged();
+  form.value = { ...initial.value };
+  problem.value = '';
 }
 async function save() {
-  if (role !== state.role || busy.value || pending.value || !dirty.value) return
-  const { bio, interests, skills, ...rest } = form.value
+  if (role !== state.role || busy.value || pending.value || !dirty.value)
+    return;
+  const { bio, interests, skills, ...rest } = form.value;
   const p: Profile = {
     ...rest,
     handle: rest.handle.trim().toLowerCase(),
     display: rest.display.trim(),
     interests: tags(interests),
     skills: tags(skills),
-  }
+  };
   if (!p.display && role === 'member') {
-    problem.value = t('请填写一个昵称。', 'Choose a display name.')
-    return
+    problem.value = t('settingsPage.chooseADisplayName');
+    return;
   }
   if (
     connected &&
     p.display !== me.value.name &&
-    (Array.from(p.display || '').length < 2 || Array.from(p.display || '').length > 12)
+    (Array.from(p.display || '').length < 2 ||
+      Array.from(p.display || '').length > 12)
   ) {
-    problem.value = t('昵称长度为 2 至 12 个字。', 'Use 2–12 characters for the display name.')
-    return
+    problem.value = t('settingsPage.use212CharactersDisplayName');
+    return;
   }
-  problem.value = profileProblem(p, role)
-  if (problem.value) return
-  busy.value = true
+  problem.value = profileProblem(p, role);
+  if (problem.value) return;
+  busy.value = true;
   try {
     if (props.live) {
-      const { result, pending } = await saveAbout(props.live, p, bio.trim())
-      clearStaged()
-      emit('saved', result)
-      initial.value = snapshot(result)
-      form.value = { ...initial.value }
+      const { result, pending } = await saveAbout(props.live, p, bio.trim());
+      clearStaged();
+      emit('saved', result);
+      initial.value = snapshot(result);
+      form.value = { ...initial.value };
       confirmation.value = pending
-        ? t(
-            '已提交审核。通过之前，主页继续展示原资料。',
-            'Submitted for review. Your public profile stays unchanged until approval.',
-          )
-        : t('个人资料已更新。', 'Profile updated.')
-      notify(confirmation.value)
-      return
+        ? t('settingsPage.submittedReviewPublicProfileStaysUnchangedUntil')
+        : t('settingsPage.profileUpdated');
+      notify(confirmation.value);
+      return;
     }
-    await saveFiles([p.photo, p.cover])
-    if (state.role !== role) return
-    account.value.profile = p
-    account.value.bio = bio.trim()
-    await nextTick()
-    if (storageError.value) throw Error('Storage unavailable')
-    initial.value = snapshot()
-    form.value = { ...initial.value }
-    notify(t('个人资料已保存', 'Profile saved'))
+    await saveFiles([p.photo, p.cover]);
+    if (state.role !== role) return;
+    account.value.profile = p;
+    account.value.bio = bio.trim();
+    await nextTick();
+    if (storageError.value) throw Error('Storage unavailable');
+    initial.value = snapshot();
+    form.value = { ...initial.value };
+    notify(t('settingsPage.profileSaved'));
   } catch (e) {
     problem.value = connected
       ? issue(e)
-      : t(
-          '无法保存，请检查浏览器的本地存储权限与剩余空间。',
-          'Could not save. Check local storage permissions and space.',
-        )
+      : t('settingsPage.couldNotSaveCheckLocalStoragePermissions');
   } finally {
-    busy.value = false
+    busy.value = false;
   }
 }
 </script>
@@ -141,10 +149,7 @@ async function save() {
   <form class="profile-edit" @submit.prevent="save" @input="problem = confirmation = ''">
     <p v-if="live?.pending && !confirmation" class="edit-info">
       {{
-        t(
-          '这里显示待审资料，审核通过后将在主页更新。',
-          'Editing your pending profile. Changes go live after review.',
-        )
+        t('settingsPage.editingPendingProfileChangesGoLiveAfter')
       }}
     </p>
     <p v-if="confirmation" role="status" class="edit-info">{{ confirmation }}</p>
@@ -152,7 +157,7 @@ async function save() {
       <div class="basic">
         <div class="field-pair">
           <label class="field"
-            >{{ t('昵称', 'Display name')
+            >{{ t('settingsPage.displayName')
             }}<input
               name="display"
               :maxlength="connected ? 12 : 26"
@@ -161,7 +166,7 @@ async function save() {
               :placeholder="connected ? me.name : name"
           /></label>
           <label class="field"
-            >{{ t('用户名', 'Username')
+            >{{ t('common.username')
             }}<span class="handle"
               ><span>@</span
               ><input
@@ -175,21 +180,21 @@ async function save() {
           ></label>
         </div>
         <label class="field"
-          >{{ t('当前状态', 'Status')
+          >{{ t('settingsPage.status')
           }}<input
             name="status"
             maxlength="48"
             v-model.trim="form.status"
-            :placeholder="t('在调试我的第一台机器人', 'Debugging my first robot')"
+            :placeholder="t('settingsPage.debuggingMyFirstRobot')"
         /></label>
         <label class="field"
-          >{{ t('个人简介', 'Bio')
+          >{{ t('settingsPage.bio')
           }}<textarea
             name="bio"
             v-model="form.bio"
             maxlength="240"
             rows="4"
-            :placeholder="t('想让社区里的伙伴了解你什么？', 'What would you like others to know about you?')"
+            :placeholder="t('settingsPage.whatWouldYouLikeOthersKnowAbout')"
           /><small>{{ form.bio.length }} / 240</small></label
         >
       </div>
@@ -206,24 +211,21 @@ async function save() {
           v-if="!connected || can('content.upload')"
           kind="image"
           v-model="form.photo"
-          :label="t('更换头像', 'Change avatar')"
+          :label="t('settingsPage.changeAvatar')"
           @pending="loading"
         />
         <UploadField
           v-if="!connected || can('content.upload')"
           kind="image"
           v-model="form.cover"
-          :label="t('更换封面', 'Change cover')"
+          :label="t('common.changeCover')"
           @pending="loading"
         />
       </div>
     </div>
     <p class="privacy-hint">
       <Icon name="shield-check" />{{
-        t(
-          '这些资料会出现在个人主页。建议使用化名，请勿填写学校班级、住址或联系方式。',
-          'This information appears on your profile. Use an alias and leave out school, address and contact details.',
-        )
+        t('settingsPage.informationAppearsOnProfileUseAliasAnd')
       }}
     </p>
     <section>
@@ -233,19 +235,19 @@ async function save() {
       <datalist id="skill-suggestions">
         <option v-for="v of suggestions('skill')" :value="v" :key="v" />
       </datalist>
-      <h2>{{ t('学习与协作', 'Learning & collaboration') }}</h2>
+      <h2>{{ t('settingsPage.learningCollaboration') }}</h2>
       <div class="field-pair">
         <label class="field"
-          >{{ t('兴趣方向', 'Interests')
+          >{{ t('common.interests')
           }}<input
             name="interests"
             list="interest-suggestions"
             maxlength="210"
             v-model="form.interests"
-            :placeholder="t('计算机视觉、强化学习', 'Vision, RL')"
+            :placeholder="t('settingsPage.visionRl')"
         /></label>
         <label class="field"
-          >{{ t('技能与工具', 'Skills & tools')
+          >{{ t('common.skillsTools')
           }}<input
             name="skills"
             list="skill-suggestions"
@@ -255,47 +257,44 @@ async function save() {
         /></label>
       </div>
       <p class="muted">
-        {{ t('用逗号或顿号分隔，每组最多 8 个标签。', 'Use commas to separate up to 8 tags per group.') }}
+        {{ t('settingsPage.useCommasSeparateUp8TagsPer') }}
       </p>
       <label class="field"
-        >{{ t('正在学习', 'Currently learning')
+        >{{ t('settingsPage.currentlyLearning')
         }}<input
           name="learning"
           v-model.trim="form.learning"
           maxlength="110"
-          :placeholder="t('这个月想练习模型评估', 'Learning to evaluate a model')"
+          :placeholder="t('settingsPage.learningToEvaluateAModel')"
       /></label>
       <div class="field-pair">
         <label class="field"
-          >{{ t('希望合作的方向', 'Open to collaboration on')
+          >{{ t('settingsPage.openToCollaborationOn')
           }}<input
             name="collaboration"
             v-model.trim="form.collaboration"
             maxlength="90"
-            :placeholder="t('开源项目、组队参赛', 'Open source, hackathons')"
+            :placeholder="t('settingsPage.openSourceHackathons')"
         /></label>
         <label class="field"
-          >{{ t('交流语言', 'Languages')
+          >{{ t('common.languages')
           }}<input
             name="languages"
             v-model.trim="form.language"
             maxlength="60"
-            :placeholder="t('中文、英语', 'English, Chinese')"
+            :placeholder="t('settingsPage.englishChinese')"
         /></label>
       </div>
     </section>
     <section>
-      <h2>{{ t('外部链接', 'Links') }}</h2>
+      <h2>{{ t('settingsPage.links') }}</h2>
       <p class="muted">
         {{
-          t(
-            '默认仅自己可见。可在「主页展示」中开启，分享前请检查链接是否包含个人信息。',
-            'Private by default. Turn on links in Profile visibility after checking for personal information.',
-          )
+          t('settingsPage.privateByDefaultTurnOnLinksProfile')
         }}
       </p>
       <label class="field"
-        >{{ t('GitHub 用户名', 'GitHub username')
+        >{{ t('settingsPage.githubUsername')
         }}<input
           name="github"
           v-model.trim="form.github"
@@ -306,7 +305,7 @@ async function save() {
       /></label>
       <div class="field-pair">
         <label class="field"
-          >{{ t('个人网站', 'Website')
+          >{{ t('settingsPage.website')
           }}<input
             type="url"
             name="website"
@@ -316,7 +315,7 @@ async function save() {
             autocomplete="off"
         /></label>
         <label class="field"
-          >{{ t('其他主页', 'Another profile')
+          >{{ t('settingsPage.anotherProfile')
           }}<input
             type="url"
             name="other"
@@ -331,13 +330,13 @@ async function save() {
       <p v-if="problem" role="alert">{{ problem }}</p>
       <div class="actions">
         <button class="btn primary" :disabled="!dirty || !!pending || busy">
-          <i v-if="busy" class="spinner" />{{ t('保存资料', 'Save profile') }}
+          <i v-if="busy" class="spinner" />{{ t('settingsPage.saveProfile') }}
         </button>
         <button v-if="dirty" type="button" class="btn soft" :disabled="busy || !!pending" @click="reset">
-          {{ t('取消', 'Cancel') }}
+          {{ t('common.cancel') }}
         </button>
         <router-link v-else class="text-link" to="/profile"
-          >{{ t('查看主页', 'My profile') }}<Icon name="arrow-up-right"
+          >{{ t('settingsPage.myProfile') }}<Icon name="arrow-up-right"
         /></router-link>
       </div>
     </footer>

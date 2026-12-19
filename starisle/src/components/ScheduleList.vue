@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { t } from '../state'
+import { computed } from 'vue';
+import { localize } from '../store';
+import { t } from '../locales';
 import {
   schedule,
   status,
@@ -9,16 +10,24 @@ import {
   attended,
   useProgramClock,
   type Program,
-} from '../data/programs'
-const props = defineProps<{ compact?: boolean; expanded?: boolean; entries?: Program[] }>()
-const now = useProgramClock()
+} from '../data/programs';
+const props = defineProps<{
+  compact?: boolean;
+  expanded?: boolean;
+  entries?: Program[];
+}>();
+const now = useProgramClock();
 const rows = computed(() =>
-  (props.entries ?? schedule.value).filter((p) => !props.compact || status(p, now.value) !== 'past'),
-)
-const visible = computed(() => (props.compact ? rows.value.slice(0, props.expanded ? 3 : 2) : rows.value))
+  (props.entries ?? schedule.value).filter(
+    (p) => !props.compact || status(p, now.value) !== 'past',
+  ),
+);
+const visible = computed(() =>
+  props.compact ? rows.value.slice(0, props.expanded ? 3 : 2) : rows.value,
+);
 const date = (p: Program) =>
   props.compact
-    ? new Intl.DateTimeFormat(t('zh-CN', 'en-GB'), {
+    ? new Intl.DateTimeFormat(t('common.enGb'), {
         timeZone: 'Asia/Shanghai',
         month: 'short',
         day: 'numeric',
@@ -26,13 +35,13 @@ const date = (p: Program) =>
         minute: '2-digit',
         hourCycle: 'h23',
       }).format(new Date(p.starts))
-    : programTime(p)
+    : programTime(p);
 </script>
 <template>
   <section class="agenda-list" :class="{ 'my-agenda': compact }" v-if="rows.length || !compact || expanded">
     <div v-if="compact" class="side-caption">
       <router-link to="/profile?tab=schedule"
-        ><Icon name="calendar-dots" />{{ t('我的日程', 'My schedule') }}<Icon name="caret-right"
+        ><Icon name="calendar-dots" />{{ t('home.mySchedule') }}<Icon name="caret-right"
       /></router-link>
       <small>UTC+8</small>
     </div>
@@ -50,22 +59,22 @@ const date = (p: Program) =>
         }}</span>
         <time :datetime="p.starts">{{ date(p) }}</time>
         <span v-if="!compact && attended(p)" class="joined-mark confirmed"
-          ><Icon name="check-circle-fill" />{{ t('已参加', 'Attended') }}</span
+          ><Icon name="check-circle-fill" />{{ t('common.attended') }}</span
         >
       </div>
-      <strong>{{ t(p.title) }}</strong>
+      <strong>{{ localize(p.title) }}</strong>
     </router-link>
     <router-link v-if="rows.length > visible.length" to="/profile?tab=schedule" class="text-link agenda-more"
-      >{{ t('查看全部日程', 'Full schedule') }}<Icon name="arrow-right"
+      >{{ t('home.fullSchedule') }}<Icon name="arrow-right"
     /></router-link>
     <p v-if="compact && !rows.length" class="agenda-none">
-      {{ t('近期没有日程', 'No upcoming events') }} ·
-      <router-link class="text-link" to="/programs">{{ t('浏览活动', 'Programs') }}</router-link>
+      {{ t('home.noUpcomingEvents') }} ·
+      <router-link class="text-link" to="/programs">{{ t('home.programs') }}</router-link>
     </p>
     <div class="empty" v-else-if="!rows.length">
       <Icon name="calendar-dots" />
-      <h2>{{ t('还没有加入日程的活动', 'No programs on your schedule') }}</h2>
-      <router-link class="btn primary" to="/programs">{{ t('浏览活动', 'See programs') }}</router-link>
+      <h2>{{ t('home.noProgramsOnYourSchedule') }}</h2>
+      <router-link class="btn primary" to="/programs">{{ t('home.seePrograms') }}</router-link>
     </div>
   </section>
 </template>

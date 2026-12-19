@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { t, type Work } from '../state'
-import { workLinks } from '../data/projects'
-import Dialog from './Dialog.vue'
+import { computed, ref } from 'vue';
+import { type Work } from '../store';
+import { t } from '../locales';
+import { workLinks } from '../data/projects';
+import Dialog from './Dialog.vue';
 
-const props = defineProps<{ work: Pick<Work, 'type' | 'github' | 'url'> }>()
-const links = computed(() => workLinks(props.work))
-const leaving = ref('')
+const props = defineProps<{ work: Pick<Work, 'type' | 'github' | 'url'> }>();
+const links = computed(() => workLinks(props.work));
+const leaving = ref('');
 </script>
 <template>
   <button
@@ -20,15 +21,15 @@ const leaving = ref('')
   </button>
   <Dialog
     v-if="leaving"
-    :title="t('即将打开站外链接', 'Open an external website?')"
+    :title="t('project.openAnExternalWebsite')"
     @close="leaving = ''"
     @keydown.esc.stop
   >
     <p class="muted destination">{{ leaving }}</p>
     <div class="actions" style="margin-top: 22px">
-      <button class="btn soft" @click="leaving = ''">{{ t('取消', 'Cancel') }}</button>
+      <button class="btn soft" @click="leaving = ''">{{ t('common.cancel') }}</button>
       <a class="btn" target="_blank" rel="noopener noreferrer" :href="leaving" @click="leaving = ''">{{
-        t('继续', 'Continue')
+        t('common.continue')
       }}</a>
     </div>
   </Dialog>

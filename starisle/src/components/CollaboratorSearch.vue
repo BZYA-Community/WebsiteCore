@@ -1,48 +1,55 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { t, type AuthorRole } from '../state'
-import { authorRoles, creditName, findPeople } from '../data/collaboration'
-import type { Person } from '../data/catalog'
-import { connected } from '../service/env'
-import { problem } from '../service/client'
-import Badge from './Badge.vue'
-const props = defineProps<{ taken: number[]; roles: string[]; busy?: boolean }>()
-const emit = defineEmits<{ choose: [person: Person, role: AuthorRole] }>()
+import { ref, watch } from 'vue';
+import { type AuthorRole } from '../store';
+import { t } from '../locales';
+import { authorRoles, creditName, findPeople } from '../data/collaboration';
+import type { Person } from '../data/catalog';
+import { connected } from '../service/env';
+import { problem } from '../service/client';
+import Badge from './Badge.vue';
+const props = defineProps<{
+  taken: number[];
+  roles: string[];
+  busy?: boolean;
+}>();
+const emit = defineEmits<{ choose: [person: Person, role: AuthorRole] }>();
 // Keep the suggested rank convenient without reserving ranks for one person.
-const role = ref<AuthorRole>(props.roles.includes('first') ? 'second' : 'first'),
+const role = ref<AuthorRole>(
+    props.roles.includes('first') ? 'second' : 'first',
+  ),
   query = ref(''),
   people = ref<Person[]>([]),
   issue = ref(''),
   loading = ref(false),
-  visible = ref(false)
-let generation = 0
+  visible = ref(false);
+let generation = 0;
 async function search() {
-  const key = ++generation
-  people.value = []
-  issue.value = ''
-  if (!query.value.trim()) return
-  loading.value = true
+  const key = ++generation;
+  people.value = [];
+  issue.value = '';
+  if (!query.value.trim()) return;
+  loading.value = true;
   try {
-    const list = await findPeople('authors', query.value)
-    if (key !== generation) return
-    people.value = list.filter((p) => !props.taken.includes(p.id))
-    if (!people.value.length) issue.value = t('没有可添加的成员。', 'No eligible members found.')
+    const list = await findPeople('authors', query.value);
+    if (key !== generation) return;
+    people.value = list.filter((p) => !props.taken.includes(p.id));
+    if (!people.value.length) issue.value = t('project.noEligibleMembersFound');
   } catch (e) {
-    if (key === generation) issue.value = problem(e)
+    if (key === generation) issue.value = problem(e);
   } finally {
-    if (key === generation) loading.value = false
+    if (key === generation) loading.value = false;
   }
 }
 watch([role, visible], () => {
-  ++generation
-  issue.value = ''
-  query.value = ''
-  people.value = []
-  loading.value = false
-})
+  ++generation;
+  issue.value = '';
+  query.value = '';
+  people.value = [];
+  loading.value = false;
+});
 function choose(p: Person) {
-  emit('choose', p, role.value)
-  visible.value = false
+  emit('choose', p, role.value);
+  visible.value = false;
 }
 </script>
 <template>
@@ -54,14 +61,14 @@ function choose(p: Person) {
       :disabled="busy || taken.length >= 12"
       @click="visible = true"
     >
-      <Icon name="plus" />{{ t('添加成员', 'Add a member') }}
+      <Icon name="plus" />{{ t('project.addAMember') }}
     </button>
     <template v-else>
       <div class="spread">
         <select class="select-credit" aria-label="Role" v-model="role">
           <option v-for="r of authorRoles" :key="r" :value="r">{{ creditName(r) }}</option>
         </select>
-        <button type="button" class="icon-btn" :aria-label="t('取消', 'Cancel')" @click="visible = false">
+        <button type="button" class="icon-btn" :aria-label="t('common.cancel')" @click="visible = false">
           <Icon name="x" />
         </button>
       </div>
@@ -72,23 +79,23 @@ function choose(p: Person) {
           maxlength="64"
           :placeholder="
               connected
-                ? t('输入完整用户名', 'Exact username')
-                : t('输入昵称', 'Name')
+                ? t('common.exactUsername')
+                : t('project.name')
           "
           @keydown.enter.prevent="search"
-          :aria-label="t('搜索成员', 'Find member')"
+          :aria-label="t('project.findMember')"
         />
         <button
           type="button"
           class="icon-btn"
-          :aria-label="t('查找', 'Search')"
+          :aria-label="t('common.search')"
           @click="search"
           :disabled="loading"
         >
           <Icon name="magnifying-glass" />
         </button>
       </div>
-      <small v-if="loading">{{ t('查找中…', 'Searching…') }}</small>
+      <small v-if="loading">{{ t('project.searching') }}</small>
       <small role="status" v-if="issue">{{ issue }}</small>
       <div class="found">
         <div class="spread" v-for="p of people" :key="p.id">
@@ -97,7 +104,7 @@ function choose(p: Person) {
             ><Badge :badge="p.badge"
           /></PersonLink>
           <button type="button" class="text-link invite-person" :disabled="busy" @click="choose(p)">
-            {{ t('添加', 'Add') }}
+            {{ t('common.add') }}
           </button>
         </div>
       </div>

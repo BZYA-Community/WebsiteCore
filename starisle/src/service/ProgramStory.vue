@@ -1,31 +1,36 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { Program } from './client'
-import { sameOriginMedia } from './env'
-import { t } from '../state'
-import { programBlocks } from '../data/markdown'
-import ProgramGallery from './ProgramGallery.vue'
-import RichText from '../components/RichText.vue'
-const props = defineProps<{ program: Program }>()
-const blocks = computed(() => programBlocks(props.program.description || '', props.program.images || []))
+import { computed } from 'vue';
+import type { Program } from './client';
+import { sameOriginMedia } from './env';
+import { t } from '../locales';
+import { programBlocks } from '../data/markdown';
+import ProgramGallery from './ProgramGallery.vue';
+import RichText from '../components/RichText.vue';
+const props = defineProps<{ program: Program }>();
+const blocks = computed(() =>
+  programBlocks(props.program.description || '', props.program.images || []),
+);
 const mode = computed(
   () =>
     ({
-      online: t('线上', 'Online'),
-      onsite: t('线下', 'In person'),
-      hybrid: t('线上与线下', 'Hybrid'),
+      online: t('program.online'),
+      onsite: t('program.inPerson'),
+      hybrid: t('program.hybrid'),
       '': '',
     })[props.program.mode],
-)
+);
 const link = computed(() => {
   try {
-    const url = new URL(props.program.more_url)
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : ''
+    const url = new URL(props.program.more_url);
+    return url.protocol === 'https:' && !url.username && !url.password
+      ? url.href
+      : '';
   } catch {
-    return ''
+    return '';
   }
-})
-const time = (v: number) => new Date((v + 28800) * 1000).toISOString().slice(0, 16).replace('T', ' ')
+});
+const time = (v: number) =>
+  new Date((v + 28800) * 1000).toISOString().slice(0, 16).replace('T', ' ');
 </script>
 <template>
   <div class="program-story">
@@ -47,26 +52,26 @@ const time = (v: number) => new Date((v + 28800) * 1000).toISOString().slice(0, 
       "
     >
       <template v-if="program.organizer"
-        ><dt>{{ t('主办方', 'Organizer') }}</dt>
+        ><dt>{{ t('program.organizer') }}</dt>
         <dd>{{ program.organizer }}</dd></template
       >
       <template v-if="mode"
-        ><dt>{{ t('活动形式', 'Format') }}</dt>
+        ><dt>{{ t('program.format') }}</dt>
         <dd>{{ mode }}</dd></template
       >
       <template v-if="program.audience"
-        ><dt>{{ t('适合人群', 'For') }}</dt>
+        ><dt>{{ t('program.for') }}</dt>
         <dd>{{ program.audience }}</dd></template
       >
       <template v-if="program.opens_on || program.closes_on"
-        ><dt>{{ t('报名时间', 'Registration') }}</dt>
+        ><dt>{{ t('program.registrationWindow') }}</dt>
         <dd>
-          {{ program.opens_on ? time(program.opens_on) : t('即日起', 'Now') }} –
+          {{ program.opens_on ? time(program.opens_on) : t('program.now') }} –
           {{ time(program.closes_on || program.ends_on) }} (UTC+8)
         </dd></template
       >
       <template v-if="program.capacity"
-        ><dt>{{ t('报名人数', 'Registered') }}</dt>
+        ><dt>{{ t('program.registered') }}</dt>
         <dd>{{ program.participants }} / {{ program.capacity }}</dd></template
       >
     </dl>
@@ -75,7 +80,7 @@ const time = (v: number) => new Date((v + 28800) * 1000).toISOString().slice(0, 
       <RichText v-else :body="block.text" :images="program.images" />
     </template>
     <section v-if="program.agenda?.length" class="agenda">
-      <h2>{{ t('活动议程', 'Agenda') }}</h2>
+      <h2>{{ t('program.agenda') }}</h2>
       <div v-for="(item, i) in program.agenda" :key="i" class="agenda-item">
         <time>{{ item.time || String(i + 1).padStart(2, '0') }}</time>
         <div>
@@ -86,7 +91,7 @@ const time = (v: number) => new Date((v + 28800) * 1000).toISOString().slice(0, 
       </div>
     </section>
     <a class="text-link more-link" :href="link" v-if="link" target="_blank" rel="noopener noreferrer"
-      >{{ t('查看活动原文', 'Visit program website') }}<Icon name="arrow-up-right"
+      >{{ t('program.visitProgramWebsite') }}<Icon name="arrow-up-right"
     /></a>
   </div>
 </template>

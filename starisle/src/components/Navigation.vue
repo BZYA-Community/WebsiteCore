@@ -1,58 +1,62 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchPostEffect, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
-import { state, account, t, en, paths, language, name, avatar } from '../state'
-import { canOperate } from '../service/operations'
-import { connected } from '../service/env'
-import { canReview, me } from '../service/client'
-import { reviewCount, reviewLink, unreadMessages } from '../service/updates'
-import StudyStreak from './StudyStreak.vue'
-import Badge from './Badge.vue'
-import { viewer } from '../data/people'
-import Dialog from './Dialog.vue'
+import { computed, ref, watch, watchPostEffect, onBeforeUnmount } from 'vue';
+import { useRoute } from 'vue-router';
+import { state, account, en, paths, language, name, avatar } from '../store';
+import { t } from '../locales';
+import { canOperate } from '../service/operations';
+import { connected } from '../service/env';
+import { canReview, me } from '../service/client';
+import { reviewCount, reviewLink, unreadMessages } from '../service/updates';
+import StudyStreak from './StudyStreak.vue';
+import Badge from './Badge.vue';
+import { viewer } from '../data/people';
+import Dialog from './Dialog.vue';
 function skip() {
-  document.getElementById('content')?.focus()
+  document.getElementById('content')?.focus();
 }
-const route = useRoute()
-const drawer = ref(false)
-const rail = ref<HTMLElement>()
-const indicator = ref<{ opacity: number; transform?: string; height?: string }>({ opacity: 0 })
+const route = useRoute();
+const drawer = ref(false);
+const rail = ref<HTMLElement>();
+const indicator = ref<{ opacity: number; transform?: string; height?: string }>(
+  { opacity: 0 },
+);
 function place() {
-  const active = rail.value?.querySelector<HTMLElement>('a.active')
+  const active = rail.value?.querySelector<HTMLElement>('a.active');
   if (!active) {
-    indicator.value = { opacity: 0 }
-    return
+    indicator.value = { opacity: 0 };
+    return;
   }
   indicator.value = {
     opacity: 1,
     transform: 'translateY(' + active.offsetTop + 'px)',
     height: active.offsetHeight + 'px',
-  }
+  };
 }
-const measure = new ResizeObserver(place)
+const measure = new ResizeObserver(place);
 watch(
   rail,
   (element) => {
-    measure.disconnect()
-    if (element) measure.observe(element)
+    measure.disconnect();
+    if (element) measure.observe(element);
   },
   { flush: 'post' },
-)
+);
 watchPostEffect(() => {
-  if (route.path) place()
-})
-onBeforeUnmount(() => measure.disconnect())
+  if (route.path) place();
+});
+onBeforeUnmount(() => measure.disconnect());
 
 const selected = (path: string) =>
-  route.path.startsWith(path) || (path === '/courses' && route.path.startsWith('/studio'))
-const localeLabel = computed(() => t('切换英文', 'Switch to Chinese'))
+  route.path.startsWith(path) ||
+  (path === '/courses' && route.path.startsWith('/studio'));
+const localeLabel = computed(() => t('common.switchToChinese'));
 watch(
   () => route.fullPath,
   () => (drawer.value = false),
-)
+);
 </script>
 <template>
-  <a class="skip" href="#content" @click.prevent="skip">{{ t('跳到内容', 'Skip to content') }}</a>
+  <a class="skip" href="#content" @click.prevent="skip">{{ t('nav.skipToContent') }}</a>
   <aside class="site-rail">
     <Brand />
     <nav ref="rail">
@@ -67,16 +71,16 @@ watch(
           :name="
             item.icon + (selected(item.path) && item.path !== '/messages' ? '-fill' : '')
           "
-        />{{ t(item.label)
+        />{{ t(item.titleKey)
         }}<span class="nav-counter" v-if="connected && item.path === '/messages' && unreadMessages">{{
           unreadMessages > 99 ? '99+' : unreadMessages
         }}</span>
       </router-link>
       <router-link v-if="connected && canOperate" to="/manage" :class="{ active: selected('/manage') }"
-        ><Icon name="sliders-horizontal" />{{ t('管理', 'Manage') }}</router-link
+        ><Icon name="sliders-horizontal" />{{ t('common.manage') }}</router-link
       >
       <router-link v-if="connected && canReview" :to="reviewLink" :class="{ active: selected('/review') }"
-        ><Icon name="shield-check" />{{ t('审核', 'Review')
+        ><Icon name="shield-check" />{{ t('common.review')
         }}<span class="nav-counter" v-if="reviewCount">{{
           reviewCount > 99 ? '99+' : reviewCount
         }}</span></router-link
@@ -95,7 +99,7 @@ watch(
           <strong>{{ name }} <Badge :badge="connected ? me.badge : viewer.badge" /></strong
           ><small v-if="connected">{{ '@' + (me.id || '') }}</small
           ><small v-else>{{
-            state.role === 'admin' ? t('课程管理员', 'Instructor') : t('学生', 'Student')
+            state.role === 'admin' ? t('nav.instructor') : t('common.student')
           }}</small>
         </div>
         <Icon name="caret-right" />
@@ -109,7 +113,7 @@ watch(
         <button class="action" @click="language" :aria-label="localeLabel">
           <Icon name="globe" />{{ en ? '中文' : 'EN' }}
         </button>
-        <button class="icon-btn hamburger" :aria-label="t('打开导航', 'Open menu')" @click="drawer = true">
+        <button class="icon-btn hamburger" :aria-label="t('nav.openMenu')" @click="drawer = true">
           <Icon name="list" /><span
             v-if="connected && (reviewCount || unreadMessages)"
             class="mobile-alert"
@@ -118,20 +122,20 @@ watch(
       </div>
     </div>
   </header>
-  <Dialog v-if="drawer" :title="t('导航', 'Menu')" @close="drawer = false">
+  <Dialog v-if="drawer" :title="t('nav.menu')" @close="drawer = false">
     <nav class="drawer">
       <router-link v-for="item in paths" :key="item.path" :to="item.path" @click="drawer = false"
-        ><Icon :name="item.icon" />{{ t(item.label)
+        ><Icon :name="item.icon" />{{ t(item.titleKey)
         }}<span class="nav-counter" v-if="connected && item.path === '/messages' && unreadMessages">{{
           unreadMessages > 99 ? '99+' : unreadMessages
         }}</span>
         </router-link
       >
       <router-link v-if="connected && canOperate" to="/manage" @click="drawer = false"
-        ><Icon name="sliders-horizontal" />{{ t('管理', 'Manage') }}</router-link
+        ><Icon name="sliders-horizontal" />{{ t('common.manage') }}</router-link
       >
       <router-link v-if="connected && canReview" :to="reviewLink" @click="drawer = false"
-        ><Icon name="shield-check" />{{ t('审核', 'Review')
+        ><Icon name="shield-check" />{{ t('common.review')
         }}<span class="nav-counter" v-if="reviewCount">{{
           reviewCount > 99 ? '99+' : reviewCount
         }}</span></router-link

@@ -1,124 +1,177 @@
 <script setup lang="ts">
-import { curated, named, suggestions as commonTags } from '../service/operations'
-import { connected } from '../service/env'
-import { computed, ref, nextTick } from 'vue'
-import { t, type StoryDraft, type WorkDraft, type StoryAsset } from '../state'
-import CreditEditor from './CreditEditor.vue'
-import { sizeLabel } from '../data/attachments'
-import { storySlots } from '../data/markdown'
-import { categoryIds, storyCategories, storyTags } from '../data/stories'
-import { tagKey } from '../data/tags'
-import { projectTags, subjects } from '../data/projects'
-import { courses } from '../data/courses'
-import { maxTags, maxTagLength, outline } from '../data/writing'
+import {
+  curated,
+  named,
+  suggestions as commonTags,
+} from '../service/operations';
+import { connected } from '../service/env';
+import { computed, ref, nextTick } from 'vue';
+import {
+  type StoryDraft,
+  type WorkDraft,
+  type StoryAsset,
+  localize,
+} from '../store';
+import { t } from '../locales';
+import CreditEditor from './CreditEditor.vue';
+import { sizeLabel } from '../data/attachments';
+import { storySlots } from '../data/markdown';
+import { categoryIds, storyCategories, storyTags } from '../data/stories';
+import { tagKey } from '../data/tags';
+import { projectTags, subjects } from '../data/projects';
+import { courses } from '../data/courses';
+import { maxTags, maxTagLength, outline } from '../data/writing';
 
-const props = defineProps<{ draft: StoryDraft | WorkDraft }>()
-const work = computed(() => ('type' in props.draft ? props.draft : undefined))
+const props = defineProps<{ draft: StoryDraft | WorkDraft }>();
+const work = computed(() => ('type' in props.draft ? props.draft : undefined));
+const visibilityNote = computed(() => {
+  if (connected)
+    return work.value
+      ? t('writer.workAfterReview')
+      : t('writer.storyAfterReview');
+  return work.value
+    ? t('writer.workWillAppearProjectsProfileAndFeed')
+    : t('writer.publishingAddsStoryStoriesAndCommunityFeed');
+});
 const pool = computed(() =>
   connected
-    ? commonTags(work.value ? 'project_tag' : 'article_tag').map((text) => ({ text }))
+    ? commonTags(work.value ? 'project_tag' : 'article_tag').map((text) => ({
+        text,
+      }))
     : work.value
       ? projectTags.value
       : storyTags.value,
-)
+);
 const fields = computed(
-  () => curated('subject')?.map((r) => Number(r.code)) || subjects.slice(1).map((_, i) => i + 1),
-)
-const cats = computed(() => curated('article')?.map((r) => r.code) || categoryIds)
-const emit = defineEmits<{ close: []; jump: [position: number, end?: number]; insert: [asset: StoryAsset] }>()
-const mode = ref<'settings' | 'outline' | 'files'>('settings')
-const chapters = computed(() => outline(props.draft.body))
-const slots = computed(() => storySlots(props.draft.body))
+  () =>
+    curated('subject')?.map((r) => Number(r.code)) ||
+    subjects.slice(1).map((_, i) => i + 1),
+);
+const cats = computed(
+  () => curated('article')?.map((r) => r.code) || categoryIds,
+);
+const emit = defineEmits<{
+  patch: [fields: Partial<StoryDraft & WorkDraft>];
+  close: [];
+  jump: [position: number, end?: number];
+  insert: [asset: StoryAsset];
+}>();
+const summary = computed({
+  get: () => props.draft.summary,
+  set: (value) => emit('patch', { summary: value }),
+});
+const category = computed({
+  get: () => ('type' in props.draft ? undefined : props.draft.category),
+  set: (value) => emit('patch', { category: value }),
+});
+const subject = computed({
+  get: () => work.value?.subject,
+  set: (value) => emit('patch', { subject: value }),
+});
+const courseId = computed({
+  get: () => work.value?.courseId,
+  set: (value) => emit('patch', { courseId: value }),
+});
+const mode = ref<'settings' | 'outline' | 'files'>('settings');
+const chapters = computed(() => outline(props.draft.body));
+const slots = computed(() => storySlots(props.draft.body));
 const cover = computed(() => {
   const images = new Set(
-    props.draft.assets?.filter((asset) => asset.kind === 'image').map((asset) => asset.slot),
-  )
-  return Array.from(slots.value).find((slot) => images.has(slot))
-})
+    props.draft.assets
+      ?.filter((asset) => asset.kind === 'image')
+      .map((asset) => asset.slot),
+  );
+  return Array.from(slots.value).find((slot) => images.has(slot));
+});
 function locate(file: StoryAsset) {
-  const ref = '(#asset-' + file.slot + ')'
-  const at = props.draft.body.indexOf(ref)
-  if (!slots.value.has(file.slot) || at < 0) return emit('insert', file)
-  const start = props.draft.body.lastIndexOf('![', at)
-  emit('jump', start < 0 ? at : start, at + ref.length)
+  const ref = '(#asset-' + file.slot + ')';
+  const at = props.draft.body.indexOf(ref);
+  if (!slots.value.has(file.slot) || at < 0) return emit('insert', file);
+  const start = props.draft.body.lastIndexOf('![', at);
+  emit('jump', start < 0 ? at : start, at + ref.length);
 }
-const tags = computed(() => props.draft.tags || [])
-const input = ref<HTMLInputElement>()
-const typing = ref('')
-const issue = ref('')
-const hasTag = (s: string) => tags.value.some((v) => tagKey(v) === tagKey(s))
+const tags = computed(() => props.draft.tags || []);
+const input = ref<HTMLInputElement>();
+const typing = ref('');
+const issue = ref('');
+const hasTag = (s: string) => tags.value.some((v) => tagKey(v) === tagKey(s));
 const suggestions = computed(() =>
   pool.value
-    .filter(({ text }) => !hasTag(text) && tagKey(text).includes(tagKey(typing.value.replace(/^[#＃]+/, ''))))
+    .filter(
+      ({ text }) =>
+        !hasTag(text) &&
+        tagKey(text).includes(tagKey(typing.value.replace(/^[#＃]+/, ''))),
+    )
     .slice(0, 5),
-)
+);
 
 function remove(idx: number) {
-  props.draft.tags = tags.value.filter((_, i) => i !== idx)
-  issue.value = ''
+  emit('patch', { tags: tags.value.filter((_, i) => i !== idx) });
+  issue.value = '';
 }
 function commit(raw = typing.value) {
   const entries = raw
     .split(/[，,、\n;；#＃]+/)
     .map((s) => s.trim().replace(/\s+/g, ' '))
-    .filter(Boolean)
-  const values = [...tags.value]
-  issue.value = ''
+    .filter(Boolean);
+  const values = [...tags.value];
+  issue.value = '';
   for (const word of entries) {
-    if (values.some((v) => tagKey(v) === tagKey(word))) continue
-    if (values.length >= maxTags) issue.value = t('最多添加 5 个标签。', 'Add up to five tags.')
+    if (values.some((v) => tagKey(v) === tagKey(word))) continue;
+    if (values.length >= maxTags) issue.value = t('writer.addUpToFiveTags');
     else if (Array.from(word).length > maxTagLength)
-      issue.value = t('单个标签不能超过 24 个字符。', 'Keep each tag within 24 characters.')
+      issue.value = t('writer.keepEachTagWithin24Characters');
     else if (!/[\p{L}\p{N}]/u.test(word))
-      issue.value = t('标签需要包含文字或数字。', 'Include a letter or number in each tag.')
+      issue.value = t('writer.includeLetterOrNumberEachTag');
     if (issue.value) {
-      mode.value = 'settings'
-      return false
+      mode.value = 'settings';
+      return false;
     }
-    const found = pool.value.find((v) => tagKey(v.text) === tagKey(word))
-    values.push(found?.text || word)
+    const found = pool.value.find((v) => tagKey(v.text) === tagKey(word));
+    values.push(found?.text || word);
   }
-  typing.value = ''
-  if (values.length !== tags.value.length) props.draft.tags = values
-  return true
+  typing.value = '';
+  if (values.length !== tags.value.length) emit('patch', { tags: values });
+  return true;
 }
 function key(ev: KeyboardEvent) {
-  if (ev.isComposing) return
+  if (ev.isComposing) return;
   if (['Enter', ',', '，', ';', '；', '、'].includes(ev.key)) {
-    ev.preventDefault()
-    commit()
-  } else if (ev.key === 'Backspace' && !typing.value && tags.value.length) remove(tags.value.length - 1)
+    ev.preventDefault();
+    commit();
+  } else if (ev.key === 'Backspace' && !typing.value && tags.value.length)
+    remove(tags.value.length - 1);
   else if (ev.key === 'Escape') {
-    typing.value = ''
-    issue.value = ''
+    typing.value = '';
+    issue.value = '';
   }
 }
 function openTags() {
-  mode.value = 'settings'
-  nextTick(() => input.value?.focus())
+  mode.value = 'settings';
+  nextTick(() => input.value?.focus());
 }
 function pasted(ev: ClipboardEvent) {
-  const copy = ev.clipboardData?.getData('text')
-  if (!copy || !/[，,、\n;；]/.test(copy)) return
-  ev.preventDefault()
-  typing.value += copy
-  commit()
+  const copy = ev.clipboardData?.getData('text');
+  if (!copy || !/[，,、\n;；]/.test(copy)) return;
+  ev.preventDefault();
+  typing.value += copy;
+  commit();
 }
-defineExpose({ commit, openTags })
+defineExpose({ commit, openTags });
 </script>
 <template>
   <aside
     class="story-options"
     :class="{ 'work-options': work }"
-    :aria-label="work ? t('作品设置', 'Work options') : t('文章设置', 'Story options')"
+    :aria-label="work ? t('writer.workOptions') : t('writer.storyOptions')"
   >
     <header class="spread">
       <div class="row">
         <button :aria-pressed="mode === 'settings'" @click="mode = 'settings'">
-          {{ t('发布设置', 'Settings') }}
+          {{ t('writer.settings') }}
         </button>
         <button :aria-pressed="mode === 'outline'" @click="mode = 'outline'">
-          {{ t('大纲', 'Outline') }}
+          {{ t('writer.outline') }}
         </button>
         <button
           class="files-tab"
@@ -126,39 +179,39 @@ defineExpose({ commit, openTags })
           :aria-pressed="mode === 'files'"
           @click="mode = 'files'"
         >
-          {{ t('文件', 'Files') }} <small>{{ draft.assets.length }}</small>
+          {{ t('writer.files') }} <small>{{ draft.assets.length }}</small>
         </button>
       </div>
-      <button class="icon-btn" :aria-label="t('收起侧栏', 'Close panel')" @click="emit('close')">
+      <button class="icon-btn" :aria-label="t('writer.closePanel')" @click="emit('close')">
         <Icon name="x" />
       </button>
     </header>
     <div v-if="mode === 'settings'" class="settings-copy">
       <label v-if="'type' in draft" class="field">
-        {{ t('研究方向', 'Topic') }}
-        <select v-model.number="draft.subject" name="subject">
-          <option :value="0">{{ t('未分类', 'Uncategorized') }}</option>
-          <option v-for="i in fields" :key="i" :value="i">{{ t(named('subject', i, subjects[i])) }}</option>
+        {{ t('writer.topic') }}
+        <select v-model.number="subject" name="subject">
+          <option :value="0">{{ t('writer.uncategorized') }}</option>
+          <option v-for="i in fields" :key="i" :value="i">{{ localize(named('subject', i, subjects[i])) }}</option>
         </select>
       </label>
       <label class="field" v-else
-        >{{ t('文章分类', 'Category') }}
-        <select v-model="draft.category">
+        >{{ t('common.category') }}
+        <select v-model="category">
           <option v-for="id in cats" :key="id" :value="id">
-            {{ t(named('article', id, storyCategories[id])) }}
+            {{ localize(named('article', id, storyCategories[id])) }}
           </option>
         </select>
       </label>
       <section class="tag-box">
         <div class="spread">
-          <label for="tag-draft">{{ work ? t('作品标签', 'Tags') : t('文章标签', 'Tags') }}</label
+          <label for="tag-draft">{{ work ? t('writer.tags') : t('writer.storyTags') }}</label
           ><span class="muted">{{ tags.length }} / {{ maxTags }}</span>
         </div>
         <div class="tag-editor">
           <button
             v-for="(tag, i) in tags"
             :key="tag"
-            :aria-label="t('移除标签 ', 'Remove tag ') + tag"
+            :aria-label="t('writer.removeTag') + tag"
             @click="remove(i)"
           >
             <span>#{{ tag }}</span
@@ -170,10 +223,10 @@ defineExpose({ commit, openTags })
             v-model="typing"
             :placeholder="
               tags.length === maxTags
-                ? t('已达上限', 'Limit reached')
+                ? t('common.limitReached')
                 : tags.length
-                  ? t('添加标签', 'Add tag')
-                  : t('输入后按回车添加', 'Type a tag and press Enter')
+                  ? t('writer.addTag')
+                  : t('writer.typeATagAndPressEnter')
             "
             :maxlength="150"
             :aria-invalid="!!issue"
@@ -187,14 +240,14 @@ defineExpose({ commit, openTags })
             class="commit-tag"
             @mousedown.prevent
             @click="commit()"
-            :aria-label="t('添加标签', 'Add tag')"
+            :aria-label="t('writer.addTag')"
           >
             <Icon name="plus" />
           </button>
         </div>
         <p class="tag-warning" v-if="issue" role="alert">{{ issue }}</p>
         <div v-if="tags.length < maxTags && suggestions.length" class="suggestions">
-          <span>{{ t('常用标签', 'Popular tags') }}</span>
+          <span>{{ t('writer.popularTags') }}</span>
           <div class="row">
             <button
               v-for="item in suggestions"
@@ -207,37 +260,27 @@ defineExpose({ commit, openTags })
           </div>
         </div>
       </section>
-      <CreditEditor v-if="work" :draft="work" />
+      <CreditEditor v-if="work" :draft="work" @patch="emit('patch', $event)" />
       <label v-if="work" class="field">
-        {{ t('关联课程', 'Related course') }}
-        <select v-model.number="work.courseId" name="course">
-          <option :value="0">{{ t('不关联课程', 'No course') }}</option>
-          <option v-for="c in courses" :key="c.id" :value="c.id">{{ t(c.title) }}</option>
+        {{ t('writer.relatedCourse') }}
+        <select v-model.number="courseId" name="course">
+          <option :value="0">{{ t('writer.noCourse') }}</option>
+          <option v-for="c in courses" :key="c.id" :value="c.id">{{ localize(c.title) }}</option>
         </select>
       </label>
       <label class="field"
         ><span class="spread"
-          >{{ t('摘要', 'Summary') }}<span class="muted">{{ draft.summary?.length || 0 }} / 160</span></span
+          >{{ t('common.summary') }}<span class="muted">{{ draft.summary?.length || 0 }} / 160</span></span
         >
         <textarea
-          v-model="draft.summary"
+          v-model="summary"
           :rows="work ? 3 : 4"
           maxlength="160"
-          :placeholder="t('选填，留空将自动摘取正文。', 'Optional. Leave blank to use an excerpt.')"
+          :placeholder="t('writer.optionalLeaveBlankUseExcerpt')"
         ></textarea>
       </label>
       <p class="share-note">
-        <Icon name="globe" />{{
-          work
-            ? t(
-                '发布后，作品会同步到本机的项目页、个人主页和动态。',
-                'Your work will appear in Projects, your profile and the feed on this device.',
-              )
-            : t(
-                '发布后，文章会出现在本机的专栏和社区动态中。',
-                'Publishing adds this story to Stories and the community feed on this device.',
-              )
-        }}
+        <Icon name="globe" />{{ visibilityNote }}
       </p>
     </div>
     <div v-else-if="mode === 'files'" class="file-list">
@@ -250,22 +293,19 @@ defineExpose({ commit, openTags })
           <strong class="truncate" :title="file.name">{{ file.name }}</strong>
           <small
             >{{ sizeLabel(file.size)
-            }}<span v-if="file.slot === cover"> · {{ t('封面', 'Cover') }}</span></small
+            }}<span v-if="file.slot === cover"> · {{ t('writer.cover') }}</span></small
           >
         </span>
-        <span>{{ slots.has(file.slot) ? t('定位', 'Find') : t('插入', 'Insert') }}</span>
+        <span>{{ slots.has(file.slot) ? t('writer.find') : t('writer.insert') }}</span>
       </button>
       <p class="share-note">
         {{
-          t(
-            '只发布正文中引用的文件。正文里的第一张图片用作封面。',
-            'Only files referenced in the text are published. The first image becomes the cover.',
-          )
+          t('writer.onlyFilesReferencedTextArePublishedFirst')
         }}
       </p>
     </div>
     <div v-else class="writing-outline">
-      <strong>{{ draft.title || (work ? t('未命名作品', 'Untitled') : t('未命名文章', 'Untitled')) }}</strong>
+      <strong>{{ draft.title || (work ? t('writer.untitled') : t('writer.untitledStory')) }}</strong>
       <button
         v-for="c of chapters"
         :key="c.position"
@@ -276,10 +316,7 @@ defineExpose({ commit, openTags })
       </button>
       <p v-if="!chapters.length">
         {{
-          t(
-            '用工具栏插入小标题，就能从这里跳转到对应段落。',
-            'Insert headings from the toolbar to navigate your draft here.',
-          )
+          t('writer.insertHeadingsFromToolbarNavigateDraftHere')
         }}
       </p>
     </div>

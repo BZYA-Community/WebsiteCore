@@ -24,7 +24,12 @@
 .core-skeleton i {
   height: 190px;
   border-radius: 14px;
-  background: linear-gradient(105deg, var(--wash) 32%, #eaedf0 48%, var(--wash) 64%);
+  background: linear-gradient(
+    105deg,
+    var(--wash) 32%,
+    #eaedf0 48%,
+    var(--wash) 64%
+  );
   background-size: 250% 100%;
   animation: core-loading 1.45s linear infinite;
 }

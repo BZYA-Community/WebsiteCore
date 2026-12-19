@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import icons from '../icons.json'
-defineProps<{ name: string }>()
+import icons from '../icons.json';
+defineProps<{ name: string }>();
 // Keep the SVG as the only root so Vue can forward styles from a scoped parent.
-const paths: Record<string, string> = icons
+const paths: Record<string, string> = icons;
 </script>
 
 <template>

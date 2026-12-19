@@ -96,7 +96,7 @@
   color: var(--link);
 }
 .personal-nav button.active::after {
-  content: '';
+  content: "";
   position: absolute;
   inset: auto 0 -1px;
   height: 2px;

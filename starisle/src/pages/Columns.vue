@@ -1,87 +1,107 @@
 <script setup lang="ts">
-import ReportActions from '../service/ReportActions.vue'
-import { named, registry, curated, pair } from '../service/operations'
-import ListFrame from '../components/ListFrame.vue'
-import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { connected } from '../service/env'
-import { can, signed } from '../service/client'
-import { feedback, blocked } from '../service/feedback'
-import { useFeed } from '../service/useFeed'
-import { articleEntry, feedItem, usePublication } from '../service/publications'
-import { rankedTags } from '../data/tags'
+import ReportActions from '../service/ReportActions.vue';
+import { named, registry, curated, pair } from '../service/operations';
+import ListFrame from '../components/ListFrame.vue';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { connected } from '../service/env';
+import { can, signed } from '../service/client';
+import { feedback, blocked } from '../service/feedback';
+import { useFeed } from '../service/useFeed';
+import {
+  articleEntry,
+  feedItem,
+  usePublication,
+} from '../service/publications';
+import { rankedTags } from '../data/tags';
 import {
   reading,
   articles as offlineArticles,
   categoryIds,
   storyCategories,
   type Story,
-} from '../data/stories'
-import { tagKey } from '../data/tags'
-import { t, account, toggle, notify, includes } from '../state'
-import RichText from '../components/RichText.vue'
-import { storySlots } from '../data/markdown'
-import Gallery from '../components/Gallery.vue'
-import Badge from '../components/Badge.vue'
-import Search from '../components/Search.vue'
-import CommentThread from '../components/CommentThread.vue'
-import ItemLike from '../components/ItemLike.vue'
-import ItemShare from '../components/ItemShare.vue'
-import EntryActions from '../components/EntryActions.vue'
-import { itemMap, stream } from '../data/feed'
-const route = useRoute()
-const router = useRouter()
-const detail = connected && route.params.id ? usePublication(Number(route.params.id), 'article') : undefined
+} from '../data/stories';
+import { tagKey } from '../data/tags';
+import { account, toggle, includes, localize } from '../store';
+import { t } from '../locales';
+import RichText from '../components/RichText.vue';
+import { storySlots } from '../data/markdown';
+import Gallery from '../components/Gallery.vue';
+import Badge from '../components/Badge.vue';
+import Search from '../components/Search.vue';
+import CommentThread from '../components/CommentThread.vue';
+import ItemLike from '../components/ItemLike.vue';
+import ItemShare from '../components/ItemShare.vue';
+import EntryActions from '../components/EntryActions.vue';
+import { itemMap, stream } from '../data/feed';
+const route = useRoute();
+const router = useRouter();
+const detail =
+  connected && route.params.id
+    ? usePublication(Number(route.params.id), 'article')
+    : undefined;
 const story = computed(() =>
   detail
     ? detail.record.value
       ? articleEntry(detail.record.value, detail.detail.value)
       : undefined
     : reading.value.find((x) => x.id === route.params.id),
-)
+);
 const illustrations = computed(() => {
-  const item = story.value
-  const files = detail?.detail.value?.articlePhotos
-  if (!item || !files?.length || !item.body.includes('#asset-')) return []
-  const slots = storySlots(item.body)
-  return files.map((url, i) => ({ slot: i + 1, url })).filter((x) => x.url && slots.has(x.slot))
-})
+  const item = story.value;
+  const files = detail?.detail.value?.articlePhotos;
+  if (!item || !files?.length || !item.body.includes('#asset-')) return [];
+  const slots = storySlots(item.body);
+  return files
+    .map((url, i) => ({ slot: i + 1, url }))
+    .filter((x) => x.url && slots.has(x.slot));
+});
 const gallery = computed(() => {
-  const item = story.value
-  if (!item || item.assets?.length) return []
-  const placed = new Set(illustrations.value.map((x) => x.url))
-  return item.images.filter((url) => !placed.has(url))
-})
-const key = (x: Story) => 'story/' + x.id
+  const item = story.value;
+  if (!item || item.assets?.length) return [];
+  const placed = new Set(illustrations.value.map((x) => x.url));
+  return item.images.filter((url) => !placed.has(url));
+});
+const key = (x: Story) => 'story/' + x.id;
 const entryFor = (x: Story) =>
   x.remote
     ? feedItem(x.remote)
     : itemMap.value.get(key(x)) ||
-      (x.postId ? stream.value.find((item) => item.postId === x.postId) : undefined)
-const discussion = computed(() => story.value && entryFor(story.value))
-const saved = (x: Story) => x.remote?.saved ?? account.value.saved.includes(key(x))
+      (x.postId
+        ? stream.value.find((item) => item.postId === x.postId)
+        : undefined);
+const discussion = computed(() => story.value && entryFor(story.value));
+const saved = (x: Story) =>
+  x.remote?.saved ?? account.value.saved.includes(key(x));
 function save(x: Story) {
-  if (x.remote) return feedback(x.remote, x.remote.saved ? 'unsave' : 'save')
-  toggle(account.value.saved, key(x))
+  if (x.remote) return feedback(x.remote, x.remote.saved ? 'unsave' : 'save');
+  toggle(account.value.saved, key(x));
 }
-const classified = (s: Story) => !s.remote || !!s.remote.category
+const classified = (s: Story) => !s.remote || !!s.remote.category;
 const activeIds = computed(() =>
-  (registry.value?.filter((r) => r.scope === 'article').map((r) => r.code) || categoryIds).filter((id) =>
+  (
+    registry.value?.filter((r) => r.scope === 'article').map((r) => r.code) ||
+    categoryIds
+  ).filter((id) =>
     articles.value.some((s) => classified(s) && s.category === id),
   ),
-)
+);
 function filter(name: string) {
   return computed({
-    get: () => (typeof route.query[name] === 'string' ? String(route.query[name]) : ''),
+    get: () =>
+      typeof route.query[name] === 'string' ? String(route.query[name]) : '',
     set: (value: string) => {
-      void router.replace({ path: '/columns', query: { ...route.query, [name]: value || undefined } })
+      void router.replace({
+        path: '/columns',
+        query: { ...route.query, [name]: value || undefined },
+      });
     },
-  })
+  });
 }
-const query = filter('q')
-const category = filter('category')
-const tag = filter('tag')
-const savedOnly = filter('saved')
+const query = filter('q');
+const category = filter('category');
+const tag = filter('tag');
+const savedOnly = filter('saved');
 const source =
   connected && !route.params.id
     ? useFeed(
@@ -89,28 +109,36 @@ const source =
         'columns',
         tag,
       )
-    : undefined
+    : undefined;
 const articles = computed(() =>
-  source ? source.items.value.map((row) => articleEntry(row)) : offlineArticles.value,
-)
+  source
+    ? source.items.value.map((row) => articleEntry(row))
+    : offlineArticles.value,
+);
 const interview = computed(() =>
-  curated('article_tag')?.find((r) => r.code === 'interview' || r.name === '个人专访'),
-)
-const isInterview = computed(() => !!interview.value && tagKey(tag.value) === tagKey(interview.value.name))
+  curated('article_tag')?.find(
+    (r) => r.code === 'interview' || r.name === '个人专访',
+  ),
+);
+const isInterview = computed(
+  () => !!interview.value && tagKey(tag.value) === tagKey(interview.value.name),
+);
 const storyTags = computed(() => {
-  const tags = rankedTags(articles.value)
+  const tags = rankedTags(articles.value);
   for (const label of curated('article_tag') || [])
-    if (!tags.some((x) => tagKey(x.text) === tagKey(label.name))) tags.push({ text: label.name, count: 0 })
-  if (tag.value && !tags.some((x) => x.text === tag.value)) tags.push({ text: tag.value, count: 0 })
-  return tags
-})
+    if (!tags.some((x) => tagKey(x.text) === tagKey(label.name)))
+      tags.push({ text: label.name, count: 0 });
+  if (tag.value && !tags.some((x) => x.text === tag.value))
+    tags.push({ text: tag.value, count: 0 });
+  return tags;
+});
 function selectCategory(id: string) {
   if (isInterview.value)
     void router.replace({
       path: '/columns',
       query: { ...route.query, category: id || undefined, tag: undefined },
-    })
-  else category.value = category.value === id ? '' : id
+    });
+  else category.value = category.value === id ? '' : id;
 }
 function interviews() {
   if (interview.value)
@@ -121,23 +149,27 @@ function interviews() {
         category: undefined,
         tag: isInterview.value ? undefined : interview.value.name,
       },
-    })
+    });
 }
-const loading = computed(() => !!source?.loading.value && !articles.value.length)
+const loading = computed(
+  () => !!source?.loading.value && !articles.value.length,
+);
 const results = computed(() => {
-  const q = query.value.trim().replace(/^[#＃]+/, '')
+  const q = query.value.trim().replace(/^[#＃]+/, '');
   const rank = (s: Story) =>
     q && /^[#＃]/.test(query.value.trim())
       ? s.tags.some((v) => tagKey(v).includes(tagKey(q)))
         ? 3
         : 0
-      : !q || t(s.author) === q
+      : !q || localize(s.author) === q
         ? 3
-        : includes(t(s.title), q) || includes(t(s.author), q) || s.tags.some((v) => includes(v, q))
+        : includes(localize(s.title), q) ||
+            includes(localize(s.author), q) ||
+            s.tags.some((v) => includes(v, q))
           ? 2
-          : includes(t(s.intro) + ' ' + s.body, q)
+          : includes(localize(s.intro) + ' ' + s.body, q)
             ? 1
-            : 0
+            : 0;
   return articles.value
     .filter(
       (s) =>
@@ -148,33 +180,33 @@ const results = computed(() => {
     .map((s) => ({ s, score: rank(s) }))
     .filter((x) => x.score)
     .sort((a, b) => b.score - a.score)
-    .map((x) => x.s)
-})
+    .map((x) => x.s);
+});
 function toggleTag(value: string) {
-  tag.value = tagKey(tag.value) === tagKey(value) ? '' : value
+  tag.value = tagKey(tag.value) === tagKey(value) ? '' : value;
 }
 </script>
 <template>
   <section class="content columns">
     <template v-if="!route.params.id">
       <header class="page-head">
-        <h1>{{ t('专栏', 'Stories') }}</h1>
+        <h1>{{ t('columns.stories') }}</h1>
         <div class="actions">
-          <Search v-model="query" :hint="t('搜索文章、作者或标签', 'Title, author or tag')" />
+          <Search v-model="query" :hint="t('columns.titleAuthorOrTag')" />
           <router-link v-if="!connected || !signed || can('column.publish')" class="btn primary" to="/write">
-            <Icon name="note-pencil" />{{ t('写文章', 'Write a story') }}
+            <Icon name="note-pencil" />{{ t('common.writeAStory') }}
           </router-link>
         </div>
       </header>
       <div class="column-filters spread">
-        <div class="pills" role="group" :aria-label="t('文章分类', 'Category')">
+        <div class="pills" role="group" :aria-label="t('common.category')">
           <button
             class="pill"
             :aria-pressed="!category && !isInterview"
             :class="{ active: !category && !isInterview }"
             @click="selectCategory('')"
           >
-            {{ t('全部文章', 'All stories') }}
+            {{ t('columns.allStories') }}
           </button>
           <button
             v-if="interview"
@@ -183,7 +215,7 @@ function toggleTag(value: string) {
             :class="{ active: isInterview }"
             @click="interviews"
           >
-            {{ t(pair(interview)) }}
+            {{ localize(pair(interview)) }}
           </button>
           <button
             v-for="id in activeIds"
@@ -193,14 +225,14 @@ function toggleTag(value: string) {
             :class="{ active: category === id }"
             @click="selectCategory(id)"
           >
-            {{ t(named('article', id, storyCategories[id])) }}
+            {{ localize(named('article', id, storyCategories[id])) }}
           </button>
         </div>
         <div class="filter-tools row">
           <label class="tag-filter" :class="{ active: tag }">
             <Icon name="tag" />
-            <select v-model="tag" :aria-label="t('按标签筛选', 'Filter by tag')">
-              <option value="">{{ t('全部标签', 'All tags') }}</option>
+            <select v-model="tag" :aria-label="t('columns.filterByTag')">
+              <option value="">{{ t('columns.allTags') }}</option>
               <option v-for="topic in storyTags" :key="topic.text" :value="topic.text">
                 {{ topic.text }}{{ topic.count ? ' · ' + topic.count : '' }}
               </option>
@@ -214,20 +246,17 @@ function toggleTag(value: string) {
             @click="savedOnly = savedOnly ? '' : '1'"
           >
             <Icon :name="savedOnly ? 'bookmark-simple-fill' : 'bookmark-simple'" />{{
-              t('我的收藏', 'Saved')
+              t('common.myBookmarks')
             }}
           </button>
         </div>
       </div>
       <div class="spread column-reset" v-if="query || category || tag || savedOnly">
         <span role="status">{{
-          t(
-            '找到 ' + results.length + ' 篇文章',
-            results.length === 1 ? '1 story' : results.length + ' stories',
-          )
+          t('columns.countStory', results.length)
         }}</span>
         <button class="text-link" @click="router.replace('/columns')">
-          <Icon name="x" />{{ t('清除筛选', 'Clear filters') }}
+          <Icon name="x" />{{ t('common.clearFilters') }}
         </button>
       </div>
       <ListFrame :loading="loading" kind="columns" :count="results.length">
@@ -236,24 +265,24 @@ function toggleTag(value: string) {
             <div class="blog-info">
               <div class="byline">
                 <PersonLink :id="s.person.id"
-                  ><Art set="people" :index="s.face" :label="t(s.author)" />
-                  <span>{{ t(s.author) }} <Badge :badge="s.person.badge" /></span
+                  ><Art set="people" :index="s.face" :label="localize(s.author)" />
+                  <span>{{ localize(s.author) }} <Badge :badge="s.person.badge" /></span
                 ></PersonLink>
                 <span v-if="s.kind === 'official'" class="official-note">{{
-                  t('官方发布', 'Official')
+                  t('columns.official')
                 }}</span>
                 <i class="dot" /><time>{{ s.date }}</time>
               </div>
               <router-link :to="{ path: '/columns/' + s.id, query: route.query }">
-                <h2>{{ t(s.title) }}</h2>
-                <p class="muted clamp">{{ t(s.intro) }}</p>
+                <h2>{{ localize(s.title) }}</h2>
+                <p class="muted clamp">{{ localize(s.intro) }}</p>
               </router-link>
             </div>
             <Art v-if="s.images.length" set="editorial" :index="s.images[0]" />
             <div class="story-end">
               <div class="story-tags row">
                 <button v-if="classified(s)" class="story-type" @click="category = s.category">
-                  {{ t(named('article', s.category, storyCategories[s.category])) }}
+                  {{ localize(named('article', s.category, storyCategories[s.category])) }}
                 </button>
                 <button
                   v-for="v in s.tags"
@@ -269,16 +298,16 @@ function toggleTag(value: string) {
           </article>
           <div v-if="!results.length && !loading && !source?.error.value" class="empty">
             <Icon name="magnifying-glass" />
-            <h2>{{ t('没有找到相关文章', 'No matching stories') }}</h2>
+            <h2>{{ t('columns.noMatchingStories') }}</h2>
             <button class="btn soft" @click="router.replace('/columns')">
-              {{ t('全部文章', 'All stories') }}
+              {{ t('columns.allStories') }}
             </button>
           </div>
         </div>
       </ListFrame>
       <div v-if="source?.error.value" class="empty" role="alert">
         {{ source.error.value }}
-        <button class="text-link" @click="source.load()">{{ t('重试', 'Retry') }}</button>
+        <button class="text-link" @click="source.load()">{{ t('common.retry') }}</button>
       </div>
       <button
         v-else-if="source?.more.value"
@@ -286,18 +315,18 @@ function toggleTag(value: string) {
         :disabled="source.loading.value"
         @click="source.load(true)"
       >
-        {{ t('加载更多', 'Load more') }}
+        {{ t('common.loadMore') }}
       </button>
     </template>
     <div v-else-if="detail?.loading.value" class="core-skeleton" role="status"><i /><i /></div>
     <div v-else-if="detail?.error.value" class="empty" role="alert">
       {{ detail.error.value }}
-      <button class="text-link" @click="detail.load()">{{ t('重试', 'Retry') }}</button>
+      <button class="text-link" @click="detail.load()">{{ t('common.retry') }}</button>
     </div>
     <article v-else-if="story" class="story">
       <header class="spread">
         <router-link :to="{ path: '/columns', query: route.query }" class="text-link"
-          ><Icon name="arrow-left" />{{ t('专栏', 'Stories') }}</router-link
+          ><Icon name="arrow-left" />{{ t('columns.stories') }}</router-link
         >
         <div class="row">
           <ItemLike v-if="discussion" :item="discussion" />
@@ -309,18 +338,18 @@ function toggleTag(value: string) {
             :disabled="blocked(story.remote)"
           >
             <Icon :name="saved(story) ? 'bookmark-simple-fill' : 'bookmark-simple'" />{{
-              saved(story) ? t('已收藏', 'Saved') : t('收藏文章', 'Save story')
+              saved(story) ? t('common.bookmarked') : t('common.saveStory')
             }}
           </button>
         </div>
       </header>
-      <h1>{{ t(story.title) }}</h1>
+      <h1>{{ localize(story.title) }}</h1>
       <div class="byline">
         <PersonLink :id="story.person.id"
-          ><Art set="people" :index="story.face" :label="t(story.author)" />
-          <span>{{ t(story.author) }} <Badge :badge="story.person.badge" expanded /></span
+          ><Art set="people" :index="story.face" :label="localize(story.author)" />
+          <span>{{ localize(story.author) }} <Badge :badge="story.person.badge" expanded /></span
         ></PersonLink>
-        <span v-if="story.kind === 'official'" class="official-note">{{ t('官方发布', 'Official') }}</span>
+        <span v-if="story.kind === 'official'" class="official-note">{{ t('columns.official') }}</span>
         <i class="dot" /><time>{{ story.date }}</time
         ><ReportActions
           v-if="detail?.record.value"
@@ -335,27 +364,27 @@ function toggleTag(value: string) {
           v-if="classified(story)"
           class="story-type"
           :to="{ path: '/columns', query: { category: story.category } }"
-          >{{ t(named('article', story.category, storyCategories[story.category])) }}</router-link
+          >{{ localize(named('article', story.category, storyCategories[story.category])) }}</router-link
         >
         <router-link v-for="v in story.tags" :key="v" :to="{ path: '/columns', query: { tag: v } }"
           >#{{ v }}</router-link
         >
       </div>
       <RichText :body="story.body" :assets="story.assets" :images="illustrations" />
-      <Gallery v-if="gallery.length" :images="gallery" :title="t(story.title)" />
+      <Gallery v-if="gallery.length" :images="gallery" :title="localize(story.title)" />
       <router-link v-if="story.link" :to="story.link" class="btn primary" style="margin-top: 24px"
         >{{
           story.link.startsWith('/learn')
-            ? t('探索相关课程', 'Explore the course')
+            ? t('columns.exploreTheCourse')
             : story.link.startsWith('/projects')
-              ? t('查看相关作品', 'View related project')
-              : t('查看活动回顾', 'See program recap')
+              ? t('columns.viewRelatedProject')
+              : t('columns.seeProgramRecap')
         }}<Icon name="arrow-right"
       /></router-link>
       <CommentThread v-if="discussion" :key="discussion.key" :item="discussion" />
     </article>
     <div v-else class="empty">
-      <router-link class="btn" to="/columns">{{ t('返回专栏', 'Back to stories') }}</router-link>
+      <router-link class="btn" to="/columns">{{ t('columns.backToStories') }}</router-link>
     </div>
   </section>
 </template>

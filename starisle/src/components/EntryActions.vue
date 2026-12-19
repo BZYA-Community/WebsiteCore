@@ -1,30 +1,35 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { account, state, t, toggle, notify } from '../state'
-import { countReplies, type FeedItem } from '../data/feed'
-import Badge from './Badge.vue'
-import CommentThread from './CommentThread.vue'
-import Dialog from './Dialog.vue'
-import ItemLike from './ItemLike.vue'
-import ItemShare from './ItemShare.vue'
+import { computed, ref } from 'vue';
+import { account, state, toggle, notify } from '../store';
+import { t } from '../locales';
+import { countReplies, type FeedItem } from '../data/feed';
+import Badge from './Badge.vue';
+import CommentThread from './CommentThread.vue';
+import Dialog from './Dialog.vue';
+import ItemLike from './ItemLike.vue';
+import ItemShare from './ItemShare.vue';
 
-import { blocked, feedback } from '../service/feedback'
-const props = defineProps<{ item: FeedItem }>()
-const preview = ref(false)
-const saved = computed(() => props.item.remote?.saved ?? account.value.saved.includes(props.item.key))
+import { blocked, feedback } from '../service/feedback';
+const props = defineProps<{ item: FeedItem }>();
+const preview = ref(false);
+const saved = computed(
+  () =>
+    props.item.remote?.saved ?? account.value.saved.includes(props.item.key),
+);
 const saveLabel = computed(() =>
-  props.item.kind === 'story' ? t('收藏文章', 'Save story') : t('收藏', 'Save'),
-)
+  props.item.kind === 'story' ? t('common.saveStory') : t('common.bookmark'),
+);
 function save() {
-  if (props.item.remote) return feedback(props.item.remote, saved.value ? 'unsave' : 'save')
-  toggle(account.value.saved, props.item.key)
+  if (props.item.remote)
+    return feedback(props.item.remote, saved.value ? 'unsave' : 'save');
+  toggle(account.value.saved, props.item.key);
   notify(
     saved.value
       ? state.role
-        ? t('已加入收藏', 'Saved to profile')
-        : t('已加入访客收藏', 'Saved as guest')
-      : t('已移出收藏', 'Removed from saved'),
-  )
+        ? t('common.savedToProfile')
+        : t('common.savedAsGuest')
+      : t('common.removedFromSaved'),
+  );
 }
 </script>
 <template>
@@ -33,8 +38,8 @@ function save() {
     <button
       class="entry-action entry-comments"
       type="button"
-      :title="t('预览评论', 'Preview comments')"
-      :aria-label="t('预览评论', 'Preview comments') + ' ' + item.title + ' · ' + countReplies(item)"
+      :title="t('common.previewComments')"
+      :aria-label="t('common.previewComments') + ' ' + item.title + ' · ' + countReplies(item)"
       aria-haspopup="dialog"
       @click="preview = true"
     >
@@ -46,7 +51,7 @@ function save() {
       :disabled="blocked(item.remote)"
       class="entry-action entry-save icon-btn save"
       :aria-label="saveLabel + ' ' + item.title"
-      :title="saved ? t('取消收藏', 'Remove from saved') : saveLabel"
+      :title="saved ? t('common.removeFromSaved') : saveLabel"
       :aria-pressed="saved"
       @click="save"
     >
@@ -54,7 +59,7 @@ function save() {
     </button>
   </div>
   <Teleport to="body">
-    <Dialog v-if="preview" class="comment-drawer" :title="t('评论预览', 'Comments')" @close="preview = false">
+    <Dialog v-if="preview" class="comment-drawer" :title="t('common.commentPreview')" @close="preview = false">
       <section class="preview-context">
         <div class="byline">
           <PersonLink :id="item.person.id"
@@ -75,7 +80,7 @@ function save() {
           <ItemLike :item="item" compact />
           <ItemShare :item="item" compact />
           <router-link v-if="item.url" :to="item.url" class="text-link">
-            {{ item.kind === 'story' ? t('阅读全文', 'Read story') : t('查看项目', 'Open project')
+            {{ item.kind === 'story' ? t('common.readStory') : t('common.openProject')
             }}<Icon name="arrow-up-right" />
           </router-link>
         </div>

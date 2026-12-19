@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { t } from '../state'
-import type { Story } from '../data/stories'
-defineProps<{ article: Story }>()
+import { t } from '../locales';
+import type { Story } from '../data/stories';
+defineProps<{ article: Story }>();
 </script>
 <template>
   <div class="headline" :class="'head-' + article.id" aria-hidden="true">
@@ -14,11 +14,11 @@ defineProps<{ article: Story }>()
     </div>
     <div v-else-if="article.id === 'robotics'" class="code-poster">
       <div>ROS <span>2</span></div>
-      <small>{{ t('仿真 → 真机', 'SIM → REAL') }}</small>
+      <small>{{ t('common.simReal') }}</small>
     </div>
     <div v-else class="code-poster">
       <div>AI <span>↗</span></div>
-      <small>{{ t('学习路线图', 'ROADMAP') }}</small>
+      <small>{{ t('common.roadmap') }}</small>
     </div>
     <div class="headline-lines"><i v-for="n in 16" :key="n" :style="{ '--n': n }" /></div>
   </div>

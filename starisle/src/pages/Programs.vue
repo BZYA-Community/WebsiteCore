@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import ProgramStory from '../service/ProgramStory.vue'
-import { sameOriginMedia } from '../service/env'
-import { named } from '../service/operations'
-import ListFrame from '../components/ListFrame.vue'
-import { can, signed, me } from '../service/client'
-import { connected } from '../service/env'
-import { usePrograms } from '../service/programs'
-import Dialog from '../components/Dialog.vue'
-import { computed, ref, watch, reactive } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import ProgramStory from '../service/ProgramStory.vue';
+import { sameOriginMedia } from '../service/env';
+import { named } from '../service/operations';
+import ListFrame from '../components/ListFrame.vue';
+import { can, signed, me } from '../service/client';
+import { connected } from '../service/env';
+import { usePrograms } from '../service/programs';
+import Dialog from '../components/Dialog.vue';
+import { computed, ref, watch, reactive } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import {
   programs,
   status,
@@ -20,74 +20,92 @@ import {
   involved,
   attended,
   useProgramClock,
-} from '../data/programs'
-import { t, state, words as w, account, notify, toggle, includes } from '../state'
-import RichText from '../components/RichText.vue'
-import ProgramAward from '../components/ProgramAward.vue'
-import EventDate from '../components/EventDate.vue'
-import Search from '../components/Search.vue'
+} from '../data/programs';
+import { state, account, notify, toggle, includes, localize } from '../store';
+import { t } from '../locales';
+import RichText from '../components/RichText.vue';
+import ProgramAward from '../components/ProgramAward.vue';
+import EventDate from '../components/EventDate.vue';
+import Search from '../components/Search.vue';
 const route = useRoute(),
-  router = useRouter()
-const remote = connected ? reactive(usePrograms(route.params.id ? Number(route.params.id) : 0)) : null
-if(remote?.allowed && route.query.new) void router.replace('/programs/new')
-const items = computed(() => remote?.items ?? programs)
-const reward = (p: Program) => p.remote?.points ?? state.eventPoints[p.id]
-const detail = computed(() => items.value.find((p) => p.id === route.params.id))
-const now = useProgramClock()
-const reason=computed(()=>{
- const p=detail.value?.remote
- if(!p||p.joined)return ''
- const stamp=Math.floor(now.value/1000)
- if(p.opens_on>stamp)return t('尚未开放报名','Registration not open')
- if(p.closes_on&&p.closes_on<=stamp)return t('报名已截止','Registration closed')
- if(p.capacity>0&&p.participants>=p.capacity)return t('名额已满','Full')
- return ''
-})
-const participation = (p: Program) => (attended(p) ? t('已参加', 'Attended') : t('已加入日程', 'Scheduled'))
-const baseGroups = [
-  { id: 'all', label: w('全部类型', 'All types') },
-  { id: 'talk', label: w('老师分享', 'Talks') },
-  { id: 'meetup', label: w('共学', 'Study groups') },
-  { id: 'camp', label: w('体验营', 'Camps') },
-  { id: 'hackathon', label: w('黑客松', 'Hackathons') },
-]
+  router = useRouter();
+const remote = connected
+  ? reactive(usePrograms(route.params.id ? Number(route.params.id) : 0))
+  : null;
+if (remote?.allowed && route.query.new) void router.replace('/programs/new');
+const items = computed(() => remote?.items ?? programs);
+const reward = (p: Program) => p.remote?.points ?? state.eventPoints[p.id];
+const detail = computed(() =>
+  items.value.find((p) => p.id === route.params.id),
+);
+const now = useProgramClock();
+const reason = computed(() => {
+  const p = detail.value?.remote;
+  if (!p || p.joined) return '';
+  const stamp = Math.floor(now.value / 1000);
+  if (p.opens_on > stamp) return t('program.registrationNotOpen');
+  if (p.closes_on && p.closes_on <= stamp)
+    return t('program.registrationClosed');
+  if (p.capacity > 0 && p.participants >= p.capacity) return t('program.full');
+  return '';
+});
+const participation = (p: Program) =>
+  attended(p) ? t('common.attended') : t('program.scheduled');
+const baseGroups = computed(() => [
+  { id: 'all', label: t('program.allTypes') },
+  { id: 'talk', label: t('program.talks') },
+  { id: 'meetup', label: t('program.studyGroups') },
+  { id: 'camp', label: t('program.camps') },
+  { id: 'hackathon', label: t('program.hackathons') },
+]);
 const groups = computed(() =>
   remote
     ? [
-        baseGroups[0],
-        ...Array.from(new Set(remote.items.map((p) => p.remote!.category))).map((name) => ({
-          id: 'category-' + name,
-          label: named('program', name),
-        })),
+        baseGroups.value[0],
+        ...Array.from(new Set(remote.items.map((p) => p.remote!.category))).map(
+          (name) => ({
+            id: 'category-' + name,
+            label: localize(named('program', name)),
+          }),
+        ),
       ]
-    : baseGroups,
-)
-const typeOf = (p: Program) => (p.kind === 'robot' ? 'camp' : p.kind === 'report' ? 'hackathon' : p.kind)
+    : baseGroups.value,
+);
+const typeOf = (p: Program) =>
+  p.kind === 'robot' ? 'camp' : p.kind === 'report' ? 'hackathon' : p.kind;
 const symbols: Record<string, string> = {
   talk: 'chalkboard-teacher',
   meetup: 'book-open-text',
   camp: 'robot',
   hackathon: 'code-block',
-}
+};
 const months = computed(() =>
   [
     ...new Set(
-      items.value.flatMap((p) => [calendarDate(p.starts).slice(0, 7), calendarDate(p.ends).slice(0, 7)]),
+      items.value.flatMap((p) => [
+        calendarDate(p.starts).slice(0, 7),
+        calendarDate(p.ends).slice(0, 7),
+      ]),
     ),
   ]
     .sort()
     .reverse(),
-)
-const read = (key: string) => (typeof route.query[key] === 'string' ? (route.query[key] as string) : '')
+);
+const read = (key: string) =>
+  typeof route.query[key] === 'string' ? (route.query[key] as string) : '';
 const q = ref(read('q')),
   onlyMine = ref(read('mine') === '1'),
   category = ref(read('type') || 'all'),
-  period = ref(read('time') || 'any')
+  period = ref(read('time') || 'any');
 const start = ref(read('from')),
-  end = ref(read('until'))
+  end = ref(read('until'));
 const invalid = computed(
-  () => period.value === 'custom' && start.value && end.value && start.value > end.value,
-)
+  () =>
+    period.value === 'custom' &&
+    start.value &&
+    end.value &&
+    start.value > end.value,
+);
 const query = computed(() => ({
   mine: onlyMine.value ? '1' : undefined,
   q: q.value || undefined,
@@ -95,117 +113,137 @@ const query = computed(() => ({
   time: period.value === 'any' ? undefined : period.value,
   from: period.value === 'custom' && start.value ? start.value : undefined,
   until: period.value === 'custom' && end.value ? end.value : undefined,
-}))
+}));
 watch(query, (next) => {
-  if (route.path === '/programs') router.replace({ query: next })
-})
+  if (route.path === '/programs') router.replace({ query: next });
+});
 // Honor links and browser navigation even if the list stays mounted.
 watch(
   () => route.query,
   () => {
-    if (route.path !== '/programs') return
-    q.value = read('q')
-    onlyMine.value = read('mine') === '1'
-    category.value = read('type') || 'all'
-    period.value = read('time') || 'any'
-    start.value = read('from')
-    end.value = read('until')
+    if (route.path !== '/programs') return;
+    q.value = read('q');
+    onlyMine.value = read('mine') === '1';
+    category.value = read('type') || 'all';
+    period.value = read('time') || 'any';
+    start.value = read('from');
+    end.value = read('until');
   },
-)
+);
 const filtered = computed(() => {
-  if (invalid.value) return []
-  const point = calendarDate(new Date(now.value).toISOString())
-  const month = period.value === 'this-month' ? point.slice(0, 7) : period.value
+  if (invalid.value) return [];
+  const point = calendarDate(new Date(now.value).toISOString());
+  const month =
+    period.value === 'this-month' ? point.slice(0, 7) : period.value;
   const match = (p: Program) => {
-    if (onlyMine.value && !involved(p)) return false
+    if (onlyMine.value && !involved(p)) return false;
     const from = calendarDate(p.starts),
-      until = calendarDate(p.ends)
+      until = calendarDate(p.ends);
     if (
       category.value !== 'all' &&
-      (p.remote ? 'category-' + p.remote.category : typeOf(p)) !== category.value
+      (p.remote ? 'category-' + p.remote.category : typeOf(p)) !==
+        category.value
     )
-      return false
-    if (!includes([t(p.title), t(p.location), t(p.summary), t(p.format),p.remote?.organizer||"",p.remote?.audience||"",from].join(' '), q.value))
-      return false
+      return false;
+    if (
+      !includes(
+        [
+          localize(p.title),
+          localize(p.location),
+          localize(p.summary),
+          localize(p.format),
+          p.remote?.organizer || '',
+          p.remote?.audience || '',
+          from,
+        ].join(' '),
+        q.value,
+      )
+    )
+      return false;
     if (period.value === 'custom')
-      return (!start.value || until >= start.value) && (!end.value || from <= end.value)
-    if (period.value === 'ahead') return status(p, now.value) !== 'past'
-    if (period.value === 'before') return status(p, now.value) === 'past'
-    if (period.value === 'any') return true
-    return from.slice(0, 7) <= month && until.slice(0, 7) >= month
-  }
+      return (
+        (!start.value || until >= start.value) &&
+        (!end.value || from <= end.value)
+      );
+    if (period.value === 'ahead') return status(p, now.value) !== 'past';
+    if (period.value === 'before') return status(p, now.value) === 'past';
+    if (period.value === 'any') return true;
+    return from.slice(0, 7) <= month && until.slice(0, 7) >= month;
+  };
   return items.value.filter(match).sort((a, b) => {
-    const earlier = status(a, now.value) === 'past'
-    const later = status(b, now.value) === 'past'
-    if (earlier !== later) return earlier ? 1 : -1
-    return earlier ? b.starts.localeCompare(a.starts) : a.starts.localeCompare(b.starts)
-  })
-})
+    const earlier = status(a, now.value) === 'past';
+    const later = status(b, now.value) === 'past';
+    if (earlier !== later) return earlier ? 1 : -1;
+    return earlier
+      ? b.starts.localeCompare(a.starts)
+      : a.starts.localeCompare(b.starts);
+  });
+});
 function reset() {
-  q.value = ''
-  onlyMine.value = false
-  category.value = 'all'
-  period.value = 'any'
-  start.value = ''
-  end.value = ''
+  q.value = '';
+  onlyMine.value = false;
+  category.value = 'all';
+  period.value = 'any';
+  start.value = '';
+  end.value = '';
 }
 function join(id: string) {
-  toggle(account.value.joined, id)
+  toggle(account.value.joined, id);
   notify(
     account.value.joined.includes(id)
-      ? t('已加入本机日程', 'Saved to your local schedule')
-      : t('已从日程移除', 'Removed from schedule'),
-  )
+      ? t('program.savedToYourLocalSchedule')
+      : t('program.removedFromSchedule'),
+  );
 }
 </script>
 <template>
   <section class="content programs">
     <div v-if="remote?.error" role="alert" class="empty">
-      {{ remote.error }}<button class="text-link" @click="remote.load">{{ t('重试', 'Retry') }}</button>
+      {{ remote.error }}<button class="text-link" @click="remote.load">{{ t('common.retry') }}</button>
     </div>
     <div v-else-if="remote?.loading && route.params.id" class="core-skeleton" aria-busy="true">
       <i /><i />
     </div>
     <div v-else-if="route.params.id && !detail" class="empty">
-      {{ t('没有此活动', 'Program not found')
-      }}<router-link class="text-link" to="/programs">{{ t('全部活动', 'All programs') }}</router-link>
+      {{ t('program.programNotFound')
+      }}<router-link class="text-link" to="/programs">{{ t('program.allPrograms') }}</router-link>
     </div>
     <template v-else-if="detail">
       <router-link :to="{ path: '/programs', query: route.query }" class="text-link"
-        ><Icon name="arrow-left" />{{ t('全部活动', 'All programs') }}</router-link
+        ><Icon name="arrow-left" />{{ t('program.allPrograms') }}</router-link
       >
       <div class="work-layout">
         <article>
           <div class="row">
-            <span class="muted">{{ t(detail.format) }}</span>
+            <span class="muted">{{ localize(detail.format) }}</span>
             <span v-if="involved(detail)" class="joined-mark" :class="{ confirmed: attended(detail) }"
               ><Icon :name="attended(detail) ? 'check-circle-fill' : 'calendar-check'" />{{
                 participation(detail)
               }}</span
             >
           </div>
-          <h1>{{ t(detail.title) }}</h1>
+          <h1>{{ localize(detail.title) }}</h1>
           <p class="program-time row"><Icon name="calendar-dots" />{{ programTime(detail) }}</p>
           <p class="program-time row" v-if="!detail.record && !dateOnly(detail) && localZone && localZone !== 'Asia/Shanghai'">
             <Icon name="globe" /><span
-              >{{ t('你的时区', 'Your time') }} · {{ programTime(detail, true) }}</span
+              >{{ t('program.yourTime') }} · {{ programTime(detail, true) }}</span
             >
           </p>
           <p class="program-time row">
             <Icon :name="detail.record ? 'user' : 'map-pin'" /><PersonLink :id="detail.person?.id || 0">{{
-              t(detail.location)
+              localize(detail.location)
             }}</PersonLink>
           </p>
           <ProgramStory v-if="remote&&detail.remote" :program="detail.remote"/><template v-else>
-            <p class="prose">{{ t(detail.summary) }}</p>
+            <p class="prose">{{ localize(detail.summary) }}</p>
             <h2>
               {{
                 status(detail, now) === 'past'
-                  ? t('活动回顾', 'Highlights')
-                  : t('活动安排', 'Program schedule')
+                  ? t('program.highlights')
+                  : t('program.programSchedule')
               }}
             </h2>
-            <RichText :body="t(detail.body)"
+            <RichText :body="localize(detail.body)"
           /></template>
           <div class="actions">
             <template v-if="remote && detail.remote"
@@ -213,10 +251,10 @@ function join(id: string) {
                 v-if="!signed && detail.remote.ends_on > remote.today()"
                 :to="{ path: '/login', query: { next: route.fullPath } }"
                 class="btn primary"
-                >{{ t('登录参与', 'Sign in') }}</router-link
+                >{{ t('program.signIn') }}</router-link
               >
               <span v-else-if="detail.remote.attended" class="core-kind approved">{{
-                t('已参加', 'Attended')
+                t('common.attended')
               }}</span>
               <button
                 v-else-if="can('community.interact') && detail.remote.ends_on > remote.today()"
@@ -224,13 +262,13 @@ function join(id: string) {
                 :disabled="remote.busy||!!reason"
                 @click="remote.apply(detail.remote.joined ? 'leave' : 'join')"
               >
-                {{reason || (detail.remote.joined ? t('取消报名', 'Leave') : t('报名参加', 'Join'))}}
+                {{reason || (detail.remote.joined ? t('program.leave') : t('program.join'))}}
               </button>
               <button v-if="remote.allowed" class="btn border edit-program" @click="router.push('/programs/'+detail.id+'/edit')">
-                {{ t('编辑活动', 'Edit') }}
+                {{ t('program.edit') }}
               </button>
               <button v-if="remote.allowed" class="btn border roster" @click="remote.participants()">
-                {{ t('参与名单', 'Roster') }}
+                {{ t('program.roster') }}
               </button>
             </template>
             <template v-else
@@ -243,12 +281,12 @@ function join(id: string) {
                 <Icon :name="account.joined.includes(detail.id) ? 'check' : 'calendar-dots'" />
                 {{
                   account.joined.includes(detail.id)
-                    ? t('已加入日程', 'On my schedule')
-                    : t('加入我的日程', 'Add to schedule')
+                    ? t('program.onMySchedule')
+                    : t('program.addToSchedule')
                 }}
               </button>
               <router-link class="btn border" :to="detail.path"
-                >{{ t(detail.more) }}<Icon name="arrow-right" /></router-link
+                >{{ localize(detail.more) }}<Icon name="arrow-right" /></router-link
             ></template>
           </div>
         </article>
@@ -257,13 +295,13 @@ function join(id: string) {
           <p class="preview-note">
             {{
               detail.record
-                ? t('来自社区复盘，日期为原文发布日期。', 'Community recap, dated by publication.')
-                : t('来源 · 星屿活动日历', 'Starisle calendar')
+                ? t('program.communityRecapDatedByPublication')
+                : t('program.starisleCalendar')
             }}
           </p>
           <p v-if="detail.remote && reward(detail)" class="session-points row">
             <Icon name="coins" />{{
-              t('确认参与后 +' + reward(detail) + ' 分', 'Confirmed attendance +' + reward(detail))
+              t('program.confirmedAttendancePoints', { points: reward(detail) })
             }}
           </p>
           <ProgramAward v-if="!remote" :key="detail.id" :program="detail" :now="now" />
@@ -272,11 +310,11 @@ function join(id: string) {
     </template>
     <template v-else>
       <header class="page-head">
-        <h1>{{ t('活动', 'Programs') }}</h1>
+        <h1>{{ t('common.programs') }}</h1>
         <div class="actions">
-          <Search v-model="q" :hint="t('搜索活动或地点', 'Find a program or location')" />
+          <Search v-model="q" :hint="t('program.findAProgramOrLocation')" />
           <button class="btn primary create-program" v-if="remote?.allowed" @click="router.push('/programs/new')">
-            <Icon name="plus" />{{ t('新建活动', 'New program') }}
+            <Icon name="plus" />{{ t('program.newProgram') }}
           </button>
         </div>
       </header>
@@ -290,46 +328,46 @@ function join(id: string) {
             :aria-pressed="category === g.id"
             @click="category = g.id"
           >
-            {{ t(g.label) }}
+            {{ g.label }}
           </button>
         </div>
         <label class="program-period"
           ><Icon name="calendar-blank" />
-          <select v-model="period" :aria-label="t('筛选活动时间', 'Filter by time')">
-            <option value="any">{{ t('全部时间', 'All dates') }}</option>
-            <option value="ahead">{{ t('当前和未来', 'Current and future') }}</option>
-            <option value="before">{{ t('已结束', 'Past') }}</option>
-            <option value="this-month">{{ t('本月', 'This month') }}</option>
+          <select v-model="period" :aria-label="t('program.filterByTime')">
+            <option value="any">{{ t('program.allDates') }}</option>
+            <option value="ahead">{{ t('program.currentAndFuture') }}</option>
+            <option value="before">{{ t('program.past') }}</option>
+            <option value="this-month">{{ t('program.thisMonth') }}</option>
             <option v-for="m of months" :key="m" :value="m">{{ m }}</option>
-            <option value="custom">{{ t('自选日期', 'Date range') }}</option></select
+            <option value="custom">{{ t('program.dateRange') }}</option></select
           ><Icon name="caret-down" />
         </label>
       </div>
       <div v-if="period === 'custom'" class="date-range">
         <label
-          >{{ t('开始日期', 'From') }}<input type="date" v-model="start" :max="end || undefined"
+          >{{ t('program.from') }}<input type="date" v-model="start" :max="end || undefined"
         /></label>
         <label
-          >{{ t('结束日期', 'Until') }}<input type="date" v-model="end" :min="start || undefined"
+          >{{ t('program.until') }}<input type="date" v-model="end" :min="start || undefined"
         /></label>
         <span v-if="invalid" role="alert">{{
-          t('结束日期应不早于开始日期', 'End date must follow the start date')
+          t('program.endDateMustFollowStartDate')
         }}</span>
       </div>
       <div class="spread counts">
         <div class="row">
           <button class="participation-filter" :aria-pressed="onlyMine" @click="onlyMine = !onlyMine">
             <Icon :name="onlyMine ? 'check-circle-fill' : 'circle'" />{{
-              t('我参加的', 'My programs')
+              t('program.myPrograms')
             }}</button
-          ><span>{{ t('共 ' + filtered.length + ' 项活动', filtered.length + ' programs') }} · UTC+8</span>
+          ><span>{{ t('program.countPrograms', { count: filtered.length }) }} · UTC+8</span>
         </div>
         <button
           v-if="category !== 'all' || q || onlyMine || period !== 'any'"
           class="text-link"
           @click="reset"
         >
-          {{ t('清除筛选', 'Clear filters') }}
+          {{ t('common.clearFilters') }}
         </button>
       </div>
       <ListFrame :loading="remote?.loading" kind="programs" :count="filtered.length">
@@ -340,7 +378,7 @@ function join(id: string) {
               <div class="session-name">
                 <h3>
                   <router-link class="program-primary" :to="{ path: '/programs/' + p.id, query }">{{
-                    t(p.title)
+                    localize(p.title)
                   }}</router-link
                   ><span v-if="involved(p)" class="joined-mark" :class="{ confirmed: attended(p) }"
                     ><Icon :name="attended(p) ? 'check-circle-fill' : 'calendar-check'" />{{
@@ -353,7 +391,7 @@ function join(id: string) {
               <div class="session-meta">
                 <span
                   ><Icon :name="p.record ? 'user' : 'map-pin'" /><PersonLink :id="p.person?.id || 0">{{
-                    t(p.location)
+                    localize(p.location)
                   }}</PersonLink></span
                 >
               </div>
@@ -363,8 +401,8 @@ function join(id: string) {
           </div>
           <div v-if="!filtered.length" class="empty">
             <Icon name="calendar-blank" />
-            <h2>{{ t('没有符合条件的活动', 'No matching programs') }}</h2>
-            <button class="btn soft" @click="reset">{{ t('查看全部活动', 'Show all programs') }}</button>
+            <h2>{{ t('program.noMatchingPrograms') }}</h2>
+            <button class="btn soft" @click="reset">{{ t('program.showAllPrograms') }}</button>
           </div>
         </section>
       </ListFrame>
@@ -372,13 +410,13 @@ function join(id: string) {
     <template v-if="remote"
       ><Dialog
         v-if="remote.rosterOpen"
-        :title="t('确认参与', 'Attendance')"
+        :title="t('program.attendance')"
         @close="remote.rosterOpen = false"
       >
-        <p v-if="!remote.roster.length">{{ t('暂无报名', 'No participants') }}</p>
+        <p v-if="!remote.roster.length">{{ t('program.noParticipants') }}</p>
         <div class="submission-row" v-for="p in remote.roster" :key="p.user_id">
           <PersonLink :id="p.user_id">{{ p.nickname }}</PersonLink>
-          <span v-if="p.attended_on" class="core-kind approved">{{ t('已确认', 'Confirmed') }}</span>
+          <span v-if="p.attended_on" class="core-kind approved">{{ t('program.confirmed') }}</span>
           <button
             v-else
             class="btn primary confirm-attendance"
@@ -390,7 +428,7 @@ function join(id: string) {
             "
             @click="remote.apply('confirm', p.user_id)"
           >
-            {{ t('确认参与', 'Confirm') }}
+            {{ t('program.confirm') }}
           </button>
         </div>
       </Dialog>

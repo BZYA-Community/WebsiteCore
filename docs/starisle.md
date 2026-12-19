@@ -4,14 +4,18 @@ The optional [Starisle client](../starisle/) uses WebsiteCore's same-origin `/v1
 
 ## Build from a clean checkout
 
-Use Node 22.12 or newer. From `starisle/` run `npm ci`, `npm run typecheck` and `npm run build`. The result lives in `starisle/service-dist`. This target needs only its own locked dependencies and the adjacent repository source. Keep its input JSON stubs empty. The offline file preview and test records are excluded from this build.
+Use Node 22.12 or newer. Use the same Corepack-managed Yarn version as `web/`. The result lives in `starisle/service-dist`. This target needs only its own locked dependencies and the adjacent repository source. Keep its input JSON stubs empty. The offline file preview and test records are excluded from this build.
 
 From the repository root, build one immutable Linux artifact for an isolated staging environment. Run these commands in a clean checkout of the exact commit being evaluated.
 
 ```sh
-npm --prefix starisle ci --no-audit --no-fund
-npm --prefix starisle run typecheck
-npm --prefix starisle run build
+corepack enable
+yarn --cwd starisle install --frozen-lockfile
+yarn --cwd starisle format:check
+yarn --cwd starisle lint
+yarn --cwd starisle i18n:check
+yarn --cwd starisle typecheck
+yarn --cwd starisle build
 go test -tags 'embed migration starisle' ./internal/servants/statick
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -tags 'embed migration starisle' -o paopao-starisle .
 sha256sum paopao-starisle
@@ -20,6 +24,12 @@ sha256sum paopao-starisle
 The `starisle` tag opts into the alternative embedded frontend. Use the repository's `Frontend:EmbedWeb` mode and forward `/`, `/app.js`, `/app.css` and `/NOTICES.txt` to the same revision as `/v1/`. Do not use the `slim` target for this build. Keep any CDN or proxy from caching these stable names across revisions. If you combine this change with another commit, rebuild and test the exact result.
 
 The application imports `web/src/utils/account-security.ts` directly. The Starisle build resolves its HTTP dependency to `src/service/security-request.ts`. Configure the existing WebAuthn origin and RP ID for the site being tested. A passkey registered for localhost belongs to that RP. The server's `passkey_available` flag controls whether the client offers it. No new GitHub OAuth app, secret, callback, or live login is required for this target.
+
+## Shared code and state
+
+- Both clients share the ESLint policy, Biome settings, locale validation script and passkey source in this checkout. Each installs from its own frozen Yarn lockfile. The Go embed target, client and API ship at the same revision.
+- Pinia setup stores own the workspace, the active user and notification counts. Only the workspace uses the existing per-account v1 persistence format. The service restores the current identity from the API. Vue I18n compiles UI translations from paired JSON namespaces. Author-provided content remains plain data.
+- `internal/application/community` contains feed selection, ranking and point rules. Its feed store scopes reads to a request. The GORM adapter retains access checks, deduplication and transaction boundaries. Run `go test ./internal/application/community` to exercise policy without PostgreSQL.
 
 ## Local verification
 
@@ -41,7 +51,7 @@ python '.\scripts\test_starisle.py' --browser-only --web-dir $WebDir --artifacts
 
 - Check `GET /v1/identity` and `GET /v1/admin/identity/access?user_id=…`. Use effective group grants for decisions, never a badge, nickname or claimed project role. The access editor submits the policy version it read. Reload on conflicts. Audit visibility alone cannot grant membership, process a review or read a private conversation.
 - `GET /v1/community/feed` serves visible approved material. `view=recommended` ranks a bounded recent candidate set with recency, engagement and optionally prior author and topic preferences. Negative feedback removes the item from recommendations. Use `view=hidden` to find and undo it. `view=contributed` includes accepted collaborators. Private progress and submissions are in `/v1/community/dashboard` and `/v1/community/submissions`.
-- `POST /v1/community/feedback` records per-reader reactions. Likes and shares of a public work credit its publishing account 10 and 15 points respectively, once per other reader and action. Removing a like reverses its credit. A team invitation does not distribute points. `/v1/community/wallet` uses server activity, recorded participation and the UTC+8 check-in day. See `internal/dao/jinzhu/community_wallet.go` for caps and deduplication.
+- `POST /v1/community/feedback` records per-reader reactions. Likes and shares of a public work credit its publishing account 10 and 15 points respectively, once per other reader and action. Removing a like reverses its credit. A team invitation does not distribute points. `/v1/community/wallet` uses server activity, recorded participation and the UTC+8 check-in day. See `internal/application/community/points.go` for caps and `internal/dao/jinzhu/community_wallet.go` for deduplication.
 - `POST /v1/course/library` with `{"course_id":123,"action":"enroll"}` records explicit enrollment. Existing bookmarks and the last lesson survive repeated requests. The course shelf exposes this as `started`. A visit to the syllabus or a bookmark leaves the course off the private learning dashboard. Submit `open`, `complete` and answers only after enrollment. Answers to `/v1/course/answer` are graded on the server against the current checkpoint version. Opening a lesson alone grants no points. For video lessons, the signed attachment handler records the first authorized stream request per viewer and current lesson reference. A download does not count. Each answer supplies `videos` with one continuous interval in milliseconds per required clip (`ref_id`, `attachment_id`, `duration_ms`, `from_ms`, `to_ms`, `ended`). The server checks current attachment membership, viewer, elapsed time, completeness and the answer. The player reports duration and coverage. This discourages accidental skipping and does not prove attention. Resume positions are per device until the assessment passes. Verify teacher ownership with a second course. Program registration and confirmed participation are separate. Never credit a mere registration.
 - `#/review?tab=manual` reads a single paginated view from `GET /v1/admin/audit/manual`. Category filters apply before pagination. Only the existing scoped decision endpoints can resolve a request. AI work stays out of the queue until handoff. Reports have their own queue, and the local history tab requires `audit.view_all`. A detail link uses `#/review/<task>?rev=<revision>`. The server applies the same assignment and revision checks to `GET /v1/admin/audit/manual?task_id=<task>&revision=<revision>`. A reviewer can read the complete submission and verified attachments there. Only an eligible operator or current assignee may act, and rejection requires feedback. Reports link to the relevant publicly visible thread without trusting reporter-supplied links. Only `audit.view_all` accounts may also request `?filter=history`, which includes current automation and completed decisions. Report submissions use their own inbox.
 - Program bodies support 48 verified images in addition to the cover. Two or more consecutive image-only Markdown lines with local attachment references form a gallery. Blank lines separate galleries. For historical recaps with only a calendar date, the UTC+8 day from midnight through 23:59:59 displays as a date without invented event times.

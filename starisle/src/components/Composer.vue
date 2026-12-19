@@ -1,42 +1,62 @@
 <script setup lang="ts">
-import { computed, reactive, watch, ref, onBeforeUnmount } from 'vue'
-import { connected } from '../service/env'
-import { me, can, canCreateWork, api, problem } from '../service/client'
-import { withWriteCaptcha } from '../service/write-captcha'
-import { publicWorks } from '../service/profile'
-import { feedItem } from '../service/publications'
-import { t, account, notify } from '../state'
-import { stream, topics as localTopics, hashtag, isMine, type FeedItem } from '../data/feed'
-import { viewer as localViewer } from '../data/people'
-import Badge from './Badge.vue'
-import Dialog from './Dialog.vue'
-const props = defineProps<{ topic?: string; inTopics?: boolean; suggestions?: string[] }>()
-const viewer = connected ? me : localViewer
-const topics = computed(() => props.suggestions || (connected ? [] : localTopics.value))
-const sending = ref(false)
-const available = ref<FeedItem[]>([])
-const aborter = new AbortController()
-onBeforeUnmount(() => aborter.abort())
+import { computed, reactive, watch, ref, onBeforeUnmount } from 'vue';
+import { connected } from '../service/env';
+import { me, can, canCreateWork, api, problem } from '../service/client';
+import { withWriteCaptcha } from '../service/write-captcha';
+import { publicWorks } from '../service/profile';
+import { feedItem } from '../service/publications';
+import { account, notify } from '../store';
+import { t } from '../locales';
+import {
+  stream,
+  topics as localTopics,
+  hashtag,
+  isMine,
+  type FeedItem,
+} from '../data/feed';
+import { viewer as localViewer } from '../data/people';
+import Badge from './Badge.vue';
+import Dialog from './Dialog.vue';
+const props = defineProps<{
+  topic?: string;
+  inTopics?: boolean;
+  suggestions?: string[];
+}>();
+const viewer = connected ? me : localViewer;
+const topics = computed(
+  () => props.suggestions || (connected ? [] : localTopics.value),
+);
+const sending = ref(false);
+const available = ref<FeedItem[]>([]);
+const aborter = new AbortController();
+onBeforeUnmount(() => aborter.abort());
 if (connected && can('post.view')) {
   publicWorks(me.value.id, aborter.signal)
     .then((items) => {
-      available.value = items.filter((i) => i.kind !== 'post').map(feedItem)
+      available.value = items.filter((i) => i.kind !== 'post').map(feedItem);
     })
     .catch((e) => {
-      if (!aborter.signal.aborted) notify(problem(e))
-    })
+      if (!aborter.signal.aborted) notify(problem(e));
+    });
 }
-const emit = defineEmits<{ close: []; published: [topic: string] }>()
-const draft = reactive({ ...{ body: '', topic: '', attachment: '' }, ...account.value.postDraft })
-if (props.topic && !draft.topic) draft.topic = props.topic
-const topic = ref(!!draft.topic || props.inTopics)
-const attach = ref(!!draft.attachment)
+const emit = defineEmits<{ close: []; published: [topic: string] }>();
+const draft = reactive({
+  ...{ body: '', topic: '', attachment: '' },
+  ...account.value.postDraft,
+});
+if (props.topic && !draft.topic) draft.topic = props.topic;
+const topic = ref(!!draft.topic || props.inTopics);
+const attach = ref(!!draft.attachment);
 const linked = computed(() =>
   connected
     ? available.value
-    : stream.value.filter((x) => isMine(x) && (x.kind === 'story' || x.kind === 'work')),
-)
-const chosen = computed(() => linked.value.find((x) => x.key === draft.attachment))
+    : stream.value.filter(
+        (x) => isMine(x) && (x.kind === 'story' || x.kind === 'work'),
+      ),
+);
+const chosen = computed(() =>
+  linked.value.find((x) => x.key === draft.attachment),
+);
 const canSend = computed(
   () =>
     !sending.value &&
@@ -44,33 +64,33 @@ const canSend = computed(
     (!draft.attachment || !!chosen.value) &&
     !!draft.body.trim() &&
     (!topic.value || !!hashtag(draft.topic)),
-)
+);
 function toggleTopic() {
-  topic.value = !topic.value
-  if (!topic.value) draft.topic = ''
+  topic.value = !topic.value;
+  if (!topic.value) draft.topic = '';
 }
 function toggleAttachment() {
-  attach.value = !attach.value
-  if (!attach.value) draft.attachment = ''
+  attach.value = !attach.value;
+  if (!attach.value) draft.attachment = '';
 }
 watch(draft, () => {
   account.value.postDraft =
     draft.body.trim() || draft.topic.trim() || draft.attachment
       ? { ...draft, updated: Date.now() }
-      : undefined
-})
+      : undefined;
+});
 async function publish() {
-  if (!canSend.value) return
-  const tag = hashtag(draft.topic)
+  if (!canSend.value) return;
+  const tag = hashtag(draft.topic);
   if (connected) {
-    sending.value = true
+    sending.value = true;
     try {
-      const contents = [{ type: 2, sort: 1, content: draft.body.trim() }]
+      const contents = [{ type: 2, sort: 1, content: draft.body.trim() }];
       if (chosen.value?.url) {
-        const link = new URL(location.href)
-        link.search = ''
-        link.hash = chosen.value.url
-        contents.push({ type: 6, sort: 2, content: link.href })
+        const link = new URL(location.href);
+        link.search = '';
+        link.hash = chosen.value.url;
+        contents.push({ type: 6, sort: 2, content: link.href });
       }
       const post = await withWriteCaptcha('post', (proof) =>
         api<{ audit_status: number }>('post', {
@@ -80,36 +100,36 @@ async function publish() {
           visibility: 0,
           captcha_verify_param: proof,
         }),
-      )
-      delete account.value.postDraft
+      );
+      delete account.value.postDraft;
       notify(
         post.audit_status === 1
-          ? t('动态已发布', 'Posted')
-          : t('动态已提交审核', 'Post submitted for review'),
-      )
-      emit('published', tag)
+          ? t('home.posted')
+          : t('home.postSubmittedForReview'),
+      );
+      emit('published', tag);
     } catch (e) {
-      notify(problem(e))
+      notify(problem(e));
     } finally {
-      sending.value = false
+      sending.value = false;
     }
-    return
+    return;
   }
-  const id = crypto.randomUUID()
+  const id = crypto.randomUUID();
   account.value.posts.unshift({
     id,
     body: draft.body.trim(),
     created: Date.now(),
     topic: tag,
     attachment: chosen.value?.key,
-  })
-  delete account.value.postDraft
-  notify(t('已发布到本机社区动态', 'Shared in the local feed'))
-  emit('published', tag)
+  });
+  delete account.value.postDraft;
+  notify(t('home.sharedInTheLocalFeed'));
+  emit('published', tag);
 }
 </script>
 <template>
-  <Dialog :title="topic ? t('聊话题', 'Start a topic') : t('发动态', 'Create a post')" @close="emit('close')">
+  <Dialog :title="topic ? t('home.startATopic') : t('home.createAPost')" @close="emit('close')">
     <form class="composer" @submit.prevent="publish">
       <div class="byline">
         <PersonLink :id="viewer.id"
@@ -118,11 +138,11 @@ async function publish() {
         /></PersonLink>
       </div>
       <textarea
-        :aria-label="t('动态内容', 'Post text')"
+        :aria-label="t('home.postText')"
         v-model="draft.body"
         :disabled="sending"
         :placeholder="
-          t('分享今天的发现，或问大家一个问题…', 'What are you working on? Ask a question or share an idea.')
+          t('home.whatAreYouWorkingOnAskQuestion')
         "
         autofocus
         required
@@ -131,7 +151,7 @@ async function publish() {
       ></textarea>
       <div class="compose-options">
         <button class="compose-option" type="button" :aria-pressed="topic" @click="toggleTopic">
-          <Icon name="hash" />{{ t('话题', 'Topic') }}
+          <Icon name="hash" />{{ t('home.topic') }}
         </button>
         <button
           v-if="linked.length || draft.attachment"
@@ -140,18 +160,18 @@ async function publish() {
           :aria-pressed="attach"
           @click="toggleAttachment"
         >
-          <Icon name="paperclip" />{{ t('关联作品', 'Attach work') }}
+          <Icon name="paperclip" />{{ t('home.attachWork') }}
         </button>
         <span class="counter">{{ draft.body.length }} / 2000</span>
       </div>
       <div v-if="topic" class="topic-select">
         <label class="field"
-          >{{ t('话题名称', 'Topic name')
+          >{{ t('home.topicName')
           }}<input
             required
             maxlength="28"
             v-model="draft.topic"
-            :placeholder="t('输入新话题或从下方选择', 'Type a topic or pick one below')"
+            :placeholder="t('home.typeTopicOrPickOneBelow')"
         /></label>
         <div class="actions">
           <button
@@ -166,9 +186,9 @@ async function publish() {
         </div>
       </div>
       <label class="field" v-if="attach"
-        >{{ t('选择项目或文章', 'Choose a project or story') }}
+        >{{ t('home.chooseAProjectOrStory') }}
         <select v-model="draft.attachment">
-          <option value="">{{ t('不关联', 'None') }}</option>
+          <option value="">{{ t('home.none') }}</option>
           <option v-for="item in linked" :key="item.key" :value="item.key">
             {{ item.label }} · {{ item.title.slice(0, 48) }}
           </option>
@@ -176,25 +196,25 @@ async function publish() {
       </label>
       <div v-if="chosen?.images.length" class="attach-media">
         <Art v-for="photo in chosen.images.slice(0, 4)" :key="photo" :index="photo" set="community" />
-        <small>{{ t('沿用作品配图', 'Images from this work') }}</small>
+        <small>{{ t('home.imagesFromThisWork') }}</small>
       </div>
       <div class="publish-foot spread">
         <small class="muted">{{
           connected
-            ? t('提交后可在「我的动态」查看', 'Track this in My activity')
-            : t('仅在本机预览中可见', 'Only in this local preview')
+            ? t('home.trackThisInMyActivity')
+            : t('home.onlyInThisLocalPreview')
         }}</small
         ><button class="btn primary" :disabled="!canSend">
-          {{ t('发布', 'Publish') }}<Icon name="paper-plane-tilt" />
+          {{ t('common.publish') }}<Icon name="paper-plane-tilt" />
         </button>
       </div>
     </form>
     <div class="more-publish">
       <router-link v-if="!connected || canCreateWork" to="/projects/new"
-        ><Icon name="cube" />{{ t('发布项目或论文', 'Share a project or paper') }}</router-link
+        ><Icon name="cube" />{{ t('home.shareAProjectOrPaper') }}</router-link
       >
       <router-link v-if="!connected || can('column.publish')" to="/write"
-        ><Icon name="note-pencil" />{{ t('写文章', 'Write a story') }}</router-link
+        ><Icon name="note-pencil" />{{ t('common.writeAStory') }}</router-link
       >
     </div>
   </Dialog>

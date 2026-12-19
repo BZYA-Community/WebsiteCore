@@ -1,23 +1,26 @@
 <script setup lang="ts">
-import ReportActions from '../service/ReportActions.vue'
-import { useRoute } from 'vue-router'
-import { t } from '../state'
-import { usePublication } from '../service/publications'
-import { feedback, blocked } from '../service/feedback'
-import { day } from '../service/client'
-import RichText from '../components/RichText.vue'
-import ListFrame from '../components/ListFrame.vue'
-import EntryActions from '../components/EntryActions.vue'
-import Author from '../service/Author.vue'
-import Conversation from '../service/Conversation.vue'
+import ReportActions from '../service/ReportActions.vue';
+import { useRoute } from 'vue-router';
+import { t } from '../locales';
+import { usePublication } from '../service/publications';
+import { feedback, blocked } from '../service/feedback';
+import { day } from '../service/client';
+import RichText from '../components/RichText.vue';
+import ListFrame from '../components/ListFrame.vue';
+import EntryActions from '../components/EntryActions.vue';
+import Author from '../service/Author.vue';
+import Conversation from '../service/Conversation.vue';
 
-const { item, record, detail, error, load, loading } = usePublication(Number(useRoute().params.id), 'post')
+const { item, record, detail, error, load, loading } = usePublication(
+  Number(useRoute().params.id),
+  'post',
+);
 </script>
 <template>
   <section class="content core-detail">
-    <router-link to="/home" class="text-link"><Icon name="arrow-left" />{{ t('主页', 'Home') }}</router-link>
+    <router-link to="/home" class="text-link"><Icon name="arrow-left" />{{ t('common.home') }}</router-link>
     <article v-if="item && detail && record">
-      <h1>{{ item.title || item.person.name + t('的动态', '’s post') }}</h1>
+      <h1>{{ item.title || item.person.name + t('home.sPost') }}</h1>
       <div class="spread"><Author :author="record.author" :stamp="day(record.created_on)" /><ReportActions kind="post" :target="record.id" :author="record.author_id" back="/home"/></div>
       <div class="core-tags">
         <router-link
@@ -29,7 +32,7 @@ const { item, record, detail, error, load, loading } = usePublication(Number(use
       </div>
       <RichText :body="detail.body" />
       <figure v-for="(img, i) in detail.images" :key="img">
-        <img :src="img" :alt="t('图 ' + (i + 1), 'Figure ' + (i + 1))" loading="lazy" />
+        <img :src="img" :alt="t('home.figureIndex', { index: i + 1 })" loading="lazy" />
       </figure>
       <router-link v-if="detail.linked?.url" class="text-link" :to="detail.linked.url"
         ><Icon name="paperclip" />{{ detail.linked.title }}<Icon name="arrow-up-right"
@@ -44,14 +47,14 @@ const { item, record, detail, error, load, loading } = usePublication(Number(use
           @click="feedback(record, record.preference === -1 ? 'neutral' : 'dislike')"
         >
           <Icon :name="record.preference === -1 ? 'thumbs-down-fill' : 'thumbs-down'" />{{
-            record.preference === -1 ? t('恢复推荐', 'Restore') : t('不感兴趣', 'Not interested')
+            record.preference === -1 ? t('home.restore') : t('home.notInterested')
           }}
         </button>
       </div>
       <Conversation :item="record" />
     </article>
     <div v-else-if="error" class="core-empty" role="alert">
-      {{ error }} <button class="text-link" @click="load()">{{ t('刷新', 'Refresh') }}</button>
+      {{ error }} <button class="text-link" @click="load()">{{ t('common.refresh') }}</button>
     </div>
     <ListFrame kind="home" v-else :loading="loading" :count="1" />
   </section>

@@ -1,53 +1,63 @@
 <script setup lang="ts">
-import {commentType} from '../service/reporting'
-import ReportActions from '../service/ReportActions.vue'
-import { computed, onBeforeUnmount, ref, watchPostEffect } from 'vue'
-import { voteComment } from '../service/comments'
-import { can, signed } from '../service/client'
-import { account, state, t } from '../state'
-import { localRoles } from '../data/people'
-import { type Reply } from '../data/discussion'
-import { memberPath } from '../data/profile'
-import Badge from './Badge.vue'
-const props = defineProps<{ entry: Reply; thread: string; highlighted?: boolean; author: number }>()
-const emit = defineEmits<{ reply: []; signin: [] }>()
-const expanded = ref(false)
-const long = ref(false)
-const body = ref<HTMLElement>()
-const id = computed(() => props.thread + '/' + props.entry.id)
-const vote = computed(() => props.entry.server?.vote ?? account.value.votes[id.value])
+import { commentType } from '../service/reporting';
+import ReportActions from '../service/ReportActions.vue';
+import { computed, onBeforeUnmount, ref, watchPostEffect } from 'vue';
+import { voteComment } from '../service/comments';
+import { can, signed } from '../service/client';
+import { account, state } from '../store';
+import { t } from '../locales';
+import { localRoles } from '../data/people';
+import { type Reply } from '../data/discussion';
+import { memberPath } from '../data/profile';
+import Badge from './Badge.vue';
+const props = defineProps<{
+  entry: Reply;
+  thread: string;
+  highlighted?: boolean;
+  author: number;
+}>();
+const emit = defineEmits<{ reply: []; signin: [] }>();
+const expanded = ref(false);
+const long = ref(false);
+const body = ref<HTMLElement>();
+const id = computed(() => props.thread + '/' + props.entry.id);
+const vote = computed(
+  () => props.entry.server?.vote ?? account.value.votes[id.value],
+);
 const likes = computed(
-  () => props.entry.server?.likes ?? localRoles.value.filter((r) => state[r].votes[id.value] === 1).length,
-)
+  () =>
+    props.entry.server?.likes ??
+    localRoles.value.filter((r) => state[r].votes[id.value] === 1).length,
+);
 function react(value: 1 | -1) {
   if (!state.role) {
-    emit('signin')
-    return
+    emit('signin');
+    return;
   }
-  if (props.entry.server) return voteComment(props.entry.server, value)
-  if (vote.value === value) delete account.value.votes[id.value]
-  else account.value.votes[id.value] = value
+  if (props.entry.server) return voteComment(props.entry.server, value);
+  if (vote.value === value) delete account.value.votes[id.value];
+  else account.value.votes[id.value] = value;
 }
 function measure() {
-  const el = body.value
-  if (el && !expanded.value) long.value = el.scrollHeight > el.clientHeight + 1
+  const el = body.value;
+  if (el && !expanded.value) long.value = el.scrollHeight > el.clientHeight + 1;
 }
-const observer = new ResizeObserver(measure)
+const observer = new ResizeObserver(measure);
 watchPostEffect(() => {
-  observer.disconnect()
+  observer.disconnect();
   if (body.value) {
-    observer.observe(body.value)
-    measure()
+    observer.observe(body.value);
+    measure();
   }
-})
-onBeforeUnmount(() => observer.disconnect())
+});
+onBeforeUnmount(() => observer.disconnect());
 const date = computed(() =>
-  new Date(props.entry.created).toLocaleDateString(t('zh-CN', 'en-GB'), {
+  new Date(props.entry.created).toLocaleDateString(t('common.enGb'), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
   }),
-)
+);
 </script>
 <template>
   <section class="reply" :data-comment-id="entry.id" tabindex="-1" :class="{ highlighted }">
@@ -60,9 +70,9 @@ const date = computed(() =>
           ><strong>{{ entry.person.name }}</strong></router-link
         ><strong v-else>{{ entry.person.name }}</strong
         ><Badge :badge="entry.person.badge" /><span class="author-flag" v-if="entry.person.id === author">{{
-          t('作者', 'Author')
+          t('comment.author')
         }}</span
-        ><span v-if="entry.server?.pending" class="author-flag">{{ t('审核中', 'In review') }}</span
+        ><span v-if="entry.server?.pending" class="author-flag">{{ t('common.inReview') }}</span
         ><time :datetime="new Date(entry.created).toISOString()">{{ date }}</time>
 <ReportActions v-if="entry.server&&!entry.server.pending" :kind="commentType(entry.server.kind,entry.server.child)" :target="entry.server.id" :author="entry.person.id"/>
       </div>
@@ -78,7 +88,7 @@ const date = computed(() =>
         :aria-expanded="expanded"
         @click="expanded = !expanded"
       >
-        {{ expanded ? t('收起', 'Show less') : t('展开全文', 'Show more') }}
+        {{ expanded ? t('comment.showLess') : t('comment.showMore') }}
       </button>
       <div class="reply-actions">
         <template
@@ -93,8 +103,8 @@ const date = computed(() =>
             :disabled="entry.server?.sending"
             class="upvote"
             :aria-pressed="vote === 1"
-            :title="t('赞', 'Like')"
-            :aria-label="t('赞同评论', 'Like comment')"
+            :title="t('comment.like')"
+            :aria-label="t('comment.likeComment')"
             @click="react(1)"
           >
             <Icon :name="vote === 1 ? 'thumbs-up-fill' : 'thumbs-up'" /><span v-if="likes">{{ likes }}</span>
@@ -103,8 +113,8 @@ const date = computed(() =>
             class="downvote"
             :disabled="entry.server?.sending"
             :aria-pressed="vote === -1"
-            :title="t('踩', 'Dislike')"
-            :aria-label="t('踩评论', 'Dislike comment')"
+            :title="t('comment.dislike')"
+            :aria-label="t('comment.dislikeComment')"
             @click="react(-1)"
           >
             <Icon :name="vote === -1 ? 'thumbs-down-fill' : 'thumbs-down'" />
@@ -115,7 +125,7 @@ const date = computed(() =>
           class="respond"
           @click="emit('reply')"
         >
-          {{ t('回复', 'Reply') }}
+          {{ t('common.reply') }}
         </button>
       </div>
       <slot />

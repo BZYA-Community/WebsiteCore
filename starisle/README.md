@@ -7,9 +7,13 @@
 在完整仓库里使用 Node.js 22.12 或更新版本。进入 `starisle/` 后执行以下命令。
 
 ```sh
-npm ci
-npm run typecheck
-npm run build
+corepack enable
+yarn install --frozen-lockfile
+yarn format:check
+yarn lint
+yarn i18n:check
+yarn typecheck
+yarn build
 ```
 
 `service-dist/` 包含 `index.html`、`app.js`、`app.css` 和 `NOTICES.txt`。构建不读取生产数据或凭证。请通过同源的 WebsiteCore 服务打开，保留 `/v1/` 和受保护的媒体路由。仓库不包含本机数据、专用配置、测试课件或构建产物。要将星屿嵌入服务，请在仓库根目录运行 `go build -tags 'embed migration starisle' -o paopao-starisle .`。
@@ -19,6 +23,13 @@ npm run build
 - 通行密钥直接复用 [WebsiteCore 的 WebAuthn 客户端](../web/src/utils/account-security.ts)。本目录只适配 HTTP、登录表单和账号设置。是否显示入口取决于服务能力和浏览器支持。
 - 正式站点需要配置自己的 WebAuthn 站点来源和 RP ID。通过本机测试无法验证生产域名的凭证。
 - GitHub OAuth 保留原客户端和后端支持。此版本没有启用星屿的新 OAuth 入口，也不需要 GitHub 应用密钥才能构建。
+
+## 开发约定
+
+- 两个客户端共用仓库的 ESLint 规则、Biome 配置和语言包检查脚本。用 `yarn format` 格式化代码，运行 `yarn lint` 检查组件和 TypeScript。
+- 界面文案放在 `src/locales/zh-CN/` 和 `src/locales/en/` 的同名 JSON 文件中。课程和文章中的作者原文按数据处理，保留原有语言回退逻辑。
+- Pinia 管理账号、界面偏好和消息。只有工作区数据按原有键保存到浏览器。权限与消息计数来自服务端。
+- 编辑器的草稿、文件和课堂的播放状态各自保存在对应的组件或组合式函数中。服务端重新核验权限、课节完成情况和成绩。
 
 ## 课堂与社区
 

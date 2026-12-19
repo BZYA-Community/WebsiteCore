@@ -1,53 +1,64 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { state, t, account, notify, registered } from '../state'
-import { type Program, status } from '../data/programs'
-import { localPerson } from '../data/people'
-import { confirmParticipation } from '../data/points'
-import Dialog from './Dialog.vue'
-const props = defineProps<{ program: Program; now: number }>()
-const target = ref<'student' | 'member'>('student')
-const candidate = computed(() => localPerson(target.value))
-const amount = computed(() => state.eventPoints[props.program.id] || 0)
-const value = ref(amount.value)
-const received = computed(() => account.value.credits['event/' + props.program.id])
-const issued = computed(() => state[target.value].credits['event/' + props.program.id])
-const pending = computed(() => status(props.program, props.now) === 'next')
-const confirm = ref(false)
+import { computed, ref } from 'vue';
+import { state, account, notify, registered } from '../store';
+import { t } from '../locales';
+import { type Program, status } from '../data/programs';
+import { localPerson } from '../data/people';
+import { confirmParticipation } from '../data/points';
+import Dialog from './Dialog.vue';
+const props = defineProps<{ program: Program; now: number }>();
+const target = ref<'student' | 'member'>('student');
+const candidate = computed(() => localPerson(target.value));
+const amount = computed(() => state.eventPoints[props.program.id] || 0);
+const value = ref(amount.value);
+const received = computed(
+  () => account.value.credits['event/' + props.program.id],
+);
+const issued = computed(
+  () => state[target.value].credits['event/' + props.program.id],
+);
+const pending = computed(() => status(props.program, props.now) === 'next');
+const confirm = ref(false);
 function save() {
-  if (state.role !== 'admin' || !Number.isInteger(value.value) || value.value < 0 || value.value > 150) return
-  state.eventPoints[props.program.id] = value.value
-  notify(t('活动积分设置已保存', 'Program points saved'))
+  if (
+    state.role !== 'admin' ||
+    !Number.isInteger(value.value) ||
+    value.value < 0 ||
+    value.value > 150
+  )
+    return;
+  state.eventPoints[props.program.id] = value.value;
+  notify(t('program.programPointsSaved'));
 }
 function grant() {
-  confirm.value = false
+  confirm.value = false;
   if (confirmParticipation(props.program.id, target.value))
     notify(
       amount.value
-        ? t('已确认参与，积分已到账', 'Participation confirmed and credited')
-        : t('已确认参与', 'Participation confirmed'),
-    )
-  else notify(t('暂时无法确认，请检查活动状态。', 'Check the program status and try again.'))
+        ? t('program.participationConfirmedAndCredited')
+        : t('program.participationConfirmed'),
+    );
+  else notify(t('program.checkProgramStatusAndTryAgain'));
 }
 </script>
 <template>
   <div v-if="received?.amount || (!received && amount) || state.role === 'admin'" class="award-panel">
     <strong
       ><Icon name="coins" />{{
-        state.role === 'admin' ? t('参与确认与积分', 'Attendance & points') : t('活动积分', 'Program points')
+        state.role === 'admin' ? t('program.attendancePoints') : t('program.programPoints')
       }}</strong
     >
     <template v-if="state.role === 'admin'">
       <form @submit.prevent="save">
         <label class="field"
-          >{{ t('每人积分，0 表示仅记录参与', 'Points per person, 0 for attendance only') }}
+          >{{ t('program.pointsPerPerson0AttendanceOnly') }}
           <input type="number" min="0" max="150" step="1" required v-model.number="value" />
         </label>
-        <button class="btn soft" :disabled="value === amount">{{ t('保存分值', 'Save points') }}</button>
+        <button class="btn soft" :disabled="value === amount">{{ t('program.savePoints') }}</button>
       </form>
       <div class="admin-award">
         <label v-if="registered" class="field"
-          >{{ t('参与学生', 'Participant')
+          >{{ t('program.participant')
           }}<select v-model="target">
             <option value="student">{{ localPerson('student').name }}</option>
             <option value="member">{{ localPerson('member').name }}</option>
@@ -57,60 +68,51 @@ function grant() {
           <PersonLink :id="candidate.id">{{ candidate.name }}</PersonLink> ·
           {{
             state[target].joined.includes(program.id)
-              ? t('已加入日程', 'On schedule')
-              : t('本机学生账号', 'Local student profile')
+              ? t('program.onSchedule')
+              : t('program.localStudentProfile')
           }}
         </p>
         <p v-if="issued">
           {{
             issued.amount
-              ? t('已发放 +', 'Awarded +') + issued.amount
-              : t('已确认参与', 'Participation confirmed')
+              ? t('program.awarded') + issued.amount
+              : t('program.participationConfirmed')
           }}
           · {{ issued.day }}
         </p>
         <p v-else-if="pending">
-          {{ t('活动开始后可确认参与。', 'Confirm participation once the program starts.') }}
+          {{ t('program.confirmParticipationOnceTheProgramStarts') }}
         </p>
         <button v-else class="text-link" @click="confirm = true" :disabled="value !== amount">
           {{
             amount
-              ? t('确认参与并发放 +', 'Confirm and award +') + amount
-              : t('确认参与', 'Confirm participation')
+              ? t('program.confirmAndAward') + amount
+              : t('program.confirmParticipation')
           }}
         </button>
       </div>
-      <Dialog v-if="confirm" :title="t('确认活动参与', 'Confirm participation')" @close="confirm = false">
+      <Dialog v-if="confirm" :title="t('program.confirmAttendance')" @close="confirm = false">
         <p>
           {{
             amount
-              ? t(
-                  '将向 ' + candidate.name + ' 发放 ' + amount + ' 分。每场活动仅发放一次。',
-                  'Award ' + candidate.name + ' ' + amount + ' points. This program pays out once.',
-                )
-              : t(
-                  '将记录 ' + candidate.name + ' 已参加这场活动，本次不发放积分。',
-                  'Record attendance for ' + candidate.name + ' without awarding points.',
-                )
+              ? t('program.awardNameAmountPointsProgramPaysOut', { name: candidate.name, amount })
+              : t('program.recordAttendanceNameWithoutAwardingPoints', { name: candidate.name })
           }}
         </p>
         <div class="row">
-          <button class="btn soft" @click="confirm = false">{{ t('取消', 'Cancel') }}</button
+          <button class="btn soft" @click="confirm = false">{{ t('common.cancel') }}</button
           ><button class="btn primary" @click="grant">
-            {{ amount ? t('确认发放', 'Award points') : t('确认参与', 'Confirm participation') }}
+            {{ amount ? t('program.awardPoints') : t('program.confirmParticipation') }}
           </button>
         </div>
       </Dialog>
     </template>
     <router-link v-else-if="received" class="text-link" to="/points?tab=ledger"
-      >{{ t('已获得 +', 'Awarded +') }}{{ received.amount }}<Icon name="arrow-right"
+      >{{ t('program.earned') }}{{ received.amount }}<Icon name="arrow-right"
     /></router-link>
     <p v-else>
       {{
-        t(
-          '参与活动并经管理员确认后可获得 ' + amount + ' 分。加入日程不计分。',
-          'Earn ' + amount + ' points for confirmed participation. Adding to your schedule earns no points.',
-        )
+        t('program.earnAmountPointsConfirmedParticipationAddingSchedule', { amount })
       }}
     </p>
   </div>

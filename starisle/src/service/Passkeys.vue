@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { notify, t } from '../state'
-import Dialog from '../components/Dialog.vue'
-import { signOut, problem } from './client'
+import { onMounted, ref } from 'vue';
+import { notify } from '../store';
+import { t } from '../locales';
+import Dialog from '../components/Dialog.vue';
+import { signOut, problem } from './client';
 import {
   securityStatus,
   removePasskey,
@@ -11,59 +12,60 @@ import {
   supportsPasskeys,
   type SecurityStatus,
   type Passkey,
-} from './account-security'
+} from './account-security';
 
-const status = ref<SecurityStatus>()
-const supported = supportsPasskeys()
+const status = ref<SecurityStatus>();
+const supported = supportsPasskeys();
 const open = ref(false),
   busy = ref(false),
-  selected = ref<Passkey>()
+  selected = ref<Passkey>();
 const label = ref(''),
   password = ref(''),
   code = ref(''),
   error = ref(''),
-  fetchError = ref('')
-const date = (v: string) => new Date(v).toLocaleDateString(t('zh-CN', 'en-GB'))
+  fetchError = ref('');
+const date = (v: string) => new Date(v).toLocaleDateString(t('common.enGb'));
 async function load() {
-  fetchError.value = ''
+  fetchError.value = '';
   try {
-    status.value = await securityStatus()
+    status.value = await securityStatus();
   } catch (e) {
-    fetchError.value = problem(e)
+    fetchError.value = problem(e);
   }
 }
-onMounted(load)
+onMounted(load);
 function close() {
-  if (busy.value) return
-  open.value = false
-  selected.value = undefined
-  password.value = code.value = label.value = error.value = ''
+  if (busy.value) return;
+  open.value = false;
+  selected.value = undefined;
+  password.value = code.value = label.value = error.value = '';
 }
 function choose(key?: Passkey) {
-  close()
-  selected.value = key
-  open.value = true
+  close();
+  selected.value = key;
+  open.value = true;
 }
 async function save() {
-  if (busy.value || !password.value || (!selected.value && !label.value.trim())) return
-  busy.value = true
-  error.value = ''
-  const proof = { password: password.value, code: code.value.trim() }
+  if (busy.value || !password.value || (!selected.value && !label.value.trim()))
+    return;
+  busy.value = true;
+  error.value = '';
+  const proof = { password: password.value, code: code.value.trim() };
   try {
     if (selected.value) {
-      await removePasskey(selected.value.id, proof)
-      signOut()
-      return
+      await removePasskey(selected.value.id, proof);
+      signOut();
+      return;
     }
-    await addPasskey(label.value.trim(), proof)
-    open.value = false
-    notify(t('通行密钥已添加', 'Passkey added'))
-    await load()
+    await addPasskey(label.value.trim(), proof);
+    open.value = false;
+    notify(t('auth.passkeyAdded'));
+    await load();
   } catch (e) {
-    error.value = passkeyProblem(e) || problem(e)
+    error.value = passkeyProblem(e) || problem(e);
   } finally {
-    busy.value = false
-    password.value = code.value = ''
+    busy.value = false;
+    password.value = code.value = '';
   }
 }
 </script>
@@ -73,28 +75,25 @@ async function save() {
     v-if="status?.passkey_available || status?.passkeys?.length || fetchError"
   >
     <div class="spread heading">
-      <h2>{{ t('通行密钥', 'Passkeys') }}</h2>
+      <h2>{{ t('auth.passkeys') }}</h2>
       <button
         v-if="supported && status?.passkey_available"
         type="button"
         class="btn border add-key"
         @click="choose()"
       >
-        <Icon name="plus" />{{ t('添加通行密钥', 'Add passkey') }}
+        <Icon name="plus" />{{ t('auth.addPasskey') }}
       </button>
     </div>
     <p v-if="fetchError" role="alert">
-      {{ fetchError }} <button class="text-link" @click="load">{{ t('重试', 'Retry') }}</button>
+      {{ fetchError }} <button class="text-link" @click="load">{{ t('common.retry') }}</button>
     </p>
     <p class="muted" v-else-if="!supported">
-      {{ t('请使用支持通行密钥的系统浏览器。', 'Use a system browser with passkey support.') }}
+      {{ t('auth.useSystemBrowserWithPasskeySupport') }}
     </p>
     <p class="muted" v-else>
       {{
-        t(
-          '使用指纹、面容、设备 PIN 或安全密钥登录。',
-          'Sign in with your fingerprint, face, device PIN or security key.',
-        )
+        t('auth.signWithFingerprintFaceDevicePinOr')
       }}
     </p>
     <ul class="credentials" v-if="status?.passkeys.length">
@@ -105,44 +104,41 @@ async function save() {
             <strong>{{ item.label }}</strong>
             <small>{{
               item.last_used_at
-                ? t('上次使用', 'Last used') + ' · ' + date(item.last_used_at)
-                : t('添加于', 'Added') + ' · ' + date(item.created_at)
+                ? t('auth.lastUsed') + ' · ' + date(item.last_used_at)
+                : t('auth.added') + ' · ' + date(item.created_at)
             }}</small>
           </div>
         </div>
         <button v-if="status.passkey_available" class="text-link remove-key" @click="choose(item)">
-          {{ t('移除', 'Remove') }}
+          {{ t('common.remove') }}
         </button>
       </li>
     </ul>
   </section>
   <Dialog
     v-if="open"
-    :title="selected ? t('移除通行密钥', 'Remove passkey') : t('添加通行密钥', 'Add passkey')"
+    :title="selected ? t('auth.removePasskey') : t('auth.addPasskey')"
     @close="close"
   >
     <form class="passkey-form" @submit.prevent="save">
       <p v-if="selected">
         {{
-          t(
-            '移除「' + selected.label + '」后，所有会话都需要重新登录。',
-            'Removing “' + selected.label + '” signs you out on all devices.',
-          )
+          t('auth.removingNameSignsYouOutOnAll', { name: selected.label })
         }}
       </p>
       <label class="field" v-else
-        >{{ t('密钥名称', 'Passkey name') }}
+        >{{ t('auth.passkeyName') }}
         <input
           v-model="label"
           name="keyLabel"
           maxlength="64"
-          :placeholder="t('例如，我的电脑', 'e.g. My laptop')"
+          :placeholder="t('auth.eGMyLaptop')"
           required
           :disabled="busy"
         />
       </label>
       <label class="field"
-        >{{ t('当前密码', 'Current password') }}
+        >{{ t('auth.currentPassword') }}
         <input
           name="password"
           type="password"
@@ -153,7 +149,7 @@ async function save() {
         />
       </label>
       <label v-if="status?.totp_enabled" class="field"
-        >{{ t('动态验证码或恢复码', 'One-time or recovery code') }}
+        >{{ t('auth.oneTimeOrRecoveryCode') }}
         <input
           name="code"
           v-model="code"
@@ -166,10 +162,10 @@ async function save() {
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="actions">
         <button type="button" :disabled="busy" class="btn border" @click="close">
-          {{ t('取消', 'Cancel') }}
+          {{ t('common.cancel') }}
         </button>
         <button class="btn primary" :disabled="busy || !password || (!selected && !label.trim())">
-          <i class="spinner" v-if="busy" />{{ selected ? t('确认移除', 'Remove') : t('继续', 'Continue') }}
+          <i class="spinner" v-if="busy" />{{ selected ? t('auth.remove') : t('common.continue') }}
         </button>
       </div>
     </form>

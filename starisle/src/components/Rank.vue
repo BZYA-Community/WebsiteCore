@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { tier, tierIndex } from '../data/points'
-import { t } from '../state'
+import { tier, tierIndex } from '../data/points';
+import { localize } from '../store';
 </script>
 <template>
   <span class="points-rank" :style="{ color: tier.color }"
-    ><Icon name="medal-fill" />Lv.{{ tierIndex + 1 }} {{ t(tier.name) }}</span
+    ><Icon name="medal-fill" />Lv.{{ tierIndex + 1 }} {{ localize(tier.name) }}</span
   >
 </template>
 <style>

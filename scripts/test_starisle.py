@@ -1060,6 +1060,7 @@ def main():
             collaboration_check,
             chromium,
             operations_check,
+            workspace_check,
         )
 
         with service() as b:
@@ -1068,6 +1069,9 @@ def main():
             collaboration_check(b, args.web_dir, args.artifacts)
         with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
             operations_check(b, app)
+        with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
+            workspace_check(app)
+            print(f"PASS: saved drafts, locale and conflicts, {len(app.shots)} page checks")
         if args.video:
             from starisle_browser import playback_check, materials_check
 

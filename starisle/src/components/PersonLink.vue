@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { memberPath } from '../data/profile'
-import { connected } from '../service/env'
-import { t } from '../state'
-const props = defineProps<{ id?: number; name?: string }>()
+import { computed } from 'vue';
+import { memberPath } from '../data/profile';
+import { connected } from '../service/env';
+import { t } from '../locales';
+const props = defineProps<{ id?: number; name?: string }>();
 const path = computed(() =>
   props.id == null
     ? '/profile'
@@ -12,14 +12,14 @@ const path = computed(() =>
         ? '/members/' + props.id
         : ''
       : memberPath(props.id),
-)
+);
 </script>
 <template>
   <router-link
     v-if="path"
     :to="path"
     class="person-link"
-    :aria-label="name ? t('查看 ' + name + ' 的主页', 'View ' + name + '’s profile') : undefined"
+    :aria-label="name ? t('user.viewNameSProfile', { name }) : undefined"
     @click.stop
     ><slot
   /></router-link>

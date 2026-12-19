@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { en, language, t } from '../state'
-import LoginForm from '../service/LoginForm.vue'
-import WaterWord from '../brand/water-word.vue'
-import Word from '../brand/brand-word.vue'
+import { ref } from 'vue';
+import { en, language } from '../store';
+import { t } from '../locales';
+import LoginForm from '../service/LoginForm.vue';
+import WaterWord from '../brand/water-word.vue';
+import Word from '../brand/brand-word.vue';
 
-const busy = ref(false)
+const busy = ref(false);
 </script>
 <template>
   <main class="login" :class="{ submitting: busy }">
@@ -20,7 +21,7 @@ const busy = ref(false)
     <section class="signin">
       <div class="spread">
         <router-link to="/" class="text-link"
-          ><Icon name="arrow-left" />{{ t('返回首页', 'Back') }}</router-link
+          ><Icon name="arrow-left" />{{ t('auth.back') }}</router-link
         >
         <button class="action" @click="language"><Icon name="globe" />{{ en ? '中文' : 'EN' }}</button>
       </div>

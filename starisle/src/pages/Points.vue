@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import RewardCatalog from '../service/RewardCatalog.vue'
-import { supportsOps } from '../service/operations'
-import { connected } from '../service/env'
-import { getWallet, wallet, paying, can } from '../service/client'
-import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { t, words as w, notify } from '../state'
-import { activeToday, chain } from '../data/study'
+import RewardCatalog from '../service/RewardCatalog.vue';
+import { supportsOps } from '../service/operations';
+import { connected } from '../service/env';
+import { getWallet, wallet, paying, can } from '../service/client';
+import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { notify, localize } from '../store';
+import { t } from '../locales';
+import { activeToday, chain } from '../data/study';
 import {
   balance,
   earned,
@@ -20,151 +21,120 @@ import {
   purchaseCard,
   FREEZE_PRICE,
   FREEZE_LIMIT,
-} from '../data/points'
-import Dialog from '../components/Dialog.vue'
-import ActivityCalendar from '../components/ActivityCalendar.vue'
-import StudyStreak from '../components/StudyStreak.vue'
-import Rank from '../components/Rank.vue'
-const route = useRoute()
-const tabs = [
-  ['activity', w('打卡与奖杯', 'Check-ins')],
-  ['ledger', w('积分明细', 'History')],
-  ['redeem', w('积分兑换', 'Redeem')],
-  ['rules', w('积分规则', 'Rules')],
-] as const
-const tab = computed(() => tabs.find((x) => x[0] === route.query.tab)?.[0] || 'activity')
-const rules = [
-  [
-    w('学习课程', 'Courses'),
-    w(
-      '每个课节首次完成 +5，每门课最多计 15 节。默认首次通过结课测验 +30，全部完成 +60。管理员可为每门课调整测验和结课分值。',
-      'Earn 5 per new lesson for up to 15 lessons per course. Defaults are 30 for a first quiz pass and 60 for graduation. Instructors can change these amounts.',
-    ),
-  ],
-  [
-    w('发布创作', 'Publishing'),
-    w(
-      '原创项目 +200，论文 +350，两类合计每天限 1 件。专栏文章每篇 +50，每天限 2 篇。重复内容、重复项目链接和同步到动态的副本不重复计分。',
-      'Earn 200 for a project or 350 for a paper (one work per day) and 50 each for up to two stories. Duplicate content, repeated project links and feed copies do not earn extra points.',
-    ),
-  ],
-  [
-    w('获赞与分享', 'Likes and shares'),
-    w(
-      '项目、论文和文章每获他人点赞，作者 +10 分。每被他人分享一次，作者 +15 分。成功复制分享链接时记录分享。每人每篇每种操作只计一次，取消点赞会扣回 10 分。自己操作、闲聊和评论不计分。',
-      'Authors get 10 per like and 15 per share from another person on a project, paper or story. A copied link counts as a share here. Once per person, action and work. Unliking reverses 10 points. Self-reactions, posts and comments earn none.',
-    ),
-  ],
-  [
-    w('参加活动', 'Programs'),
-    w(
-      '活动最高 +150，在管理员确认参与后按标注分值发放一次。仅报名不计分。',
-      'Programs pay up to 150 once when an administrator confirms participation. Registration alone earns no points.',
-    ),
-  ],
-  [
-    w('连续打卡', 'Check-in streaks'),
-    w(
-      '每段连胜的第 3 天 +5，之后每满 7 天 +10。冻结日只保留进度。断签后重新累计天数，已获得的奖励保留。',
-      'Earn 5 on day three of each streak and 10 on every seventh day. Frozen days preserve progress. A broken streak resets the count and keeps your rewards.',
-    ),
-  ],
-  [
-    w('积分与等级', 'Points and levels'),
-    w(
-      '兑换只消耗可用积分。等级按累计积分达到过的最高值计算，已解锁的称号会保留。',
-      'Only the available balance is spent. Levels use your highest lifetime earnings. Unlocked titles stay with you.',
-    ),
-  ],
-] as const
-const confirming = ref(false)
-const full = computed(() => chain.value.stock >= FREEZE_LIMIT)
+} from '../data/points';
+import Dialog from '../components/Dialog.vue';
+import ActivityCalendar from '../components/ActivityCalendar.vue';
+import StudyStreak from '../components/StudyStreak.vue';
+import Rank from '../components/Rank.vue';
+const route = useRoute();
+const tabs = computed(
+  () =>
+    [
+      ['activity', t('points.checkIns')],
+      ['ledger', t('points.history')],
+      ['redeem', t('points.redeemLabel')],
+      ['rules', t('points.rules')],
+    ] as const,
+);
+const tab = computed(
+  () => tabs.value.find((x) => x[0] === route.query.tab)?.[0] || 'activity',
+);
+const rules = computed(
+  () =>
+    [
+      [t('points.coursesLabel'), t('points.courseRules')],
+      [t('points.publishing'), t('points.publicationRules')],
+      [t('points.likesShares'), t('points.engagementRules')],
+      [t('points.programs'), t('points.programRules')],
+      [t('points.checkInStreaks'), t('points.streakRules')],
+      [t('points.pointsLevels'), t('points.levelRules')],
+    ] as const,
+);
+const confirming = ref(false);
+const full = computed(() => chain.value.stock >= FREEZE_LIMIT);
 const available = computed(
   () =>
     balance.value >= FREEZE_PRICE &&
     !full.value &&
     (!connected || (can('community.interact') && !paying.value)),
-)
+);
 async function buy() {
   if (connected) {
-    if (!available.value) return
+    if (!available.value) return;
     if (await getWallet('freeze')) {
-      confirming.value = false
-      notify(t('已兑换 1 张连胜冻结卡', 'Streak freeze added'))
+      confirming.value = false;
+      notify(t('points.streakFreezeAdded'));
     }
-    return
+    return;
   }
-  confirming.value = false
-  if (purchaseCard()) notify(t('已兑换 1 张连胜冻结卡', 'Streak freeze added'))
-  else notify(t('可用积分或持有数量已变化，请重试。', 'Your balance or stock changed. Please try again.'))
+  confirming.value = false;
+  if (purchaseCard()) notify(t('points.streakFreezeAdded'));
+  else notify(t('points.balanceOrStockChangedPleaseTryAgain'));
 }
-const shown = ref(15)
+const shown = ref(15);
 watch(tab, () => {
-  confirming.value = false
-  shown.value = 15
-})
+  confirming.value = false;
+  shown.value = 15;
+});
 </script>
 <template>
   <section class="content wallet">
     <header class="page-head">
-      <h1>{{ t('积分中心', 'Points') }}</h1>
+      <h1>{{ t('points.points') }}</h1>
       <router-link to="/profile" class="text-link"
-        ><Icon name="user-circle" />{{ t('个人主页', 'Profile') }}</router-link
+        ><Icon name="user-circle" />{{ t('common.profile') }}</router-link
       >
     </header>
     <div v-if="connected && !wallet" class="empty">
       <p>
         {{
           can('post.view')
-            ? t('正在加载积分记录', 'Loading points')
-            : t('当前账号没有此权限。', 'This account does not have access.')
+            ? t('points.loadingPoints')
+            : t('points.thisAccountDoesNotHaveAccess')
         }}
       </p>
-      <button class="text-link" @click="getWallet()" v-if="can('post.view')">{{ t('重试', 'Retry') }}</button>
+      <button class="text-link" @click="getWallet()" v-if="can('post.view')">{{ t('common.retry') }}</button>
     </div>
     <template v-else>
       <section class="wallet-overview">
         <router-link to="/points?tab=redeem" class="funds">
-          <span><Icon name="coins" />{{ t('可用积分', 'Available') }}</span>
+          <span><Icon name="coins" />{{ t('points.available') }}</span>
           <strong>{{ balance }}</strong>
-          <small>{{ t('去兑换', 'Redeem points') }}<Icon name="arrow-right" /></small>
+          <small>{{ t('points.redeemPoints') }}<Icon name="arrow-right" /></small>
         </router-link>
         <router-link class="wallet-level" to="/points?tab=rules">
           <div class="spread">
-            <Rank /><span>{{ t('累计', 'Earned') }} {{ earned }}</span>
+            <Rank /><span>{{ t('points.earned') }} {{ earned }}</span>
           </div>
           <div class="progress"><i :style="{ width: tierPercent + '%' }" /></div>
           <small>{{
             nextTier
-              ? t(
-                  '再获 ' + (nextTier.min - earned) + ' 分升至「' + t(nextTier.name) + '」',
-                  nextTier.min - earned + ' more to ' + t(nextTier.name),
-                )
-              : t('已达最高等级', 'Highest level reached')
+              ? t('points.pointsMoreToLevel', { points: nextTier.min - earned, level: localize(nextTier.name) })
+              : t('points.highestLevelReached')
           }}</small>
         </router-link>
         <router-link to="/points?tab=activity" class="active-stat">
-          <span><Icon name="fire-fill" />{{ t('连续打卡', 'Check-in streak') }}</span>
+          <span><Icon name="fire-fill" />{{ t('points.checkInStreak') }}</span>
           <strong
-            >{{ chain.count }} <em>{{ t('天', chain.count === 1 ? 'day' : 'days') }}</em></strong
+            >{{ chain.count }} <em>{{ t('points.day', chain.count) }}</em></strong
           >
           <small>{{
             bestTrophy
-              ? t(bestTrophy.title)
+              ? localize(bestTrophy.title)
               : activeToday
-                ? t('今日已打卡', 'Checked in today')
-                : t('今日待打卡', 'Check in today')
+                ? t('points.checkedInToday')
+                : t('points.checkInToday')
           }}</small>
         </router-link>
       </section>
-      <nav class="menu-tabs" :aria-label="t('积分中心', 'Points')">
+      <nav class="menu-tabs" :aria-label="t('points.points')">
         <router-link
           v-for="[key, label] in tabs"
           :key="key"
           :to="'/points?tab=' + key"
           :aria-current="tab === key ? 'page' : undefined"
           :class="{ active: tab === key }"
-          >{{ t(label) }}</router-link
+          >{{ label }}</router-link
         >
       </nav>
       <div :key="tab" class="wallet-body enter">
@@ -173,23 +143,20 @@ watch(tab, () => {
           <ActivityCalendar />
           <router-link to="/points?tab=redeem" class="ice-link"
             ><Icon name="snowflake" /><span
-              >{{ t('连胜冻结卡', 'Streak freeze') }} ·
-              {{ t('持有 ' + chain.stock + ' 张', chain.stock + ' in stock') }}</span
-            ><span class="text-link">{{ t('去兑换', 'Redeem') }} <Icon name="caret-right" /></span
+              >{{ t('points.freezeCard') }} ·
+              {{ t('points.countInStock', { count: chain.stock }) }}</span
+            ><span class="text-link">{{ t('points.redeem') }} <Icon name="caret-right" /></span
           ></router-link>
         </template>
         <template v-else-if="tab === 'ledger'">
           <p class="subnote">
             {{
-              t(
-                '按日期倒序排列。获赞和分享按作品发布日期归集，显示当前有效分值。',
-                'Newest dates first. Likes and shares are grouped by publication date.',
-              )
+              t('points.newestDatesFirstLikesAndSharesAre')
             }}
           </p>
           <ul class="ledger">
             <li v-for="row in ledger.slice(0, shown)" :key="row.id">
-              <time>{{ row.day || t('早期记录', 'Previous') }}</time
+              <time>{{ row.day || t('points.previous') }}</time
               ><strong>{{ row.label }}</strong>
               <router-link v-if="row.path" :to="row.path"
                 >{{ row.detail }} <Icon name="arrow-up-right" /></router-link
@@ -199,91 +166,65 @@ watch(tab, () => {
           </ul>
           <p class="empty" v-if="!ledger.length">
             {{
-              t(
-                '还没有积分记录。可以从学一节课、写文章或发布项目开始。',
-                'Complete a lesson, write a story or share a project to get started.',
-              )
+              t('points.completeLessonWriteStoryOrShareProject')
             }}
           </p>
           <button class="btn soft" v-if="shown < ledger.length" @click="shown += 15">
-            {{ t('显示更多', 'Show more') }}
+            {{ t('points.showMore') }}
           </button>
         </template>
         <div v-else-if="tab === 'redeem'" class="exchange">
           <div class="freeze-product">
             <div class="snowmark"><Icon name="snowflake" /></div>
             <div>
-              <h2>{{ t('连胜冻结卡', 'Streak freeze') }}</h2>
+              <h2>{{ t('points.freezeCard') }}</h2>
               <p>
                 {{
-                  t(
-                    '漏签一天，自动消耗一张，保住已有连胜。可连续使用，最多持有 2 张。',
-                    'One card automatically protects one missed day during a streak. Cards can cover consecutive days. Hold up to two.',
-                  )
+                  t('points.oneCardAutomaticallyProtectsOneMissedDay')
                 }}
               </p>
-              <span>{{ t('已持有', 'In stock') }} {{ chain.stock }} / {{ FREEZE_LIMIT }}</span>
+              <span>{{ t('points.inStock') }} {{ chain.stock }} / {{ FREEZE_LIMIT }}</span>
             </div>
             <div class="price">
-              <strong>{{ t(FREEZE_PRICE + ' 积分 / 张', FREEZE_PRICE + ' points each') }}</strong>
+              <strong>{{ t('points.pricePointsEach', { price: FREEZE_PRICE }) }}</strong>
               <button class="btn primary" :disabled="!available" @click="confirming = true">
                 {{
                   full
-                    ? t('已达上限', 'Limit reached')
+                    ? t('common.limitReached')
                     : available
-                      ? t('兑换一张', 'Get one')
-                      : t(
-                          '还差 ' + (FREEZE_PRICE - balance) + ' 分',
-                          'Need ' + (FREEZE_PRICE - balance) + ' more',
-                        )
+                      ? t('points.getOne')
+                      : t('points.needShortfallMore', { shortfall: FREEZE_PRICE - balance })
                 }}
               </button>
             </div>
           </div>
           <p class="subnote">
             {{
-              t(
-                '从兑换当天起生效，隔天自动结算。冻结日不增加活跃天数或积分，无法恢复已经中断的连胜。',
-                'Applies from the day of purchase. Usage is settled the next day. It adds neither activity days nor points and cannot restore a broken streak.',
-              )
+              t('points.appliesFromDayPurchaseUsageSettledNext')
             }}
           </p>
-          <h2>{{ t('API 额度与学院周边', 'API credits and merchandise') }}</h2>
+          <h2>{{ t('points.apiCreditsAndMerchandise') }}</h2>
           <RewardCatalog v-if="supportsOps" />
-          <div v-else class="empty">{{ t('暂无可兑换内容', 'Nothing available yet') }}</div>
+          <div v-else class="empty">{{ t('points.nothingAvailableYet') }}</div>
           <Dialog
             v-if="confirming"
-            :title="t('兑换连胜冻结卡', 'Get a streak freeze')"
+            :title="t('points.getAStreakFreeze')"
             @close="confirming = false"
           >
             <p>
               {{
-                t(
-                  '使用 ' +
-                    FREEZE_PRICE +
-                    ' 积分兑换 1 张，兑换后剩余 ' +
-                    (balance - FREEZE_PRICE) +
-                    ' 积分。',
-                  'Spend ' +
-                    FREEZE_PRICE +
-                    ' points on one card. You will have ' +
-                    (balance - FREEZE_PRICE) +
-                    ' left.',
-                )
+                t('points.spendPricePointsOnOneCardYou', { price: FREEZE_PRICE, remaining: balance - FREEZE_PRICE })
               }}
             </p>
             <p class="subnote">
               {{
-                t(
-                  '漏签时自动使用，无法补回已中断的连胜。',
-                  'Used automatically on a missed day. It cannot restore a broken streak.',
-                )
+                t('points.usedAutomaticallyOnMissedDayCannotRestore')
               }}
             </p>
             <div class="confirm-actions row">
-              <button class="btn soft" @click="confirming = false">{{ t('取消', 'Cancel') }}</button
+              <button class="btn soft" @click="confirming = false">{{ t('common.cancel') }}</button
               ><button class="btn primary" :disabled="!available" @click="buy">
-                {{ t('确认兑换', 'Confirm') }}
+                {{ t('points.confirm') }}
               </button>
             </div>
           </Dialog>
@@ -297,14 +238,14 @@ watch(tab, () => {
               :class="{ current: i === tierIndex }"
             >
               <Icon :name="rank.min <= recordPoints ? 'medal-fill' : 'medal'" />
-              <strong>Lv.{{ i + 1 }} {{ t(rank.name) }}</strong
-              ><span>{{ t(rank.min + ' 分', rank.min + ' pts') }}</span>
+              <strong>Lv.{{ i + 1 }} {{ localize(rank.name) }}</strong
+              ><span>{{ t('points.pointsPts', { points: rank.min }) }}</span>
             </div>
           </div>
           <dl>
-            <div v-for="[title, body] of rules" :key="title[0]">
-              <dt>{{ t(title) }}</dt>
-              <dd>{{ t(body) }}</dd>
+            <div v-for="[title, body] of rules" :key="title">
+              <dt>{{ title }}</dt>
+              <dd>{{ body }}</dd>
             </div>
           </dl>
         </template>

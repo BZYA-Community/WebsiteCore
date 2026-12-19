@@ -1,43 +1,47 @@
 <script setup lang="ts">
-import { connected } from '../service/env'
-import { me } from '../service/client'
-import { ref, onMounted } from 'vue'
-import { t, avatar, name } from '../state'
-import { type Reply } from '../data/discussion'
-const props = defineProps<{ target?: Reply; submit: (body: string) => Promise<boolean> }>()
-const emit = defineEmits<{ cancel: [] }>()
-const busy = ref(false)
-const max = connected ? 1200 : 1500
-const text = ref('')
-const active = ref(false)
-const input = ref<HTMLTextAreaElement>()
+import { connected } from '../service/env';
+import { me } from '../service/client';
+import { ref, onMounted } from 'vue';
+import { avatar, name } from '../store';
+import { t } from '../locales';
+import { type Reply } from '../data/discussion';
+const props = defineProps<{
+  target?: Reply;
+  submit: (body: string) => Promise<boolean>;
+}>();
+const emit = defineEmits<{ cancel: [] }>();
+const busy = ref(false);
+const max = connected ? 1200 : 1500;
+const text = ref('');
+const active = ref(false);
+const input = ref<HTMLTextAreaElement>();
 function cancel() {
-  active.value = false
-  text.value = ''
-  input.value?.blur()
-  emit('cancel')
+  active.value = false;
+  text.value = '';
+  input.value?.blur();
+  emit('cancel');
 }
 async function send() {
-  const value = text.value.trim()
-  if (!value || busy.value) return
-  busy.value = true
+  const value = text.value.trim();
+  if (!value || busy.value) return;
+  busy.value = true;
   try {
-    if (!(await props.submit(value))) return
+    if (!(await props.submit(value))) return;
   } finally {
-    busy.value = false
+    busy.value = false;
   }
-  text.value = ''
-  active.value = false
-  input.value?.blur()
+  text.value = '';
+  active.value = false;
+  input.value?.blur();
 }
 function focus() {
-  input.value?.focus({ preventScroll: true })
-  input.value?.scrollIntoView({ block: 'nearest' })
+  input.value?.focus({ preventScroll: true });
+  input.value?.scrollIntoView({ block: 'nearest' });
 }
-defineExpose({ focus })
+defineExpose({ focus });
 onMounted(() => {
-  if (props.target) focus()
-})
+  if (props.target) focus();
+});
 </script>
 <template>
   <form
@@ -57,9 +61,9 @@ onMounted(() => {
         :maxlength="max"
         :readonly="busy"
         required
-        :aria-label="target ? t('回复评论', 'Reply') : t('发表评论', 'Add a comment')"
+        :aria-label="target ? t('comment.reply') : t('comment.addAComment')"
         :placeholder="
-          target ? t('回复 @', 'Reply to @') + target.person.name : t('添加评论…', 'Add a comment…')
+          target ? t('comment.replyTo') + target.person.name : t('comment.commentPlaceholder')
         "
         @focus="active = true"
         @keydown.ctrl.enter.prevent="send"
@@ -68,10 +72,10 @@ onMounted(() => {
       <div v-if="active || text || target" class="writing-actions">
         <small v-if="text.length >= max - 100">{{ text.length }} / {{ max }}</small>
         <button class="action" type="button" :disabled="busy" @click="cancel">
-          {{ t('取消', 'Cancel') }}
+          {{ t('common.cancel') }}
         </button>
         <button class="btn primary" :disabled="busy || !text.trim()">
-          {{ target ? t('回复', 'Reply') : t('评论', 'Comment') }}
+          {{ target ? t('common.reply') : t('common.comment') }}
         </button>
       </div>
     </div>

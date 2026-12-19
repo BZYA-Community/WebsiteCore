@@ -1,141 +1,160 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
-import { t, en, words as w, prefersReducedMotion, reduced } from '../state'
-import RollText from './RollText.vue'
-import ExploreFigure from './ExploreFigure.vue'
-const props = defineProps<{ paused: boolean }>()
+import {
+  computed,
+  ref,
+  onBeforeUnmount,
+  onMounted,
+  watch,
+  nextTick,
+} from 'vue';
+import { en, prefersReducedMotion, reduced } from '../store';
+import { t } from '../locales';
+import RollText from './RollText.vue';
+import ExploreFigure from './ExploreFigure.vue';
+const props = defineProps<{ paused: boolean }>();
 // These are stable entry points. The landing page works before the first course or project is published.
-const steps = [
+const steps = computed(() => [
   {
-    label: w('课程', 'Courses'),
+    label: t('common.courses'),
     icon: 'graduation-cap',
     path: '/courses',
-    more: w('浏览课程', 'Browse courses'),
-    title: w('学 AI，从动手开始', 'Learn AI by doing'),
-    copy: w(
-      '跟着视频试一试，把思路写进笔记。遇到不懂的地方，就在这一节课的讨论区里问。',
-      'Try an idea as you watch. Keep notes and ask questions in the discussion for that very lesson.',
-    ),
-    related: w('看学习笔记', 'Read stories'),
+    more: t('landing.browseCourses'),
+    title: t('landing.learningTitle'),
+    copy: t('landing.learningCopy'),
+    related: t('landing.courseStories'),
     target: '/columns',
   },
   {
-    label: w('项目', 'Projects'),
+    label: t('landing.projects'),
     icon: 'stack',
     path: '/projects',
-    more: w('探索项目', 'Explore projects'),
-    title: w('给作品一个主页', 'A home for your work'),
-    copy: w(
-      '把演示、论文和 GitHub 仓库放在一起。让同伴看懂你解决了什么，也能接着你的实验往下做。',
-      'Bring a demo, paper and GitHub repository together. Show what you solved and give others a way to build on it.',
-    ),
-    related: w('读开发手记', 'Read stories'),
+    more: t('landing.exploreProjects'),
+    title: t('landing.projectTitle'),
+    copy: t('landing.projectCopy'),
+    related: t('landing.projectStories'),
     target: '/columns',
   },
   {
-    label: w('活动', 'Programs'),
+    label: t('common.programs'),
     icon: 'calendar-dots',
     path: '/programs',
-    more: w('查看活动', 'Browse programs'),
-    title: w('和同伴一起上场', 'Find your team'),
-    copy: w(
-      '从一次共学到一场黑客松，选好时间加入日程。和新队友一起做出原型，再把过程分享给更多人。',
-      'Add a study session or hackathon to your schedule. Meet teammates, build a prototype and share what you learned.',
-    ),
-    related: w('看活动回顾', 'Past programs'),
+    more: t('landing.browsePrograms'),
+    title: t('landing.programsTitle'),
+    copy: t('landing.programsCopy'),
+    related: t('landing.pastPrograms'),
     target: '/programs?time=before',
   },
-]
-const stage = ref<HTMLElement>()
-const shell = ref<HTMLElement>()
-const active = ref(0)
-const enabled = ref(false)
-let frame = 0
-let observer: ResizeObserver
-const clamp = (x: number) => Math.min(1, Math.max(x, 0))
+]);
+const stage = ref<HTMLElement>();
+const shell = ref<HTMLElement>();
+const active = ref(0);
+const enabled = ref(false);
+let frame = 0;
+let observer: ResizeObserver;
+const clamp = (x: number) => Math.min(1, Math.max(x, 0));
 function geometry() {
-  if (!stage.value || !shell.value) return
-  const pin = parseFloat(getComputedStyle(shell.value).top) || 0
-  const span = stage.value.offsetHeight - shell.value.offsetHeight
-  const start = stage.value.getBoundingClientRect().top + window.scrollY - pin
-  return { start, span }
+  if (!stage.value || !shell.value) return;
+  const pin = parseFloat(getComputedStyle(shell.value).top) || 0;
+  const span = stage.value.offsetHeight - shell.value.offsetHeight;
+  const start = stage.value.getBoundingClientRect().top + window.scrollY - pin;
+  return { start, span };
 }
-let pinnedArea: ReturnType<typeof geometry>
+let pinnedArea: ReturnType<typeof geometry>;
 function activate(i: number) {
-  if (active.value === i) return
-  if (shell.value?.querySelector('.showcase-copy')?.contains(document.activeElement))
-    shell.value.querySelectorAll<HTMLButtonElement>('.scene-switch button')[i]?.focus({ preventScroll: true })
-  active.value = i
+  if (active.value === i) return;
+  if (
+    shell.value
+      ?.querySelector('.showcase-copy')
+      ?.contains(document.activeElement)
+  )
+    shell.value
+      .querySelectorAll<HTMLButtonElement>('.scene-switch button')
+      [i]?.focus({ preventScroll: true });
+  active.value = i;
 }
 function track() {
-  frame = 0
-  if (!enabled.value || !shell.value) return
-  const area = pinnedArea || (pinnedArea = geometry())
-  if (!area || area.span <= 0) return
-  const scroll = clamp((window.scrollY - area.start) / area.span)
-  const index = Math.min(steps.length - 1, Math.floor(scroll * steps.length))
-  activate(index)
-  const shift = (scroll * steps.length - index - 0.5).toFixed(3)
-  const stars = shell.value.querySelector<SVGGElement>('.starfield')
-  if (stars && stars.style.getPropertyValue('--travel') !== shift) stars.style.setProperty('--travel', shift)
+  frame = 0;
+  if (!enabled.value || !shell.value) return;
+  const area = pinnedArea || (pinnedArea = geometry());
+  if (!area || area.span <= 0) return;
+  const scroll = clamp((window.scrollY - area.start) / area.span);
+  const index = Math.min(
+    steps.value.length - 1,
+    Math.floor(scroll * steps.value.length),
+  );
+  activate(index);
+  const shift = (scroll * steps.value.length - index - 0.5).toFixed(3);
+  const stars = shell.value.querySelector<SVGGElement>('.starfield');
+  if (stars && stars.style.getPropertyValue('--travel') !== shift)
+    stars.style.setProperty('--travel', shift);
 }
 function update() {
-  if (!frame) frame = requestAnimationFrame(track)
+  if (!frame) frame = requestAnimationFrame(track);
 }
 async function measure() {
-  const box = shell.value
-  if (!box) return
-  const height = box.offsetHeight
+  const box = shell.value;
+  if (!box) return;
+  const height = box.offsetHeight;
   // On a phone, keep vertical swipes for the page and let taps choose a scene.
   enabled.value =
-    !props.paused && !prefersReducedMotion() && window.innerWidth >= 700 && height + 150 < window.innerHeight
-  box.style.setProperty('--pin', Math.max(94, Math.round((window.innerHeight - height + 72) / 2)) + 'px')
-  if (!enabled.value) box.querySelector<SVGGElement>('.starfield')?.style.removeProperty('--travel')
-  await nextTick()
-  pinnedArea = enabled.value ? geometry() : undefined
-  update()
+    !props.paused &&
+    !prefersReducedMotion() &&
+    window.innerWidth >= 700 &&
+    height + 150 < window.innerHeight;
+  box.style.setProperty(
+    '--pin',
+    Math.max(94, Math.round((window.innerHeight - height + 72) / 2)) + 'px',
+  );
+  if (!enabled.value)
+    box
+      .querySelector<SVGGElement>('.starfield')
+      ?.style.removeProperty('--travel');
+  await nextTick();
+  pinnedArea = enabled.value ? geometry() : undefined;
+  update();
 }
 function select(i: number, focus = false) {
-  const index = (i + steps.length) % steps.length
+  const index = (i + steps.value.length) % steps.value.length;
   if (focus)
     shell.value
       ?.querySelectorAll<HTMLButtonElement>('.scene-switch button')
-      [index]?.focus({ preventScroll: true })
-  const area = geometry()
+      [index]?.focus({ preventScroll: true });
+  const area = geometry();
   if (!enabled.value || !area || area.span <= 0) {
-    activate(index)
-    return
+    activate(index);
+    return;
   }
   // A jump between the first and last tab should not flash the intermediate visual.
-  const target = area.start + ((index + 0.45) * area.span) / steps.length
+  const target = area.start + ((index + 0.45) * area.span) / steps.value.length;
   // While pinned, no element changes position. Change the visible panel on
   // click immediately, even if the next scroll tick is several frames away.
   if (
-    (window.scrollY >= area.start - 1 && window.scrollY <= area.start + area.span + 1) ||
+    (window.scrollY >= area.start - 1 &&
+      window.scrollY <= area.start + area.span + 1) ||
     Math.abs(active.value - index) > 1
   ) {
-    window.scrollTo({ top: target, behavior: 'instant' })
-    activate(index)
-  } else window.scrollTo({ top: target, behavior: 'smooth' })
+    window.scrollTo({ top: target, behavior: 'instant' });
+    activate(index);
+  } else window.scrollTo({ top: target, behavior: 'smooth' });
 }
-watch(() => [props.paused, en.value], measure, { flush: 'post' })
+watch(() => [props.paused, en.value], measure, { flush: 'post' });
 onMounted(() => {
-  observer = new ResizeObserver(measure)
-  if (shell.value) observer.observe(shell.value)
-  const hero = stage.value?.previousElementSibling
-  if (hero) observer.observe(hero)
-  reduced.addEventListener('change', measure)
-  window.addEventListener('resize', measure)
-  window.addEventListener('scroll', update, { passive: true })
-  void measure()
-})
+  observer = new ResizeObserver(measure);
+  if (shell.value) observer.observe(shell.value);
+  const hero = stage.value?.previousElementSibling;
+  if (hero) observer.observe(hero);
+  reduced.addEventListener('change', measure);
+  window.addEventListener('resize', measure);
+  window.addEventListener('scroll', update, { passive: true });
+  void measure();
+});
 onBeforeUnmount(() => {
-  observer?.disconnect()
-  reduced.removeEventListener('change', measure)
-  window.removeEventListener('resize', measure)
-  window.removeEventListener('scroll', update)
-  cancelAnimationFrame(frame)
-})
+  observer?.disconnect();
+  reduced.removeEventListener('change', measure);
+  window.removeEventListener('resize', measure);
+  window.removeEventListener('scroll', update);
+  cancelAnimationFrame(frame);
+});
 </script>
 <template>
   <section
@@ -143,11 +162,11 @@ onBeforeUnmount(() => {
     class="showcase"
     ref="stage"
     :class="{ guided: enabled }"
-    :aria-label="t('探索星屿', 'Explore Starisle')"
+    :aria-label="t('landing.exploreStarisle')"
   >
     <div ref="shell" class="showcase-shell">
       <div class="showcase-surface">
-        <div class="scene-switch" role="group" :aria-label="t('切换展示', 'Choose a section')">
+        <div class="scene-switch" role="group" :aria-label="t('landing.chooseASection')">
           <button
             v-for="(step, i) of steps"
             :key="step.path"
@@ -159,7 +178,7 @@ onBeforeUnmount(() => {
             @keydown.home.prevent="select(0, true)"
             @keydown.end.prevent="select(steps.length - 1, true)"
           >
-            <Icon :name="step.icon" /><RollText :text="t(step.label)" />
+            <Icon :name="step.icon" /><RollText :text="step.label" />
           </button>
         </div>
         <div class="showcase-copy" id="showcase-description">
@@ -171,14 +190,14 @@ onBeforeUnmount(() => {
             :aria-hidden="i !== active"
             :inert="i !== active"
           >
-            <h2>{{ t(step.title) }}</h2>
-            <p>{{ t(step.copy) }}</p>
+            <h2>{{ step.title }}</h2>
+            <p>{{ step.copy }}</p>
             <div class="scene-links">
               <router-link class="feature-action" :to="step.path"
-                ><RollText :text="t(step.more)" /> <Icon name="arrow-right"
+                ><RollText :text="step.more" /> <Icon name="arrow-right"
               /></router-link>
               <router-link :to="step.target"
-                ><RollText :text="t(step.related)" /> <Icon name="arrow-up-right"
+                ><RollText :text="step.related" /> <Icon name="arrow-up-right"
               /></router-link>
             </div>
           </div>

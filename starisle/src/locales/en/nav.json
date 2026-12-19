@@ -1,0 +1,21 @@
+{
+  "cannotReachTheCommunityService": "Cannot reach the community service.",
+  "changesAnotherWindowPausedSavingHereCopy": "Changes in another window paused saving here. Copy any unsaved work, then reload this tab.",
+  "closeMenu": "Close menu",
+  "community": "Community",
+  "companies": "Companies",
+  "instructor": "Instructor",
+  "localStorageUnavailableChangesMayBeLost": "Local storage is unavailable. Changes may be lost when you close this page.",
+  "mainNavigation": "Main navigation",
+  "member": "Member",
+  "menu": "Menu",
+  "messages": "Messages",
+  "openMenu": "Open menu",
+  "points": "Points",
+  "projects": "Projects",
+  "schools": "Schools",
+  "signIn": "Sign in",
+  "skipToContent": "Skip to content",
+  "stories": "Stories",
+  "xingheShen": "Xinghe Shen"
+}

@@ -1,33 +1,46 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { api, readIdentity, problem } from './client'
-import { notify, t } from '../state'
-import Dialog from '../components/Dialog.vue'
-import Badge from '../components/Badge.vue'
-import { badgeToken, type BadgeStyle } from '../data/catalog'
+import { computed, ref } from 'vue';
+import { api, readIdentity, problem } from './client';
+import { notify } from '../store';
+import { t } from '../locales';
+import Dialog from '../components/Dialog.vue';
+import Badge from '../components/Badge.vue';
+import { badgeToken, type BadgeStyle } from '../data/catalog';
 
-const props = defineProps<{ id: number; name: string; current?: BadgeStyle; operator?: boolean }>()
-const emit = defineEmits<{ saved: [] }>()
-const form = ref<BadgeStyle>()
-const mode = ref<'auto' | 'custom' | 'hidden'>('custom')
-const busy = ref(false)
-const failure = ref('')
-const preview = computed(() => badgeToken(form.value))
-const colors = ['#6242A0', '#107063', '#CE920C', '#2878C5', '#903C52', '#3F5065']
+const props = defineProps<{
+  id: number;
+  name: string;
+  current?: BadgeStyle;
+  operator?: boolean;
+}>();
+const emit = defineEmits<{ saved: [] }>();
+const form = ref<BadgeStyle>();
+const mode = ref<'auto' | 'custom' | 'hidden'>('custom');
+const busy = ref(false);
+const failure = ref('');
+const preview = computed(() => badgeToken(form.value));
+const colors = [
+  '#6242A0',
+  '#107063',
+  '#CE920C',
+  '#2878C5',
+  '#903C52',
+  '#3F5065',
+];
 function open() {
-  const current = props.current
-  failure.value = ''
-  mode.value = current?.hidden ? 'hidden' : 'custom'
+  const current = props.current;
+  failure.value = '';
+  mode.value = current?.hidden ? 'hidden' : 'custom';
   form.value = {
     label: current?.label || props.name.slice(0, 24),
     color: current?.color || colors[0],
     priority: current?.priority || (props.operator ? 100 : 50),
-  }
+  };
 }
 async function save() {
-  if (!form.value || busy.value) return
-  busy.value = true
-  failure.value = ''
+  if (!form.value || busy.value) return;
+  busy.value = true;
+  failure.value = '';
   try {
     await api('admin/identity/badge', {
       id: props.id,
@@ -35,15 +48,15 @@ async function save() {
       expected: props.current,
       mode: mode.value,
       badge: mode.value === 'auto' ? undefined : form.value,
-    })
-    form.value = undefined
-    notify(t('身份标已更新', 'Badge updated'))
-    await readIdentity()
-    emit('saved')
+    });
+    form.value = undefined;
+    notify(t('identity.badgeUpdated'));
+    await readIdentity();
+    emit('saved');
   } catch (e) {
-    failure.value = problem(e)
+    failure.value = problem(e);
   } finally {
-    busy.value = false
+    busy.value = false;
   }
 }
 </script>
@@ -51,33 +64,33 @@ async function save() {
   <button
     class="btn soft group-seal"
     type="button"
-    :aria-label="t('设置身份标', 'Set badge') + ' · ' + name"
+    :aria-label="t('identity.setBadge') + ' · ' + name"
     @click="open"
   >
     <Badge v-if="badgeToken(current)" :badge="badgeToken(current)" expanded />
     <template v-else
       ><Icon name="seal-check-fill" />{{
-        current?.hidden ? t('已隐藏', 'Hidden') : t('身份标', 'Badge')
+        current?.hidden ? t('identity.hidden') : t('identity.badge')
       }}</template
     >
   </button>
-  <Dialog v-if="form" :title="t('身份标', 'Badge') + ' · ' + name" @close="!busy && (form = undefined)">
+  <Dialog v-if="form" :title="t('identity.badge') + ' · ' + name" @close="!busy && (form = undefined)">
     <form class="ops-form seal-form" @submit.prevent="save">
       <label class="field"
-        >{{ t('显示方式', 'Display') }}
+        >{{ t('identity.display') }}
         <select v-model="mode" name="badgeMode">
-          <option value="custom">{{ t('自定义', 'Custom') }}</option>
-          <option value="auto">{{ t('按身份自动显示', 'Default for role') }}</option>
-          <option value="hidden">{{ t('隐藏身份标', 'Hide badge') }}</option>
+          <option value="custom">{{ t('identity.custom') }}</option>
+          <option value="auto">{{ t('identity.defaultForRole') }}</option>
+          <option value="hidden">{{ t('identity.hideBadge') }}</option>
         </select>
       </label>
       <template v-if="mode === 'custom'">
         <label class="field"
-          >{{ t('公开名称', 'Public label')
+          >{{ t('identity.publicLabel')
           }}<input required maxlength="24" name="badgeLabel" v-model.trim="form.label"
         /></label>
         <div class="field">
-          <label for="badgeColor">{{ t('标记颜色', 'Badge color') }}</label>
+          <label for="badgeColor">{{ t('identity.badgeColor') }}</label>
           <div class="seal-picker">
             <button
               v-for="color of colors"
@@ -92,13 +105,13 @@ async function save() {
               type="color"
               name="badgeColor"
               id="badgeColor"
-              :aria-label="t('自定义颜色', 'Custom color')"
+              :aria-label="t('identity.customColor')"
               v-model="form.color"
             />
             <input
               type="text"
               name="badgeHex"
-              :aria-label="t('颜色代码', 'Hex color')"
+              :aria-label="t('identity.hexColor')"
               pattern="#[0-9A-Fa-f]{6}"
               required
               maxlength="7"
@@ -107,12 +120,12 @@ async function save() {
           </div>
         </div>
         <div class="seal-preview">
-          <strong>{{ t('标记预览', 'Preview') }}</strong
+          <strong>{{ t('identity.preview') }}</strong
           ><Badge :badge="preview" expanded />
         </div>
       </template>
       <label class="field" v-if="mode !== 'auto' && !operator"
-        >{{ t('显示优先级（1–100）', 'Priority (1–100)') }}
+        >{{ t('identity.priority1100') }}
         <input
           name="badgePriority"
           type="number"
@@ -126,23 +139,17 @@ async function save() {
       <p class="muted">
         {{
           operator
-            ? t(
-                '仅用于运维账号，不会向其他成员授予运维身份。',
-                'Only for operators. This does not grant operator access.',
-              )
-            : t(
-                '同时加入多个组时，优先显示数字较大的自定义设置。同级按最早建立的组显示。更改标记不会更改成员权限。',
-                'The highest custom priority wins, then the oldest group. Badges do not change permissions.',
-              )
+            ? t('identity.onlyOperatorsDoesNotGrantOperatorAccess')
+            : t('identity.highestCustomPriorityWinsThenOldestGroup')
         }}
       </p>
       <p v-if="failure" role="alert">{{ failure }}</p>
       <footer class="row">
         <button class="btn border" type="button" :disabled="busy" @click="form = undefined">
-          {{ t('取消', 'Cancel') }}
+          {{ t('common.cancel') }}
         </button>
         <button class="btn primary" :disabled="busy || (mode === 'custom' && !preview)">
-          {{ t('保存身份标', 'Save badge') }}
+          {{ t('identity.saveBadge') }}
         </button>
       </footer>
     </form>

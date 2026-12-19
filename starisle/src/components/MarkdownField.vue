@@ -1,59 +1,98 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
-import { t, words as w } from '../state'
-import RichText from './RichText.vue'
+import { computed, nextTick, ref } from 'vue';
+import { t } from '../locales';
+import RichText from './RichText.vue';
 const props = withDefaults(
-  defineProps<{ label: string; rows?: number; max?: number; placeholder?: string; required?: boolean; images?: {slot:number;url:string}[] }>(),
-  { rows: 9, max: 12000 },
-)
-const text = defineModel<string | undefined>()
-const preview = ref(false)
-const field = ref<HTMLTextAreaElement>()
-const tools = [
-  { icon: 'text-h-two', label: w('小标题', 'Heading'), before: '## ', after: '', line: true },
-  { icon: 'text-b', label: w('加粗', 'Bold'), before: '**', after: '**' },
-  { icon: 'text-italic', label: w('斜体', 'Italic'), before: '*', after: '*' },
-  { icon: 'list-bullets', label: w('列表', 'List'), before: '- ', after: '', line: true },
-  { icon: 'quotes', label: w('引用', 'Quote'), before: '> ', after: '', line: true },
+  defineProps<{
+    label: string;
+    rows?: number;
+    max?: number;
+    placeholder?: string;
+    required?: boolean;
+    images?: { slot: number; url: string }[];
+  }>(),
+  { rows: 9, max: 12000, placeholder: '', images: undefined },
+);
+const text = defineModel<string | undefined>();
+const preview = ref(false);
+const field = ref<HTMLTextAreaElement>();
+const tools = computed(() => [
+  {
+    icon: 'text-h-two',
+    label: t('writer.subheading'),
+    before: '## ',
+    after: '',
+    line: true,
+  },
+  { icon: 'text-b', label: t('writer.bold'), before: '**', after: '**' },
+  { icon: 'text-italic', label: t('writer.italic'), before: '*', after: '*' },
+  {
+    icon: 'list-bullets',
+    label: t('writer.list'),
+    before: '- ',
+    after: '',
+    line: true,
+  },
+  {
+    icon: 'quotes',
+    label: t('writer.quote'),
+    before: '> ',
+    after: '',
+    line: true,
+  },
   {
     icon: 'code',
-    label: w('代码块', 'Code block'),
+    label: t('writer.codeBlock'),
     before: '\x60\x60\x60\n',
     after: '\n\x60\x60\x60',
     line: true,
   },
-  { icon: 'math-operations', label: w('公式', 'Math'), before: '$', after: '$' },
-  { icon: 'link', label: w('链接', 'Link'), before: '[', after: '](https://)' },
-]
+  {
+    icon: 'math-operations',
+    label: t('writer.math'),
+    before: '$',
+    after: '$',
+  },
+  { icon: 'link', label: t('writer.link'), before: '[', after: '](https://)' },
+]);
 async function insert(i: number) {
-  const input = field.value
-  if (!input) return
-  const tool = tools[i],
+  const input = field.value;
+  if (!input) return;
+  const tool = tools.value[i],
     a = input.selectionStart,
-    b = input.selectionEnd
-  const value = text.value || ''
-  const prefix = (tool.line && a && value[a - 1] !== '\n' ? '\n' : '') + tool.before
-  const selection = value.slice(a, b) || t(tool.label)
-  const next = value.slice(0, a) + prefix + selection + tool.after + value.slice(b)
-  if (next.length > props.max) return
-  text.value = next
-  await nextTick()
-  input.focus()
-  input.setSelectionRange(a + prefix.length, a + prefix.length + selection.length)
+    b = input.selectionEnd;
+  const value = text.value || '';
+  const prefix =
+    (tool.line && a && value[a - 1] !== '\n' ? '\n' : '') + tool.before;
+  const selection = value.slice(a, b) || tool.label;
+  const next =
+    value.slice(0, a) + prefix + selection + tool.after + value.slice(b);
+  if (next.length > props.max) return;
+  text.value = next;
+  await nextTick();
+  input.focus();
+  input.setSelectionRange(
+    a + prefix.length,
+    a + prefix.length + selection.length,
+  );
 }
-async function insertBlock(block:string){
- const source=text.value||''
- const cursor=field.value?.selectionEnd??source.length
- const next=source.slice(0,cursor)+'\n\n'+block+'\n\n'+source.slice(cursor)
- if(next.length>props.max)return false
- preview.value=false
- text.value=next
- await nextTick()
- field.value?.focus()
- field.value?.setSelectionRange(cursor+block.length+4,cursor+block.length+4)
- return true
+async function insertBlock(block: string) {
+  const source = text.value || '';
+  const cursor = field.value?.selectionEnd ?? source.length;
+  const next =
+    source.slice(0, cursor) + '\n\n' + block + '\n\n' + source.slice(cursor);
+  if (next.length > props.max) return false;
+  preview.value = false;
+  text.value = next;
+  await nextTick();
+  field.value?.focus();
+  field.value?.setSelectionRange(
+    cursor + block.length + 4,
+    cursor + block.length + 4,
+  );
+  return true;
 }
-defineExpose({insertBlock})
+defineExpose({ insertBlock });
 </script>
 <template>
   <section class="markdown-field">
@@ -61,7 +100,7 @@ defineExpose({insertBlock})
       <strong>{{ label }}</strong>
       <button type="button" class="md-toggle" :aria-pressed="preview" @click="preview = !preview">
         <Icon :name="preview ? 'pencil-simple' : 'eye'" />{{
-          preview ? t('编辑', 'Edit') : t('预览', 'Preview')
+          preview ? t('common.edit') : t('common.preview')
         }}
       </button>
     </header>
@@ -70,14 +109,14 @@ defineExpose({insertBlock})
         v-if="!preview"
         class="md-tools"
         role="group"
-        :aria-label="t('Markdown 格式', 'Markdown formatting')"
+        :aria-label="t('writer.markdownFormatting')"
       >
         <button
           type="button"
           v-for="(tool, i) of tools"
           :key="tool.icon"
-          :title="t(tool.label)"
-          :aria-label="t(tool.label)"
+          :title="tool.label"
+          :aria-label="tool.label"
           @mousedown.prevent
           @click="insert(i)"
         >
@@ -93,7 +132,7 @@ defineExpose({insertBlock})
         :maxlength="max"
         :rows="rows"
         :placeholder="
-          placeholder || t('支持 Markdown、代码块和数学公式', 'Markdown, code blocks and math supported')
+          placeholder || t('writer.markdownCodeBlocksAndMathSupported')
         "
         :required="required"
         @keydown.ctrl.b.prevent="insert(1)"
@@ -101,7 +140,7 @@ defineExpose({insertBlock})
       ></textarea>
       <div v-else class="md-render">
         <RichText v-if="text" :body="text" :images="images"/>
-        <p v-else class="muted">{{ t('还没有内容', 'Nothing to preview') }}</p>
+        <p v-else class="muted">{{ t('writer.nothingToPreview') }}</p>
       </div>
     </div>
     <div class="md-caption spread">

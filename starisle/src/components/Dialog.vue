@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref, onBeforeUnmount } from 'vue'
-import { t } from '../state'
-defineProps<{ title: string }>()
-const emit = defineEmits<{ close: [] }>()
-const box = ref<HTMLDialogElement>()
-onMounted(() => box.value?.showModal())
-onBeforeUnmount(() => box.value?.close())
+import { onMounted, ref, onBeforeUnmount } from 'vue';
+import { t } from '../locales';
+defineProps<{ title: string }>();
+const emit = defineEmits<{ close: [] }>();
+const box = ref<HTMLDialogElement>();
+onMounted(() => box.value?.showModal());
+onBeforeUnmount(() => box.value?.close());
 </script>
 <template>
   <dialog ref="box" :aria-label="title" @cancel.prevent="emit('close')" @click.self="emit('close')">
     <div class="dialog-body">
       <header class="spread">
         <h2>{{ title }}</h2>
-        <button class="icon-btn" :aria-label="t('关闭', 'Close')" @click="emit('close')">
+        <button class="icon-btn" :aria-label="t('common.close')" @click="emit('close')">
           <Icon name="x" />
         </button>
       </header>

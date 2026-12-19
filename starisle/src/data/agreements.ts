@@ -1,5 +1,6 @@
-import { words as w } from '../state'
-export const version = '2026.12'
+import { words as w } from '../store';
+
+export const version = '2026.12';
 export const references = [
   [
     '中华人民共和国个人信息保护法',
@@ -21,7 +22,7 @@ export const references = [
     'Provisions on cross-border data flows',
     'https://www.cac.gov.cn/2024-03/22/c_1712776611775634.htm',
   ],
-]
+];
 
 export const policies = [
   {
@@ -84,4 +85,4 @@ export const policies = [
       },
     ],
   },
-]
+];

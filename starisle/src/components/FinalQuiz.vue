@@ -1,46 +1,44 @@
 <script setup lang="ts">
-import { computed, ref, nextTick } from 'vue'
-import { t, state } from '../state'
-import { type Course, quizFor, scoreFor } from '../data/courses'
-import { grade } from '../data/learning'
-const props = defineProps<{ course: Course }>()
-const quiz = computed(() => quizFor(props.course))
-const record = computed(() => scoreFor(props.course))
-const answers = ref<number[]>([])
-const submitted = ref<ReturnType<typeof grade>>()
-const started = ref(!record.value?.passed)
-const ready = computed(() => quiz.value.questions.every((_, i) => Number.isInteger(answers.value[i])))
-const top = ref<HTMLElement>()
+import { computed, ref, nextTick } from 'vue';
+import { state, localize } from '../store';
+import { t } from '../locales';
+import { type Course, quizFor, scoreFor } from '../data/courses';
+import { grade } from '../data/learning';
+const props = defineProps<{ course: Course }>();
+const quiz = computed(() => quizFor(props.course));
+const record = computed(() => scoreFor(props.course));
+const answers = ref<number[]>([]);
+const submitted = ref<ReturnType<typeof grade>>();
+const started = ref(!record.value?.passed);
+const ready = computed(() =>
+  quiz.value.questions.every((_, i) => Number.isInteger(answers.value[i])),
+);
+const top = ref<HTMLElement>();
 async function reset() {
-  await nextTick()
-  top.value?.focus({ preventScroll: true })
-  top.value?.scrollIntoView({ block: 'start' })
+  await nextTick();
+  top.value?.focus({ preventScroll: true });
+  top.value?.scrollIntoView({ block: 'start' });
 }
 function submit() {
-  if (!ready.value || submitted.value) return
-  submitted.value = grade(props.course, answers.value)
-  void reset()
+  if (!ready.value || submitted.value) return;
+  submitted.value = grade(props.course, answers.value);
+  void reset();
 }
 function retry() {
-  answers.value = []
-  submitted.value = undefined
-  started.value = true
-  void reset()
+  answers.value = [];
+  submitted.value = undefined;
+  started.value = true;
+  void reset();
 }
 </script>
 <template>
   <section class="quiz" tabindex="-1" ref="top">
     <p class="quiz-intro">
       {{
-        t(
-          '单选题，每题分值相同。答对 ' + quiz.threshold + '% 即通过，可重复作答，保留最高分。',
-          'Choose one answer per question. Equal weight. Pass at ' +
-            quiz.threshold +
-            '%. Your best result is saved.',
-        )
+        t('courseWatch.chooseOneAnswerPerQuestionEqualWeight', { threshold: quiz.threshold })
       }}
       <span v-if="state.role && quiz.points">{{
-        t('首次通过 +' + quiz.points + ' 积分。', 'First pass earns ' + quiz.points + ' points.')
+        t('courseWatch.firstPassEarnsPointsPoints', { points: quiz.points })
       }}</span>
     </p>
     <div
@@ -52,30 +50,24 @@ function retry() {
       <strong>{{ submitted?.score ?? record?.score }}%</strong>
       <div>
         <b>{{
-          (submitted ? submitted.passed : record?.passed) ? t('已通过', 'Passed') : t('再试一次', 'Try again')
+          (submitted ? submitted.passed : record?.passed) ? t('courseWatch.passed') : t('courseWatch.tryAgain')
         }}</b>
         <p v-if="submitted">
           {{
-            t(
-              '答对 ' + submitted.correct + ' / ' + submitted.count + ' 题',
-              submitted.correct + ' of ' + submitted.count + ' correct',
-            )
+            t('courseWatch.correctOfTotalCorrect', { correct: submitted.correct, total: submitted.count })
           }}
         </p>
         <small v-if="record">{{
-          t(
-            '最高分 ' + record.score + '% · 已作答 ' + record.attempts + ' 次',
-            'Best ' + record.score + '% · Attempts ' + record.attempts,
-          )
+          t('courseWatch.bestScoreAttemptsAttempts', { score: record.score, attempts: record.attempts })
         }}</small>
       </div>
       <button class="btn border" type="button" v-if="submitted || !started" @click="retry">
-        <Icon name="arrow-counter-clockwise" />{{ t('重新作答', 'Retake') }}
+        <Icon name="arrow-counter-clockwise" />{{ t('courseWatch.retake') }}
       </button>
     </div>
     <form v-if="started" @submit.prevent="submit">
       <fieldset v-for="(q, i) of quiz.questions" :key="i" :disabled="!!submitted">
-        <legend>{{ i + 1 }}. {{ t(q.prompt) }}</legend>
+        <legend>{{ i + 1 }}. {{ localize(q.prompt) }}</legend>
         <label
           v-for="(answer, j) of q.options"
           :key="j"
@@ -86,28 +78,28 @@ function retry() {
           }"
         >
           <input type="radio" :name="'answer' + i" v-model="answers[i]" :value="j" />
-          <span>{{ t(answer) }}</span>
+          <span>{{ localize(answer) }}</span>
           <Icon v-if="submitted && q.answer === j" name="check-circle-fill" />
           <Icon v-else-if="submitted && answers[i] === j" name="x-circle-fill" />
         </label>
         <p v-if="submitted">
           <strong>{{
             answers[i] === q.answer
-              ? t('回答正确', 'Correct')
-              : t('正确答案', 'Correct answer') + ' · ' + t(q.options[q.answer])
+              ? t('courseWatch.correct')
+              : t('courseWatch.correctAnswer') + ' · ' + localize(q.options[q.answer])
           }}</strong>
-          {{ t(q.explanation) }}
+          {{ localize(q.explanation) }}
         </p>
       </fieldset>
       <button v-if="!submitted" class="btn primary large" :disabled="!ready">
-        {{ t('提交测验', 'Submit quiz') }} <Icon name="check" />
+        {{ t('courseWatch.submitQuiz') }} <Icon name="check" />
       </button>
     </form>
     <router-link
       v-if="!state.role"
       class="text-link"
       :to="{ path: '/login', query: { next: '/learn/' + course.id + '/quiz' } }"
-      >{{ t('登录后可在账号中累积积分和证书', 'Sign in to earn points and certificates') }}
+      >{{ t('courseWatch.signEarnPointsAndCertificates') }}
       <Icon name="arrow-right"
     /></router-link>
   </section>

@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { t } from '../state'
-import { itemMap } from '../data/feed'
-import EntryActions from './EntryActions.vue'
-import { labelFor, type Entry } from '../data/projects'
-import Badge from './Badge.vue'
-import { feedItem } from '../service/publications'
-const props = defineProps<{ item: Entry; tagFilter?: string }>()
+import { computed } from 'vue';
+import { localize } from '../store';
+import { t } from '../locales';
+import { itemMap } from '../data/feed';
+import EntryActions from './EntryActions.vue';
+import { labelFor, type Entry } from '../data/projects';
+import Badge from './Badge.vue';
+import { feedItem } from '../service/publications';
+const props = defineProps<{ item: Entry; tagFilter?: string }>();
 const entry = computed(() =>
-  props.item.remote ? feedItem(props.item.remote) : itemMap.value.get('work/' + props.item.id),
-)
+  props.item.remote
+    ? feedItem(props.item.remote)
+    : itemMap.value.get('work/' + props.item.id),
+);
 </script>
 <template>
   <article class="project-tile" :data-kind="item.type">
@@ -21,7 +24,7 @@ const entry = computed(() =>
         <Icon :name="item.type === 'paper' ? 'file-text' : 'code-block'" />
         <strong>{{
           item.type !== 'paper' && (item.github || item.url?.startsWith('https://github.com/'))
-            ? t('GitHub 仓库', 'GitHub repo')
+            ? t('common.githubRepo')
             : labelFor(item)
         }}</strong>
       </div>
@@ -29,17 +32,17 @@ const entry = computed(() =>
         <div class="tile-kind">
           <Icon :name="item.type === 'paper' ? 'file-text' : 'cube'" />{{ labelFor(item) }}
           <span v-if="item.images.length > 1">
-            · {{ t(item.images.length + ' 张图', item.images.length + ' images') }}</span
+            · {{ t('common.countImages', { count: item.images.length }) }}</span
           >
         </div>
-        <h3>{{ t(item.title) }}</h3>
-        <p class="clamp">{{ t(item.summary) }}</p>
+        <h3>{{ localize(item.title) }}</h3>
+        <p class="clamp">{{ localize(item.summary) }}</p>
       </div>
     </router-link>
     <div class="byline work-author">
       <PersonLink :id="item.person.id"
-        ><Art set="people" :index="item.face" :label="t(item.author)" /><span class="truncate">{{
-          t(item.author)
+        ><Art set="people" :index="item.face" :label="localize(item.author)" /><span class="truncate">{{
+          localize(item.author)
         }}</span
         ><Badge :badge="item.person.badge"
       /></PersonLink>

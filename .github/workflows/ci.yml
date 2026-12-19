@@ -110,14 +110,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: starisle/package-lock.json
+          cache: yarn
+          cache-dependency-path: starisle/yarn.lock
 
       - name: Check the opt-in Starisle bundle and embedded routes
         run: |
-          npm --prefix starisle ci --no-audit --no-fund
-          npm --prefix starisle run typecheck
-          npm --prefix starisle run build
+          corepack enable
+          yarn --cwd starisle install --frozen-lockfile
+          yarn --cwd starisle format:check
+          yarn --cwd starisle lint
+          yarn --cwd starisle i18n:check
+          yarn --cwd starisle typecheck
+          yarn --cwd starisle build
           go test -tags 'embed migration starisle' ./internal/servants/statick
           CGO_ENABLED=0 go build -trimpath -tags 'embed migration starisle' -o "$RUNNER_TEMP/websitecore-starisle" .
 
@@ -145,10 +149,10 @@ jobs:
         run: yarn install --frozen-lockfile
 
       - name: Code quality (ESLint)
-        run: npm run lint
+        run: yarn lint
 
       - name: i18n locale packs (missing/unused/parity)
-        run: npm run i18n:check
+        run: yarn i18n:check
 
       - name: Frontend regression tests
         run: |
@@ -166,7 +170,7 @@ jobs:
           yarn test:external-link
 
       - name: Syntax check (build)
-        run: npm run build
+        run: yarn build
 
       - name: Setup Python for browser BVT
         uses: actions/setup-python@v5

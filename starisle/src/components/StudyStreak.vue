@@ -1,25 +1,43 @@
 <script setup lang="ts">
-import { connected } from '../service/env'
-import { wallet, getWallet, paying, can } from '../service/client'
-import { ref, watch } from 'vue'
-import { week, currentStreak, activeToday, dailyLine, today, checkIn, activityLog } from '../data/study'
-import { t } from '../state'
-import Dialog from './Dialog.vue'
-const props = defineProps<{ compact?: boolean; inline?: boolean; center?: boolean }>()
-const open = ref(false)
-const unlocked = ref(false)
+import { connected } from '../service/env';
+import { wallet, getWallet, paying, can } from '../service/client';
+import { ref, watch } from 'vue';
+import {
+  week,
+  currentStreak,
+  activeToday,
+  dailyLine,
+  today,
+  checkIn,
+  activityLog,
+} from '../data/study';
+import { localize } from '../store';
+import { t } from '../locales';
+import Dialog from './Dialog.vue';
+const props = defineProps<{
+  compact?: boolean;
+  inline?: boolean;
+  center?: boolean;
+}>();
+const open = ref(false);
+const unlocked = ref(false);
 watch(today, () => {
-  open.value = false
-  unlocked.value = false
-})
+  open.value = false;
+  unlocked.value = false;
+});
 async function claim() {
   if (connected) {
     if (!activeToday.value) {
-      if (!can('community.interact') || paying.value || !(await getWallet('checkin'))?.checked) return
-      unlocked.value = true
+      if (
+        !can('community.interact') ||
+        paying.value ||
+        !(await getWallet('checkin'))?.checked
+      )
+        return;
+      unlocked.value = true;
     }
-  } else if (checkIn()) unlocked.value = true
-  if (!props.inline && !props.center) open.value = true
+  } else if (checkIn()) unlocked.value = true;
+  if (!props.inline && !props.center) open.value = true;
 }
 </script>
 <template>
@@ -30,19 +48,19 @@ async function claim() {
   >
     <div class="streak-caption">
       <span v-if="center" class="daily-heading"
-        ><Icon name="quotes" />{{ t('每日一言', 'Daily quote') }}</span
+        ><Icon name="quotes" />{{ t('points.dailyQuote') }}</span
       >
       <router-link
         v-else
         to="/points?tab=activity"
         class="streak-link"
-        :title="t('打卡日历与奖杯', 'Calendar and trophies')"
+        :title="t('points.calendarAndTrophies')"
       >
         <Icon name="fire-fill" />
         <strong>{{
           inline
-            ? t('连续打卡 ' + currentStreak + ' 天', currentStreak + '-day streak')
-            : t('活跃 ' + currentStreak + ' 天', currentStreak + 'd streak')
+            ? t('points.dailyCheckinStreak', { days: currentStreak })
+            : t('points.daysDStreak', { days: currentStreak })
         }}</strong>
         <Icon name="caret-right" />
       </router-link>
@@ -52,32 +70,29 @@ async function claim() {
         class="daily-claim"
         :disabled="connected && (paying || (!activeToday && !can('community.interact')))"
         :class="{ claimed: activeToday }"
-        :title="activeToday ? t('查看每日一言', 'Show daily quote') : undefined"
+        :title="activeToday ? t('points.showDailyQuote') : undefined"
         @click="claim"
       >
         <Icon v-if="activeToday" name="check-bold" />
-        {{ activeToday ? t('已签', 'Done') : center ? t('打卡领取', 'Check in') : t('打卡', 'Check in') }}
+        {{ activeToday ? t('points.checkedInShort') : center ? t('points.checkIn') : t('points.checkInShort') }}
       </button>
-      <span v-else class="claimed"><Icon name="check-bold" />{{ t('已打卡', 'Done') }}</span>
+      <span v-else class="claimed"><Icon name="check-bold" />{{ t('points.done') }}</span>
     </div>
     <div v-if="inline || center" class="daily-content" aria-live="polite">
       <div v-if="dailyLine" :key="today" class="daily-line">
-        <p>{{ t(dailyLine[0]) }}</p>
+        <p>{{ localize(dailyLine[0]) }}</p>
         <div>
-          <cite>{{ t(dailyLine[1]) }}</cite
-          ><span v-if="unlocked">{{ t('活跃度 +1', 'Activity +1') }}</span>
+          <cite>{{ localize(dailyLine[1]) }}</cite
+          ><span v-if="unlocked">{{ t('points.activity1') }}</span>
         </div>
       </div>
       <span v-else class="daily-hint">{{
         center
-          ? t(
-              '每天打卡一次，领取一言和 1 点活跃度。',
-              'Check in each day to get a quote and 1 activity point.',
-            )
-          : t('领取每日一言 · 活跃度 +1', 'Daily quote · Activity +1')
+          ? t('points.checkEachDayGetQuoteAnd1')
+          : t('points.dailyQuoteActivity1')
       }}</span>
       <span v-if="center" class="total-activity"
-        >{{ t('累计活跃度', 'Total activity') }}
+        >{{ t('points.totalActivity') }}
         {{ connected ? (wallet?.total_checkins ?? activityLog.size) : activityLog.size }}</span
       >
     </div>
@@ -85,7 +100,7 @@ async function claim() {
       v-if="!compact && !center"
       class="streak-week"
       to="/points?tab=activity"
-      :aria-label="t('打卡日历与奖杯', 'Calendar and trophies')"
+      :aria-label="t('points.calendarAndTrophies')"
     >
       <span
         v-for="entry in week"
@@ -95,10 +110,10 @@ async function claim() {
           entry.day +
           ' · ' +
           (entry.done
-            ? t('已打卡', 'Checked in')
+            ? t('points.checkedIn')
             : entry.frozen
-              ? t('已冻结', 'Protected')
-              : t('未打卡', 'Missed'))
+              ? t('points.protected')
+              : t('points.missed'))
         "
       >
         <Icon v-if="entry.done" name="check-bold" /><Icon
@@ -110,19 +125,19 @@ async function claim() {
     <Dialog
       v-if="open && dailyLine"
       class="daily-dialog"
-      :title="t('每日一言', 'Daily quote')"
+      :title="t('points.dailyQuote')"
       @close="open = false"
     >
       <div class="daily-line">
-        <p>{{ t(dailyLine[0]) }}</p>
-        <cite>{{ t(dailyLine[1]) }}</cite>
+        <p>{{ localize(dailyLine[0]) }}</p>
+        <cite>{{ localize(dailyLine[1]) }}</cite>
       </div>
       <div class="spread">
         <span
-          ><Icon name="check-circle-fill" /> {{ t('已打卡 · 活跃度 +1', 'Checked in · Activity +1') }}</span
+          ><Icon name="check-circle-fill" /> {{ t('points.checkedInActivity1') }}</span
         >
         <router-link class="text-link" to="/points?tab=activity" @click="open = false"
-          >{{ t('打卡记录', 'Calendar') }} <Icon name="arrow-right"
+          >{{ t('points.calendar') }} <Icon name="arrow-right"
         /></router-link>
       </div>
     </Dialog>

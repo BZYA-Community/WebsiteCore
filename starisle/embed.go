@@ -6,7 +6,7 @@ package starisle
 
 import "embed"
 
-// Assets is the same-origin client produced by npm run build.
+// Assets is the same-origin client produced by yarn build.
 //
 //go:embed service-dist/index.html service-dist/app.js service-dist/app.css service-dist/NOTICES.txt
 var Assets embed.FS

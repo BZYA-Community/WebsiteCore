@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import {
   courses,
   units,
@@ -10,88 +10,108 @@ import {
   canFinish,
   certificateFor,
   quizFor,
-} from '../data/courses'
-import { account, avatar, name, t, state, notify, download } from '../state'
-import { currentStreak } from '../data/study'
-import { finishUnit, undoUnit, issue } from '../data/learning'
-import { itemMap } from '../data/feed'
-import CertificateDialog from '../components/CertificateDialog.vue'
-import FinalQuiz from '../components/FinalQuiz.vue'
-import CommentThread from '../components/CommentThread.vue'
-import MarkdownField from '../components/MarkdownField.vue'
-import Dialog from '../components/Dialog.vue'
-import LessonBody from '../components/LessonBody.vue'
-import ClassroomFrame from '../components/ClassroomFrame.vue'
-import LabEditor from '../components/LabEditor.vue'
+} from '../data/courses';
+import {
+  account,
+  avatar,
+  name,
+  state,
+  notify,
+  download,
+  localize,
+} from '../store';
+import { t } from '../locales';
+import { currentStreak } from '../data/study';
+import { finishUnit, undoUnit, issue } from '../data/learning';
+import { itemMap } from '../data/feed';
+import CertificateDialog from '../components/CertificateDialog.vue';
+import FinalQuiz from '../components/FinalQuiz.vue';
+import CommentThread from '../components/CommentThread.vue';
+import MarkdownField from '../components/MarkdownField.vue';
+import Dialog from '../components/Dialog.vue';
+import LessonBody from '../components/LessonBody.vue';
+import ClassroomFrame from '../components/ClassroomFrame.vue';
+import LabEditor from '../components/LabEditor.vue';
 
-const route = useRoute()
-const router = useRouter()
-const course = computed(() => courses.find((c) => c.id === Number(route.params.id)) || courses[0])
-const list = computed(() => units(course.value))
+const route = useRoute();
+const router = useRouter();
+const course = computed(
+  () => courses.find((c) => c.id === Number(route.params.id)) || courses[0],
+);
+const list = computed(() => units(course.value));
 const index = computed(() =>
   Math.max(
     0,
     list.value.findIndex((u) => u.id === route.params.unit),
   ),
-)
-const current = computed(() => list.value[index.value])
-const key = computed(() => course.value.id + '/' + current.value.id)
-const done = computed(() => unitDone(course.value, current.value))
-const allowed = computed(() => canFinish(course.value, current.value))
-const discussion = ref(false)
-const thread = computed(() => itemMap.value.get('unit/' + key.value))
+);
+const current = computed(() => list.value[index.value]);
+const key = computed(() => course.value.id + '/' + current.value.id);
+const done = computed(() => unitDone(course.value, current.value));
+const allowed = computed(() => canFinish(course.value, current.value));
+const discussion = ref(false);
+const thread = computed(() => itemMap.value.get('unit/' + key.value));
 const required = computed(() => {
-  if (allowed.value || current.value.kind === 'quiz') return ''
+  if (allowed.value || current.value.kind === 'quiz') return '';
   if (current.value.kind === 'video')
-    return t('请完整观看视频，播放完毕后自动完成。', 'Watch the full video. It completes automatically.')
+    return t('courseWatch.watchFullVideoCompletesAutomatically');
   if (current.value.kind === 'file')
-    return t('下载本节的所有资料后可标记完成。', 'Download all files before marking complete.')
-  return t('请先提交本节的作答。', 'Submit your response first.')
-})
-const certificate = computed(() => account.value.certificates[course.value.id])
-const stats = computed(() => progress(course.value))
-const notes = ref(false)
-const editor = ref(false)
-const showCertificate = ref(false)
+    return t('courseWatch.downloadAllFilesBeforeMarkingComplete');
+  return t('courseWatch.submitYourResponseFirst');
+});
+const certificate = computed(() => account.value.certificates[course.value.id]);
+const stats = computed(() => progress(course.value));
+const notes = ref(false);
+const editor = ref(false);
+const showCertificate = ref(false);
 watch(
   () => route.query.comment,
   (id) => {
-    discussion.value = Boolean(id)
+    discussion.value = Boolean(id);
   },
   { immediate: true },
-)
-const link = (id: string) => '/learn/' + course.value.id + '/' + id
+);
+const link = (id: string) => '/learn/' + course.value.id + '/' + id;
 function complete() {
-  if (!allowed.value || current.value.kind === 'quiz') return
-  if (done.value) undoUnit(course.value, current.value)
-  else finishUnit(course.value, current.value)
+  if (!allowed.value || current.value.kind === 'quiz') return;
+  if (done.value) undoUnit(course.value, current.value);
+  else finishUnit(course.value, current.value);
 }
 function added(id: string) {
-  editor.value = false
-  router.push(link(id))
+  editor.value = false;
+  router.push(link(id));
 }
 function exportNotes() {
   const text = list.value
-    .map((u) => '## ' + t(u.title) + '\n\n' + (account.value.notes[course.value.id + '/' + u.id] || ''))
-    .join('\n\n')
-  download('Starisle-' + course.value.id + '-notes.md', '# ' + t(course.value.title) + '\n\n' + text)
+    .map(
+      (u) =>
+        '## ' +
+        localize(u.title) +
+        '\n\n' +
+        (account.value.notes[course.value.id + '/' + u.id] || ''),
+    )
+    .join('\n\n');
+  download(
+    'Starisle-' + course.value.id + '-notes.md',
+    '# ' + localize(course.value.title) + '\n\n' + text,
+  );
 }
 watch(
   key,
   () => {
-    if (!route.path.startsWith('/learn/')) return
+    if (!route.path.startsWith('/learn/')) return;
     // A newly enabled certificate can also be issued for a course completed earlier.
-    const message = issue(course.value)
-    if (message) notify(message)
-    account.value.recentCourse = course.value.id
-    account.value.last[course.value.id] = current.value.id
+    const message = issue(course.value);
+    if (message) notify(message);
+    account.value.recentCourse = course.value.id;
+    account.value.last[course.value.id] = current.value.id;
   },
   { immediate: true },
-)
+);
 </script>
 <template>
   <ClassroomFrame
-    :title="t(course.title)"
+    :title="localize(course.title)"
     :unit-key="key"
     :logged-in="!!state.role"
     :avatar="avatar"
@@ -102,7 +122,7 @@ watch(
   >
     <template #afterTitle>
       <router-link v-if="state.role === 'admin'" class="text-link edit-course" :to="'/studio/' + course.id"
-        ><Icon name="pencil-simple" />{{ t('编辑课程', 'Edit course') }}</router-link
+        ><Icon name="pencil-simple" />{{ t('common.editCourse') }}</router-link
       >
     </template>
     <template #outline="{ close }">
@@ -118,47 +138,47 @@ watch(
           ><Icon :name="unitDone(course, u) ? 'check-bold' : kinds[u.kind].icon"
         /></span>
         <span
-          >{{ t(u.title) }}<small>{{ t(kinds[u.kind].label) }} · {{ t(u.duration) }}</small></span
+          >{{ localize(u.title) }}<small>{{ localize(kinds[u.kind].label) }} · {{ localize(u.duration) }}</small></span
         >
       </router-link>
       <button v-if="state.role === 'admin'" class="add-lab" @click="editor = true">
-        <Icon name="plus" /> {{ t('添加实操', 'Add a lab') }}
+        <Icon name="plus" /> {{ t('common.addALab') }}
       </button>
     </template>
     <template #progress>
       <div class="spread">
-        <strong>{{ t('课程进度', 'Course progress') }}</strong
+        <strong>{{ t('courseWatch.courseProgress') }}</strong
         ><strong>{{ stats.percent }}%</strong>
       </div>
       <div class="progress"><i :style="{ width: stats.percent + '%' }" /></div>
       <div class="spread muted">
-        <span>{{ stats.count }} / {{ stats.total }} {{ t('项已完成', 'completed') }}</span
+        <span>{{ stats.count }} / {{ stats.total }} {{ t('courseWatch.completed') }}</span
         ><router-link
           v-if="state.role && currentStreak && !account.profile.quietStreak"
           to="/points?tab=activity"
           class="mini-streak"
           ><Icon name="fire-fill" />
-          {{ t('连续打卡 ' + currentStreak + ' 天', currentStreak + 'd streak') }}</router-link
+          {{ t('courseWatch.daysDStreak', { days: currentStreak }) }}</router-link
         ><Icon v-else name="medal" />
       </div>
       <button v-if="certificate" class="text-link earned-certificate" @click="showCertificate = true">
-        <Icon name="certificate" />{{ t('查看结业证书', 'View certificate') }}
+        <Icon name="certificate" />{{ t('courseWatch.viewCertificate') }}
       </button>
     </template>
     <div class="row lesson-kicker">
-      <span><Icon :name="kinds[current.kind].icon" /> {{ t(kinds[current.kind].label) }}</span>
-      {{ t(current.duration) }}<i class="dot" /> {{ index + 1 }} / {{ list.length }}
+      <span><Icon :name="kinds[current.kind].icon" /> {{ localize(kinds[current.kind].label) }}</span>
+      {{ localize(current.duration) }}<i class="dot" /> {{ index + 1 }} / {{ list.length }}
     </div>
-    <h1>{{ t(current.title) }}</h1>
+    <h1>{{ localize(current.title) }}</h1>
     <div v-if="current.id === 'intro'" class="course-terms">
       <span v-if="quizFor(course).enabled"
-        ><Icon name="list-checks" />{{ t('含结课测验', 'Final quiz') }}</span
+        ><Icon name="list-checks" />{{ t('courseWatch.finalQuiz') }}</span
       >
       <span v-if="certificateFor(course).enabled"
-        ><Icon name="certificate" />{{ t('结课可获证书', 'Certificate on completion') }}</span
+        ><Icon name="certificate" />{{ t('courseWatch.certificateOnCompletion') }}</span
       >
       <span v-if="state.role"
-        ><Icon name="coins" />{{ t('结课 +', 'Completion +')
+        ><Icon name="coins" />{{ t('courseWatch.completion')
         }}{{ state.editions[course.id]?.points ?? 60 }}</span
       >
     </div>
@@ -169,9 +189,9 @@ watch(
     <p v-if="required" class="finish-hint"><Icon name="lock-simple" /> {{ required }}</p>
     <div v-if="current.kind === 'quiz' && done && stats.percent < 100" class="finish-hint">
       <Icon name="check-circle" />
-      {{ t('测验已通过，完成剩余课节即可结课。', 'Quiz passed. Complete all remaining items to graduate.') }}
+      {{ t('courseWatch.quizPassedCompleteAllRemainingItemsGraduate') }}
       <router-link class="text-link" :to="link(list.find((u) => !unitDone(course, u))!.id)"
-        >{{ t('继续学习', 'Continue') }}<Icon name="arrow-right"
+        >{{ t('courseWatch.continue') }}<Icon name="arrow-right"
       /></router-link>
     </div>
     <footer class="lesson-actions">
@@ -184,11 +204,11 @@ watch(
         @click="complete"
       >
         <Icon :name="done ? 'check-circle-fill' : 'check-bold'" />{{
-          done ? t('已完成', 'Completed') : t('标记为完成', 'Mark as complete')
+          done ? t('courseWatch.markedComplete') : t('courseWatch.markAsComplete')
         }}
       </button>
       <button class="btn primary view-certificate" v-else-if="certificate" @click="showCertificate = true">
-        <Icon name="certificate" />{{ t('查看证书', 'View certificate') }}
+        <Icon name="certificate" />{{ t('courseWatch.openCertificate') }}
       </button>
       <div v-else />
       <div class="row">
@@ -196,14 +216,14 @@ watch(
           v-if="index > 0"
           class="icon-btn"
           :to="link(list[index - 1].id)"
-          :aria-label="t('上一节', 'Previous lesson')"
+          :aria-label="t('courseWatch.previousLesson')"
           ><Icon name="arrow-left"
         /></router-link>
         <router-link v-if="list[index + 1]" class="text-link" :to="link(list[index + 1].id)"
-          >{{ t('下一节', 'Next lesson') }} <Icon name="arrow-right"
+          >{{ t('courseWatch.nextLesson') }} <Icon name="arrow-right"
         /></router-link>
         <router-link v-else class="text-link" to="/courses?tab=mine"
-          >{{ t('我的学习', 'My learning') }} <Icon name="arrow-right"
+          >{{ t('common.myLearning') }} <Icon name="arrow-right"
         /></router-link>
       </div>
     </footer>
@@ -215,24 +235,24 @@ watch(
       />
       <Dialog
         v-if="discussion && thread"
-        :title="t('课节讨论区', 'Lesson discussion')"
+        :title="t('courseWatch.lessonDiscussion')"
         @close="discussion = false"
       >
         <div class="class-comments">
-          <h3>{{ t(current.title) }}</h3>
+          <h3>{{ localize(current.title) }}</h3>
           <CommentThread :item="thread" :key="thread.key" />
         </div>
       </Dialog>
-      <Dialog v-if="notes" :title="t('课程笔记', 'Course notes')" @close="notes = false">
-        <MarkdownField v-model="account.notes[key]" :label="t(current.title)" :rows="10" :max="6000" />
+      <Dialog v-if="notes" :title="t('courseWatch.courseNotes')" @close="notes = false">
+        <MarkdownField v-model="account.notes[key]" :label="localize(current.title)" :rows="10" :max="6000" />
         <p class="muted">
-          {{ t('笔记按课节自动保存在本机。', 'Notes for each lesson are saved on this device.') }}
+          {{ t('courseWatch.notesEachLessonAreSavedOnDevice') }}
         </p>
         <div class="spread" style="margin-top: 20px">
           <button class="btn soft" @click="exportNotes">
-            <Icon name="download-simple" />{{ t('导出全部笔记', 'Export all notes') }}
+            <Icon name="download-simple" />{{ t('courseWatch.exportAllNotes') }}
           </button>
-          <button class="btn" @click="notes = false">{{ t('完成', 'Done') }}</button>
+          <button class="btn" @click="notes = false">{{ t('common.done') }}</button>
         </div>
       </Dialog>
       <LabEditor

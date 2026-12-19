@@ -1,43 +1,43 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount } from 'vue'
-import { t } from '../state'
+import { ref, onBeforeUnmount } from 'vue';
+import { t } from '../locales';
 // Offline interaction only. A public client must use WebsiteCore's server-verified challenge.
 const code = ref(''),
   typed = ref(''),
   error = ref(''),
-  input = ref<HTMLInputElement>()
+  input = ref<HTMLInputElement>();
 let until = 0,
-  timer: number
-const charset = '23456789ACDEFGHJKMNPQRTUVWXY'
+  timer: number;
+const charset = '23456789ACDEFGHJKMNPQRTUVWXY';
 function refresh() {
-  const old = code.value
+  const old = code.value;
   do {
     code.value = Array.from(
       crypto.getRandomValues(new Uint8Array(4)),
       (n) => charset[n % charset.length],
-    ).join('')
-  } while (code.value === old)
-  typed.value = ''
-  error.value = ''
-  until = Date.now() + 120000
-  window.clearTimeout(timer)
+    ).join('');
+  } while (code.value === old);
+  typed.value = '';
+  error.value = '';
+  until = Date.now() + 120000;
+  window.clearTimeout(timer);
   timer = window.setTimeout(() => {
-    error.value = t('验证码已过期，请刷新。', 'Code expired. Refresh to continue.')
-  }, 120000)
+    error.value = t('auth.codeExpiredRefreshToContinue');
+  }, 120000);
 }
 function check() {
-  const expired = Date.now() >= until
-  if (!expired && code.value === typed.value.trim().toUpperCase()) return true
-  refresh()
+  const expired = Date.now() >= until;
+  if (!expired && code.value === typed.value.trim().toUpperCase()) return true;
+  refresh();
   error.value = expired
-    ? t('验证码过期，已换新。', 'Code expired. Try the new one.')
-    : t('验证码不正确，请输入新验证码。', 'Incorrect code. Enter the new one.')
-  input.value?.focus()
-  return false
+    ? t('auth.codeExpiredTryTheNewOne')
+    : t('auth.incorrectCodeEnterTheNewOne');
+  input.value?.focus();
+  return false;
 }
-defineExpose({ check, refresh })
-refresh()
-onBeforeUnmount(() => window.clearTimeout(timer))
+defineExpose({ check, refresh });
+refresh();
+onBeforeUnmount(() => window.clearTimeout(timer));
 </script>
 <template>
   <div class="code-verification">
@@ -49,21 +49,21 @@ onBeforeUnmount(() => window.clearTimeout(timer))
         maxlength="4"
         required
         autocapitalize="characters"
-        :placeholder="t('输入验证码', 'Enter code')"
-        :aria-label="t('验证码', 'Verification code')"
+        :placeholder="t('auth.enterCode')"
+        :aria-label="t('auth.verificationCode')"
       />
       <div
         class="code-text"
         role="img"
-        :aria-label="t('验证码内容 ', 'Verification characters ') + code.split('').join(' ')"
+        :aria-label="t('auth.verificationCharacters') + code.split('').join(' ')"
       >
         <span v-for="(c, i) of code" :key="i">{{ c }}</span>
       </div>
       <button
         type="button"
         class="icon-btn"
-        :aria-label="t('刷新验证码', 'New code')"
-        :title="t('换一个', 'Refresh')"
+        :aria-label="t('auth.newCode')"
+        :title="t('auth.refresh')"
         @click="refresh"
       >
         <Icon name="arrows-clockwise" />

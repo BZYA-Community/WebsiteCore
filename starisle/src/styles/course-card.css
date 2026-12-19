@@ -61,7 +61,7 @@
   min-height: 36px;
   font-size: 16px;
 }
-.save[aria-pressed='true'],
+.save[aria-pressed="true"],
 .save:hover {
   background: var(--accent);
 }

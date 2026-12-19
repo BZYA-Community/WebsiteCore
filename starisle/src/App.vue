@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { state, storageError, storageConflict, t, toast } from './state'
-import { connected } from './service/env'
-import Navigation from './components/Navigation.vue'
-import BreakReminder from './components/BreakReminder.vue'
-import PublicHeader from './components/PublicHeader.vue'
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { state, storageError, storageConflict, toast } from './store';
+import { t } from './locales';
+import { connected } from './service/env';
+import Navigation from './components/Navigation.vue';
+import BreakReminder from './components/BreakReminder.vue';
+import PublicHeader from './components/PublicHeader.vue';
 
-const route = useRoute()
-const classroom = computed(() => route.path.startsWith('/learn/'))
-const bare = computed(() => classroom.value || route.path === '/login' || route.meta.writer)
-const sidebar = computed(() => !!state.role && route.path !== '/' && !bare.value)
+const route = useRoute();
+const classroom = computed(() => route.path.startsWith('/learn/'));
+const bare = computed(
+  () => classroom.value || route.path === '/login' || route.meta.writer,
+);
+const sidebar = computed(
+  () => !!state.role && route.path !== '/' && !bare.value,
+);
 </script>
 <template>
   <div v-if="!bare" :class="{ workspace: sidebar }">
@@ -31,14 +36,8 @@ const sidebar = computed(() => !!state.role && route.path !== '/' && !bare.value
   <aside v-if="storageError" class="storage-warning" role="alert">
     {{
       storageConflict
-        ? t(
-            '其他窗口已更新记录，本页已暂停保存。请先复制未保存的内容，再刷新页面。',
-            'Changes in another window paused saving here. Copy any unsaved work, then reload this tab.',
-          )
-        : t(
-            '浏览器无法保存此预览的本地数据。关闭页面后进度可能丢失。',
-            'Local storage is unavailable. Changes may be lost when you close this page.',
-          )
+        ? t('nav.changesAnotherWindowPausedSavingHereCopy')
+        : t('nav.localStorageUnavailableChangesMayBeLost')
     }}
   </aside>
   <Transition name="toast"
@@ -102,6 +101,9 @@ const sidebar = computed(() => !!state.role && route.path !== '/' && !bare.value
 .storage-warning {
   background: #854c22;
   bottom: 0;
+}
+.writer ~ .storage-warning {
+  bottom: calc(72px + env(safe-area-inset-bottom));
 }
 .toast-enter-active,
 .toast-leave-active {

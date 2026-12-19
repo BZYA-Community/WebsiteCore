@@ -1,22 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { t } from '../state'
-import { primaryBadge } from '../data/catalog'
-const props = defineProps<{ badge?: string; expanded?: boolean }>()
-const seal = computed(() => primaryBadge(props.badge))
-const custom = computed(() => seal.value.startsWith('#'))
-const tint = computed(() => (custom.value ? seal.value.slice(0, 7) : undefined))
+import { computed } from 'vue';
+import { t } from '../locales';
+import { primaryBadge } from '../data/catalog';
+const props = defineProps<{ badge?: string; expanded?: boolean }>();
+const seal = computed(() => primaryBadge(props.badge));
+const custom = computed(() => seal.value.startsWith('#'));
+const tint = computed(() =>
+  custom.value ? seal.value.slice(0, 7) : undefined,
+);
 const label = computed(() =>
   custom.value
     ? seal.value.slice(8)
     : (
         {
-          admin: t('管理员', 'Administrator'),
-          teacher: t('老师', 'Teacher'),
-          verified: t('认证创作者', 'Verified creator'),
+          admin: t('common.administrator'),
+          teacher: t('common.teacher'),
+          verified: t('common.verifiedCreator'),
         } as Record<string, string>
       )[seal.value],
-)
+);
 </script>
 <template>
   <span

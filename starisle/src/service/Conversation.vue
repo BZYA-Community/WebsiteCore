@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { Target } from './comments'
-import { feedItem } from './publications'
-import { t } from '../state'
-import type { FeedItem } from '../data/feed'
-import CommentThread from '../components/CommentThread.vue'
-const props = defineProps<{ item: Target }>()
+import { computed } from 'vue';
+import type { Target } from './comments';
+import { feedItem } from './publications';
+import { t } from '../locales';
+import type { FeedItem } from '../data/feed';
+import CommentThread from '../components/CommentThread.vue';
+const props = defineProps<{ item: Target }>();
 const entry = computed<FeedItem>(() =>
   props.item.kind === 'course'
     ? {
         key: 'course/' + props.item.id,
         kind: 'course',
-        label: t('课程', 'Course'),
+        label: t('common.course'),
         title: '',
         body: '',
         date: '',
@@ -24,6 +24,6 @@ const entry = computed<FeedItem>(() =>
         courseId: props.item.id,
       }
     : feedItem(props.item),
-)
+);
 </script>
 <template><CommentThread :key="entry.key" :item="entry" :target="item" /></template>

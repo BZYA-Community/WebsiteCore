@@ -1,115 +1,97 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
-import { t, state, words as w, download, prefersReducedMotion } from '../state'
-import HeroHeading from '../components/HeroHeading.vue'
-import RollText from '../components/RollText.vue'
-import Sky from '../components/Sky.vue'
-import Showcase from '../components/Showcase.vue'
-const paused = ref(false)
-const main = ref<HTMLElement>()
-const academy = 'https://www.bza.edu.cn/about/'
-const junior = 'https://www.bza.edu.cn/detail/lcyemfqp268i15vg4n8526g4qaif33hw'
-const winter = 'https://www.bza.edu.cn/detail/x4w2tqlqzghw25r85eazwgcw750a29eo'
-const contact = 'https://www.bza.edu.cn/contact-us'
-const description = w(
-  '星屿是面向全球少年的 AI 社区。在这里，学生可以跟着课程学习，在讨论区提问，和同伴一起做项目。每个项目都能留下代码、论文与开发日志，供下一位同学参考。',
-  'Starisle is a global AI community for young people. Students take courses, discuss questions and work on projects together. Shared code, papers and project journals give the next student a place to start.',
-)
-const institutions = [
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+import { state, download, prefersReducedMotion } from '../store';
+import { t } from '../locales';
+import HeroHeading from '../components/HeroHeading.vue';
+import RollText from '../components/RollText.vue';
+import Sky from '../components/Sky.vue';
+import Showcase from '../components/Showcase.vue';
+const paused = ref(false);
+const main = ref<HTMLElement>();
+const academy = 'https://www.bza.edu.cn/about/';
+const junior = 'https://www.bza.edu.cn/detail/lcyemfqp268i15vg4n8526g4qaif33hw';
+const winter = 'https://www.bza.edu.cn/detail/x4w2tqlqzghw25r85eazwgcw750a29eo';
+const contact = 'https://www.bza.edu.cn/contact-us';
+const description = computed(() => t('landing.introduction'));
+const institutions = computed(() => [
   {
-    title: w('北京中关村学院', 'Beijing Zhongguancun Academy'),
-    summary: w(
-      '由教育部和北京市共建，聚焦人工智能与交叉学科。学院以科研项目组织培养，让学生在研究中与高校和产业团队合作。',
-      'Established by China’s Ministry of Education and the Beijing municipal government, the academy brings universities and industry together around research projects in AI and related fields.',
-    ),
+    title: t('landing.beijingZhongguancunAcademy'),
+    summary: t('landing.academyDescription'),
     href: academy,
-    link: w('学院简介', 'Academy overview'),
+    link: t('landing.academyOverview'),
   },
   {
-    title: w('北京少年人工智能学院（海淀）', 'Beijing Youth AI Academy (Haidian)'),
-    summary: w(
-      '由北京中关村学院与海淀区教委合作成立。通过体验营、实战工作坊和研究项目，中学生有机会在实践中探索自己关心的问题。',
-      'A collaboration between Beijing Zhongguancun Academy and Haidian’s education commission. Students explore questions of their own through camps, workshops and research projects.',
-    ),
+    title: t('landing.youthAcademyName'),
+    summary: t('landing.youthAcademyDescription'),
     href: junior,
-    link: w('了解少年 AI 体验营', 'Explore the youth camp'),
+    link: t('landing.youthCamp'),
   },
-]
-const news = [
+]);
+const news = computed(() => [
   {
     date: '2026-02-13',
-    title: w(
-      'AI 少年营里，学生用三周时间挑战九个科研项目',
-      'Nine research projects in three weeks at the winter AI camp',
-    ),
+    title: t('landing.researchNews'),
     href: winter,
   },
   {
     date: '2025-08-12',
-    title: w(
-      '北京 23 所学校的 152 名学生参加少年 AI 体验营',
-      '152 students from 23 Beijing schools join the first youth AI camp',
-    ),
+    title: t('landing.educationNews'),
     href: junior,
   },
-]
-const connections = [
+]);
+const connections = computed(() => [
   {
     id: 'enterprise',
     icon: 'buildings',
-    title: w('企业合作', 'Companies'),
-    summary: w(
-      '开放一个真实的技术问题，提供模型调用额度，或请工程师与学生一起评审原型。',
-      'Share a technical challenge, contribute API credits or invite engineers to review student prototypes.',
-    ),
-    cta: w('洽谈企业合作', 'Discuss a company partnership'),
+    title: t('nav.companies'),
+    summary: t('landing.companiesDescription'),
+    cta: t('landing.partnerCompany'),
   },
   {
     id: 'schools',
     icon: 'graduation-cap',
-    title: w('学校合作', 'Schools'),
-    summary: w(
-      '为社团选一门入门课，和教师共建实践项目，或组织一次跨校的作品展示。',
-      'Choose a course for a school club, develop a project with teachers or organize a showcase across schools.',
-    ),
-    cta: w('洽谈学校合作', 'Discuss a school partnership'),
+    title: t('nav.schools'),
+    summary: t('landing.schoolsDescription'),
+    cta: t('landing.partnerSchool'),
   },
-]
-const resources = [
-  { path: '/courses', name: w('课程', 'Courses') },
-  { path: '/projects', name: w('项目', 'Projects') },
-  { path: '/programs', name: w('活动', 'Programs') },
-  { path: '/columns', name: w('专栏', 'Stories') },
-]
+]);
+const resources = computed(() => [
+  { path: '/courses', name: t('common.courses') },
+  { path: '/projects', name: t('landing.projects') },
+  { path: '/programs', name: t('common.programs') },
+  { path: '/columns', name: t('landing.stories') },
+]);
 function pressKit() {
   const sections = [
     'Starisle · 星屿',
-    t(description),
-    ...institutions.map((x) => [t(x.title), t(x.summary), x.href].join('\n')),
-    t('学院公开报道', 'Public announcements'),
-    ...news.map((x) => [x.date + '  ' + t(x.title), x.href].join('\n')),
-    t('北京中关村学院联系页面', 'Beijing Zhongguancun Academy contact page') + '\n' + contact,
-  ]
-  download('Starisle-' + state.lang + '.txt', sections.join('\n\n'))
+    description.value,
+    ...institutions.value.map((x) => [x.title, x.summary, x.href].join('\n')),
+    t('landing.publicAnnouncements'),
+    ...news.value.map((x) => [x.date + '  ' + x.title, x.href].join('\n')),
+    t('landing.beijingZhongguancunAcademyContactPage') + '\n' + contact,
+  ];
+  download('Starisle-' + state.lang + '.txt', sections.join('\n\n'));
 }
 const reveal = new IntersectionObserver(
   (entries) => {
     for (const e of entries)
       if (e.isIntersecting) {
-        e.target.classList.add('shown')
-        reveal.unobserve(e.target)
+        e.target.classList.add('shown');
+        reveal.unobserve(e.target);
       }
   },
   { rootMargin: '0px 0px 70px', threshold: 0.04 },
-)
+);
 onMounted(() => {
   if (!prefersReducedMotion())
-    main.value?.querySelectorAll('.public-section,.contact-line').forEach((el) => {
-      el.classList.add('reveal')
-      reveal.observe(el)
-    })
-})
-onBeforeUnmount(() => reveal.disconnect())
+    main.value
+      ?.querySelectorAll('.public-section,.contact-line')
+      .forEach((el) => {
+        el.classList.add('reveal');
+        reveal.observe(el);
+      });
+});
+onBeforeUnmount(() => reveal.disconnect());
 </script>
 <template>
   <div ref="main" class="landing" :class="{ paused: paused || !state.motion }">
@@ -118,22 +100,19 @@ onBeforeUnmount(() => reveal.disconnect())
         <Sky :paused="paused || !state.motion" />
         <div class="sky-text">
           <div class="mission">
-            {{ t('面向全球少年的 AI 社区', 'A global AI community for young people') }}
+            {{ t('common.globalAiCommunityYoungPeople') }}
           </div>
           <HeroHeading :paused="paused || !state.motion" />
           <p>
             {{
-              t(
-                '从第一节 AI 课到第一次公开展示，在星屿找到课程、工具和队友。',
-                'Find courses, tools and teammates to go from a first lesson to a public demo.',
-              )
+              t('landing.findCoursesToolsAndTeammatesGoFrom')
             }}
           </p>
         </div>
         <button
           v-if="state.motion"
           class="pause-sky icon-btn"
-          :aria-label="paused ? t('播放动效', 'Play motion') : t('暂停动效', 'Pause motion')"
+          :aria-label="paused ? t('landing.playMotion') : t('landing.pauseMotion')"
           :aria-pressed="paused"
           @click="paused = !paused"
         >
@@ -145,23 +124,23 @@ onBeforeUnmount(() => reveal.disconnect())
     <div class="inside">
       <section class="public-section intro" id="about">
         <div>
-          <span class="kicker">{{ t('关于星屿', 'About Starisle') }}</span>
-          <h2>{{ t('一个想法，可以被很多人接着做。', 'One idea can become a shared project.') }}</h2>
+          <span class="kicker">{{ t('landing.aboutStarisle') }}</span>
+          <h2>{{ t('landing.oneIdeaCanBecomeSharedProject') }}</h2>
         </div>
         <div>
-          <p>{{ t(description) }}</p>
-          <nav class="resource-strip" :aria-label="t('社区资源', 'Community resources')">
+          <p>{{ description }}</p>
+          <nav class="resource-strip" :aria-label="t('landing.communityResources')">
             <router-link v-for="(x, i) of resources" :key="x.path" :style="{ '--index': i }" :to="x.path"
-              ><RollText :text="t(x.name)" /><Icon name="arrow-up-right"
+              ><RollText :text="x.name" /><Icon name="arrow-up-right"
             /></router-link>
           </nav>
         </div>
       </section>
       <section id="academies" class="public-section academies">
-        <h2>{{ t('学院介绍', 'Academies') }}</h2>
+        <h2>{{ t('common.academies') }}</h2>
         <article v-for="(school, i) of institutions" :key="school.href" :style="{ '--index': i }">
           <div class="school-heading">
-            <h3>{{ t(school.title) }}</h3>
+            <h3>{{ school.title }}</h3>
             <img v-if="i === 0" src="../brand/bza.png" class="school-logo bza" alt="" loading="lazy" />
             <img
               v-else
@@ -172,9 +151,9 @@ onBeforeUnmount(() => reveal.disconnect())
             />
           </div>
           <div>
-            <p>{{ t(school.summary) }}</p>
+            <p>{{ school.summary }}</p>
             <a :href="school.href" class="text-link" target="_blank" rel="noopener noreferrer"
-              >{{ t(school.link) }} <Icon name="arrow-up-right"
+              >{{ school.link }} <Icon name="arrow-up-right"
             /></a>
           </div>
         </article>
@@ -183,15 +162,15 @@ onBeforeUnmount(() => reveal.disconnect())
     </div>
     <section class="public-section partners">
       <div class="inside">
-        <span class="kicker">{{ t('合作', 'Partnerships') }}</span>
-        <h2>{{ t('给少年一个解决真实问题的机会。', 'Bring real questions into the classroom.') }}</h2>
+        <span class="kicker">{{ t('common.partnerships') }}</span>
+        <h2>{{ t('landing.bringRealQuestionsIntoTheClassroom') }}</h2>
         <div class="partner-types">
           <article v-for="(x, i) of connections" :key="x.id" :style="{ '--index': i }" :id="x.id">
             <Icon :name="x.icon" />
-            <h3>{{ t(x.title) }}</h3>
-            <p>{{ t(x.summary) }}</p>
+            <h3>{{ x.title }}</h3>
+            <p>{{ x.summary }}</p>
             <router-link to="/#contact" class="text-link"
-              >{{ t(x.cta) }} <Icon name="arrow-right"
+              >{{ x.cta }} <Icon name="arrow-right"
             /></router-link>
           </article>
         </div>
@@ -199,17 +178,14 @@ onBeforeUnmount(() => reveal.disconnect())
     </section>
     <section class="public-section inside press" id="media">
       <div>
-        <h2>{{ t('媒体中心', 'Press') }}</h2>
+        <h2>{{ t('common.press') }}</h2>
         <p>
           {{
-            t(
-              '下载社区介绍、学院资料及报道原文链接。',
-              'Download an overview of Starisle and the academies with links to source material.',
-            )
+            t('landing.downloadOverviewStarisleAndAcademiesWithLinks')
           }}
         </p>
         <button class="btn border" @click="pressKit">
-          <Icon name="download-simple" />{{ t('下载媒体资料', 'Download press brief') }}
+          <Icon name="download-simple" />{{ t('landing.downloadPressBrief') }}
         </button>
       </div>
       <div>
@@ -221,8 +197,8 @@ onBeforeUnmount(() => reveal.disconnect())
           target="_blank"
           rel="noopener noreferrer"
         >
-          <small>{{ t('北京中关村学院', 'Beijing Zhongguancun Academy') }}　·　{{ x.date }}</small>
-          <strong>{{ t(x.title) }}<Icon name="arrow-up-right" /></strong>
+          <small>{{ t('landing.beijingZhongguancunAcademy') }}　·　{{ x.date }}</small>
+          <strong>{{ x.title }}<Icon name="arrow-up-right" /></strong>
         </a>
       </div>
     </section>
@@ -230,29 +206,26 @@ onBeforeUnmount(() => reveal.disconnect())
       <div class="inside">
         <section class="contact-line">
           <div>
-            <h2>{{ t('联系我们', 'Contact') }}</h2>
+            <h2>{{ t('common.contact') }}</h2>
             <p>
               {{
-                t(
-                  '合作意向和媒体采访需求，可通过北京中关村学院官网留言。',
-                  'For partnerships and press enquiries, leave a message through the academy’s website.',
-                )
+                t('landing.partnershipsAndPressEnquiriesLeaveMessageThrough')
               }}
             </p>
           </div>
           <a class="btn" :href="contact" target="_blank" rel="noopener noreferrer"
-            >{{ t('前往学院联系页面', 'Contact the academy') }} <Icon name="arrow-up-right"
+            >{{ t('landing.contactTheAcademy') }} <Icon name="arrow-up-right"
           /></a>
         </section>
         <div class="footer-line">
           <Brand />
-          <router-link to="/#about">{{ t('关于星屿', 'About') }}</router-link>
-          <router-link to="/#academies">{{ t('学院介绍', 'Academies') }}</router-link>
-          <router-link to="/#media">{{ t('媒体中心', 'Press') }}</router-link>
-          <router-link to="/agreement">{{ t('用户协议', 'Terms') }}</router-link>
-          <router-link to="/agreement?tab=privacy">{{ t('隐私说明', 'Privacy') }}</router-link>
-          <router-link to="/agreement?tab=youth">{{ t('未成年人保护', 'Youth protection') }}</router-link>
-          <router-link to="/">{{ t('回到顶部', 'Back to top') }} <Icon name="arrow-up" /></router-link>
+          <router-link to="/#about">{{ t('common.about') }}</router-link>
+          <router-link to="/#academies">{{ t('common.academies') }}</router-link>
+          <router-link to="/#media">{{ t('common.press') }}</router-link>
+          <router-link to="/agreement">{{ t('landing.userAgreement') }}</router-link>
+          <router-link to="/agreement?tab=privacy">{{ t('landing.privacy') }}</router-link>
+          <router-link to="/agreement?tab=youth">{{ t('landing.youthProtection') }}</router-link>
+          <router-link to="/">{{ t('landing.backToTop') }} <Icon name="arrow-up" /></router-link>
         </div>
       </div>
     </footer>

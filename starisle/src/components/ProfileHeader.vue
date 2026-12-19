@@ -1,54 +1,59 @@
 <script setup lang="ts">
-import ReportActions from '../service/ReportActions.vue'
-import type { PublicProfile } from '../service/profile'
-import { wallet } from '../service/client'
-import { sameOriginMedia } from '../service/env'
-import { computed } from 'vue'
-import { state, t, type Role } from '../state'
-import { handleFor, linksFor, portfolio } from '../data/profile'
-import { localPerson } from '../data/people'
-import { balance, tiers, trophies } from '../data/points'
-import Badge from './Badge.vue'
+import ReportActions from '../service/ReportActions.vue';
+import type { PublicProfile } from '../service/profile';
+import { wallet } from '../service/client';
+import { sameOriginMedia } from '../service/env';
+import { computed } from 'vue';
+import { state, type Role, localize } from '../store';
+import { t } from '../locales';
+import { handleFor, linksFor, portfolio } from '../data/profile';
+import { localPerson } from '../data/people';
+import { balance, tiers, trophies } from '../data/points';
+import Badge from './Badge.vue';
 const props = defineProps<{
-  role: Role
-  visitor: boolean
-  live?: PublicProfile
-  items?: ReturnType<typeof portfolio>
-}>()
-const person = computed(() => props.live?.person ?? localPerson(props.role))
-const user = computed(() => state[props.role])
+  role: Role;
+  visitor: boolean;
+  live?: PublicProfile;
+  items?: ReturnType<typeof portfolio>;
+}>();
+const person = computed(() => props.live?.person ?? localPerson(props.role));
+const user = computed(() => state[props.role]);
 const profile = computed(() => {
-  if (!props.live) return user.value.profile
-  const { cover, ...data } = props.live.data.about
+  if (!props.live) return user.value.profile;
+  const { cover: _cover, ...data } = props.live.data.about;
   return {
     ...data,
     ...props.live.data.visibility,
     cover: undefined,
     quietStreak: !props.visitor && user.value.profile.quietStreak,
-  }
-})
+  };
+});
 const banner = computed(() =>
   props.live
     ? sameOriginMedia(props.live.data.about.cover)
     : profile.value.cover
       ? 'upload:' + profile.value.cover.id
       : '',
-)
-const links = computed(() => linksFor(profile.value))
+);
+const links = computed(() => linksFor(profile.value));
 const featured = computed(() =>
-  (props.items ?? portfolio(props.role)).find((x) => x.path === profile.value.pin),
-)
+  (props.items ?? portfolio(props.role)).find(
+    (x) => x.path === profile.value.pin,
+  ),
+);
 const level = computed(() =>
   props.live
     ? Math.max(
         0,
         Math.min(
           tiers.length - 1,
-          (props.visitor ? props.live.data.level || 1 : wallet.value?.level || 1) - 1,
+          (props.visitor
+            ? props.live.data.level || 1
+            : wallet.value?.level || 1) - 1,
         ),
       )
     : tiers.filter((l) => l.min <= user.value.levelRecord).length - 1,
-)
+);
 const award = computed(() =>
   trophies
     .filter(
@@ -61,16 +66,16 @@ const award = computed(() =>
           : user.value.streakRecord),
     )
     .at(-1),
-)
+);
 const info = computed(() =>
   [
-    [t('兴趣方向', 'Interests'), profile.value.interests?.join(' · ')],
-    [t('技能与工具', 'Skills & tools'), profile.value.skills?.join(' · ')],
-    [t('正在学习', 'Learning'), profile.value.learning],
-    [t('希望合作', 'Collaboration'), profile.value.collaboration],
-    [t('交流语言', 'Languages'), profile.value.language],
+    [t('common.interests'), profile.value.interests?.join(' · ')],
+    [t('common.skillsTools'), profile.value.skills?.join(' · ')],
+    [t('user.learning'), profile.value.learning],
+    [t('user.collaboration'), profile.value.collaboration],
+    [t('common.languages'), profile.value.language],
   ].filter((row) => row[1]),
-)
+);
 </script>
 <template>
   <div class="profile-header" :class="{ covered: banner }">
@@ -82,20 +87,20 @@ const info = computed(() =>
         <p v-if="live" class="muted username">@{{ live.handle }}</p>
         <p v-else class="muted username">
           @{{ handleFor(role) }} ·
-          {{ role === 'admin' ? t('课程管理员', 'Course administrator') : t('学生', 'Student') }}
+          {{ role === 'admin' ? t('user.courseAdministrator') : t('common.student') }}
         </p>
         <div class="profile-balance" v-if="!live || (visitor ? live.data.level || live.data.trophy : wallet)">
           <span
             class="points-rank"
             :style="{ color: tiers[level].color }"
             v-if="!visitor || profile.showLevel"
-            ><Icon name="medal-fill" /> Lv.{{ level + 1 }} {{ t(tiers[level].name) }}</span
+            ><Icon name="medal-fill" /> Lv.{{ level + 1 }} {{ localize(tiers[level].name) }}</span
           >
           <router-link to="/points" v-if="!visitor"
-            >{{ live ? wallet?.balance : balance }} {{ t('积分', 'points') }} <Icon name="caret-right"
+            >{{ live ? wallet?.balance : balance }} {{ t('common.points') }} <Icon name="caret-right"
           /></router-link>
           <span class="trophy-mark" v-if="award && (visitor ? profile.showStreak : !profile.quietStreak)"
-            ><Icon name="trophy-fill" /> {{ t(award.title) }}</span
+            ><Icon name="trophy-fill" /> {{ localize(award.title) }}</span
           >
         </div>
       </div>
@@ -105,7 +110,7 @@ const info = computed(() =>
       <p class="status" v-if="profile.status"><Icon name="smiley" /> {{ profile.status }}</p>
       <p v-if="live ? live.data.about.bio : user.bio">{{ live ? live.data.about.bio : user.bio }}</p>
       <p class="muted" v-if="!visitor && live?.data.pending">
-        {{ t('新资料审核中，主页仍展示上个版本。', 'New profile details are under review.') }}
+        {{ t('user.newProfileDetailsAreUnderReview') }}
       </p>
       <dl v-if="info.length">
         <template v-for="[key, value] of info" :key="key"
@@ -115,7 +120,7 @@ const info = computed(() =>
       </dl>
       <div class="personal-links" v-if="links.length && (!visitor || profile.showLinks)">
         <span v-if="!visitor && !profile.showLinks"
-          ><Icon name="lock-simple" /> {{ t('仅自己可见', 'Private') }}</span
+          ><Icon name="lock-simple" /> {{ t('user.private') }}</span
         >
         <a
           v-for="link in links"
@@ -129,7 +134,7 @@ const info = computed(() =>
     </div>
   </div>
   <router-link class="featured" :to="featured.path" v-if="featured">
-    <span><Icon name="push-pin-fill" /> {{ t('置顶', 'Pinned') }}</span>
+    <span><Icon name="push-pin-fill" /> {{ t('user.pinned') }}</span>
     <strong>{{ featured.title }}</strong
     ><Icon name="arrow-up-right" />
   </router-link>

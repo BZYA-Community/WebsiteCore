@@ -1,52 +1,78 @@
 <script setup lang="ts">
-import { computed, ref, watchPostEffect } from 'vue'
-import { useRoute } from 'vue-router'
-import { can, identity, me } from '../service/client'
-import { supportsOps } from '../service/operations'
-import { t } from '../state'
-import Access from '../service/Access.vue'
-import PolicyGroups from '../service/PolicyGroups.vue'
-import LabelManager from '../service/LabelManager.vue'
-import RewardCatalog from '../service/RewardCatalog.vue'
-import { canManageCourses } from '../service/library'
+import { computed, ref, watchPostEffect } from 'vue';
+import { useRoute } from 'vue-router';
+import { can, identity, me } from '../service/client';
+import { supportsOps } from '../service/operations';
+import { t } from '../locales';
+import Access from '../service/Access.vue';
+import PolicyGroups from '../service/PolicyGroups.vue';
+import LabelManager from '../service/LabelManager.vue';
+import RewardCatalog from '../service/RewardCatalog.vue';
+import { canManageCourses } from '../service/library';
 
-const route = useRoute()
+const route = useRoute();
 const tabs = computed(() =>
   [
-    { id: 'courses', label: t('课程', 'Courses'), allow: canManageCourses.value },
-    { id: 'programs', label: t('活动', 'Programs'), allow: can('content.manage') },
+    {
+      id: 'courses',
+      label: t('common.courses'),
+      allow: canManageCourses.value,
+    },
+    {
+      id: 'programs',
+      label: t('common.programs'),
+      allow: can('content.manage'),
+    },
     {
       id: 'labels',
-      label: t('分类与标签', 'Categories & tags'),
+      label: t('identity.categoriesTags'),
       allow: supportsOps.value && can('taxonomy.manage'),
     },
-    { id: 'rewards', label: t('积分兑换', 'Rewards'), allow: supportsOps.value && can('rewards.manage') },
-    { id: 'groups', label: t('权限组', 'Groups'), allow: can('identity.manage') },
+    {
+      id: 'rewards',
+      label: t('identity.rewards'),
+      allow: supportsOps.value && can('rewards.manage'),
+    },
+    {
+      id: 'groups',
+      label: t('identity.groups'),
+      allow: can('identity.manage'),
+    },
     {
       id: 'access',
-      label: t('成员权限', 'Member access'),
+      label: t('identity.memberAccess'),
       allow: can('identity.manage') || can('user.manage'),
     },
   ].filter((i) => i.allow),
-)
-const tab = computed(() => tabs.value.find((i) => i.id === route.query.tab)?.id || tabs.value[0]?.id)
-const navigation = ref<HTMLElement>()
+);
+const tab = computed(
+  () =>
+    tabs.value.find((i) => i.id === route.query.tab)?.id || tabs.value[0]?.id,
+);
+const navigation = ref<HTMLElement>();
 watchPostEffect(() => {
-  const active = navigation.value?.querySelector<HTMLElement>('[aria-current="page"]')
-  if (tab.value && active && navigation.value && navigation.value.scrollWidth > navigation.value.clientWidth)
-    active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-})
+  const active = navigation.value?.querySelector<HTMLElement>(
+    '[aria-current="page"]',
+  );
+  if (
+    tab.value &&
+    active &&
+    navigation.value &&
+    navigation.value.scrollWidth > navigation.value.clientWidth
+  )
+    active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+});
 </script>
 <template>
   <section class="content management">
     <header class="page-head">
-      <h1>{{ t('管理', 'Manage') }}</h1>
+      <h1>{{ t('common.manage') }}</h1>
       <router-link class="row managed-identity" to="/settings?tab=account"
-        ><Icon name="shield-check" />{{ identity.user?.is_operator ? t('运维账号', 'Operator') : me.name
+        ><Icon name="shield-check" />{{ identity.user?.is_operator ? t('identity.operator') : me.name
         }}<Icon name="caret-right"
       /></router-link>
     </header>
-    <nav ref="navigation" class="menu-tabs" :aria-label="t('管理功能', 'Tools')">
+    <nav ref="navigation" class="menu-tabs" :aria-label="t('identity.tools')">
       <router-link
         v-for="v of tabs"
         :key="v.id"
@@ -62,27 +88,21 @@ watchPostEffect(() => {
           <div>
             <h2>
               {{
-                can('course.manage') ? t('课程管理', 'Course management') : t('我教授的课程', 'My courses')
+                can('course.manage') ? t('identity.courseManagement') : t('identity.myCourses')
               }}
             </h2>
             <p>
               {{
                 can('course.upload')
-                  ? t(
-                      '为课节上传视频、文件，调整顺序。测验和证书均为可选项。',
-                      'Add videos and files, then arrange lessons. Quizzes and certificates are optional.',
-                    )
-                  : t(
-                      '可编辑课程和编排课节。上传新文件需另行授权。',
-                      'Edit lessons and their order. Uploading new files requires a separate grant.',
-                    )
+                  ? t('identity.addVideosAndFilesThenArrangeLessons')
+                  : t('identity.editLessonsAndTheirOrderUploadingNew')
               }}
             </p>
           </div>
           <div class="actions">
-            <router-link class="btn border" to="/studio">{{ t('编排课程', 'Edit courses') }}</router-link
+            <router-link class="btn border" to="/studio">{{ t('identity.editCourses') }}</router-link
             ><router-link class="btn primary" to="/studio/new"
-              ><Icon name="plus" />{{ t('新建课程', 'New course') }}</router-link
+              ><Icon name="plus" />{{ t('common.newCourse') }}</router-link
             >
           </div>
         </div>
@@ -90,20 +110,17 @@ watchPostEffect(() => {
       </template>
       <div class="manager-intro spread" v-else-if="tab === 'programs'">
         <div>
-          <h2>{{ t('活动管理', 'Programs') }}</h2>
+          <h2>{{ t('identity.programs') }}</h2>
           <p>
             {{
-              t(
-                '设置活动时间、地点和参与积分，在报名名单里确认出席。',
-                'Set dates, location and points. Confirm attendance in the roster.',
-              )
+              t('identity.setDatesLocationAndPointsConfirmAttendance')
             }}
           </p>
         </div>
         <div class="actions">
-          <router-link to="/programs" class="btn border">{{ t('管理活动', 'View programs') }}</router-link
+          <router-link to="/programs" class="btn border">{{ t('identity.viewPrograms') }}</router-link
           ><router-link class="btn primary" to="/programs/new"
-            ><Icon name="plus" />{{ t('发布活动', 'New program') }}</router-link
+            ><Icon name="plus" />{{ t('identity.newProgram') }}</router-link
           >
         </div>
       </div>

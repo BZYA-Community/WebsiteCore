@@ -1,6 +1,6 @@
 <script setup lang="ts">
-defineProps<{ label: string; help?: string; disabled?: boolean }>()
-const model = defineModel<boolean>()
+defineProps<{ label: string; help?: string; disabled?: boolean }>();
+const model = defineModel<boolean>();
 </script>
 <template>
   <div class="setting-row spread">

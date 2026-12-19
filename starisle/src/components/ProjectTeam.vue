@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { t, notify, type AuthorRole, state } from '../state'
+import { computed, onMounted, ref } from 'vue';
+import { notify, type AuthorRole, state } from '../store';
+import { t } from '../locales';
 import {
   self,
   team,
@@ -10,61 +11,77 @@ import {
   authorRoles,
   type Credit,
   type Act,
-} from '../data/collaboration'
-import { connected } from '../service/env'
-import { can, problem } from '../service/client'
-import Badge from './Badge.vue'
-import CollaboratorSearch from './CollaboratorSearch.vue'
-const props = defineProps<{ projectId: number | string; ownerId: number; credits: Credit[] }>()
-const emit = defineEmits<{ reload: [] }>()
+} from '../data/collaboration';
+import { connected } from '../service/env';
+import { can, problem } from '../service/client';
+import Badge from './Badge.vue';
+import CollaboratorSearch from './CollaboratorSearch.vue';
+const props = defineProps<{
+  projectId: number | string;
+  ownerId: number;
+  credits: Credit[];
+}>();
+const emit = defineEmits<{ reload: [] }>();
 const busy = ref(false),
   editing = ref(false),
-  confirm = ref(0)
+  confirm = ref(0);
 const mine = computed(
   () =>
     self.value.id === props.ownerId &&
     !!state.role &&
     (!connected || can('post.create', 'community.interact')),
-)
+);
 const rows = computed(() =>
-  props.credits.filter(item=>authorRoles.includes(item.role))
+  props.credits
+    .filter((item) => authorRoles.includes(item.role))
     .sort((a, b) => authorRoles.indexOf(a.role) - authorRoles.indexOf(b.role)),
-)
-const own = computed(() => rows.value.find((i) => i.person.id === self.value.id))
-const invites = computed(() => team.value.invitations.filter((row) => row.project_id === props.projectId))
+);
+const own = computed(() =>
+  rows.value.find((i) => i.person.id === self.value.id),
+);
+const invites = computed(() =>
+  team.value.invitations.filter((row) => row.project_id === props.projectId),
+);
 const taken = computed(() => [
   ...rows.value.map((i) => i.person.id),
   ...invites.value.map((i) => i.person.id),
-])
-const reserved = computed(() => [...rows.value.map((i) => i.role), ...invites.value.map((i) => i.role)])
+]);
+const reserved = computed(() => [
+  ...rows.value.map((i) => i.role),
+  ...invites.value.map((i) => i.role),
+]);
 async function act(action: Act, user_id = 0, role?: AuthorRole, invite_id = 0) {
-  if (busy.value) return
-  busy.value = true
-  confirm.value = 0
+  if (busy.value) return;
+  busy.value = true;
+  confirm.value = 0;
   try {
-    await changeTeam(props.projectId, action, invite_id, user_id, role)
-    emit('reload')
-    notify(action === 'invite' ? t('已发送署名邀请', 'Invitation sent') : t('署名已更新', 'Credits updated'))
+    await changeTeam(props.projectId, action, invite_id, user_id, role);
+    emit('reload');
+    notify(
+      action === 'invite'
+        ? t('project.invitationSent')
+        : t('project.creditsUpdated'),
+    );
   } catch (e) {
-    notify(problem(e))
+    notify(problem(e));
   } finally {
-    busy.value = false
+    busy.value = false;
   }
 }
 function toggleEdit() {
-  editing.value = !editing.value
-  confirm.value = 0
+  editing.value = !editing.value;
+  confirm.value = 0;
 }
 onMounted(() => {
-  if (state.role) refreshTeam().catch((e) => notify(problem(e)))
-})
+  if (state.role) refreshTeam().catch((e) => notify(problem(e)));
+});
 </script>
 <template>
   <section class="work-credits">
     <div class="spread">
-      <h3>{{ t('团队署名', 'Contributors') }}</h3>
+      <h3>{{ t('project.contributors') }}</h3>
       <button v-if="mine || own" class="text-link edit-credits" @click="toggleEdit">
-        {{ editing ? t('完成', 'Done') : mine ? t('管理', 'Manage') : t('编辑', 'Edit') }}
+        {{ editing ? t('common.done') : mine ? t('common.manage') : t('common.edit') }}
       </button>
     </div>
     <div class="credit-lines">
@@ -83,7 +100,7 @@ onMounted(() => {
             :disabled="busy"
             @click="confirm = m.person.id"
           >
-            {{ mine ? t('移除', 'Remove') : t('退出', 'Leave') }}
+            {{ mine ? t('common.remove') : t('project.leave') }}
           </button>
           <button
             class="text-link confirm-remove"
@@ -91,14 +108,14 @@ onMounted(() => {
             :disabled="busy"
             @click="act(mine ? 'remove' : 'leave', m.person.id)"
           >
-            {{ t('确认', 'Confirm') }}
+            {{ t('common.confirm') }}
           </button>
         </template>
       </div>
     </div>
     <template v-if="editing && mine">
       <label v-if="own" class="spread owner-role"
-        >{{ t('我的署名', 'My credit')
+        >{{ t('common.myCredit')
         }}<select
           :value="own.role"
           :disabled="busy"
@@ -115,9 +132,9 @@ onMounted(() => {
       >
       <div v-for="v of invites" :key="v.id" class="credit-line waiting">
         <PersonLink :id="v.person.id">{{ v.person.name }}</PersonLink
-        ><small>{{ creditName(v.role) }} · {{ t('待确认', 'Pending') }}</small
+        ><small>{{ creditName(v.role) }} · {{ t('project.pending') }}</small
         ><button class="text-link" @click="act('withdraw', 0, undefined, v.id)" :disabled="busy">
-          {{ t('撤销', 'Withdraw') }}
+          {{ t('project.withdraw') }}
         </button>
       </div>
       <CollaboratorSearch
@@ -128,7 +145,7 @@ onMounted(() => {
       />
     </template>
     <router-link to="/messages?tab=invites" v-if="invites.some((i) => i.incoming)" class="text-link"
-      >{{ t('查看署名邀请', 'View invitation') }}<Icon name="arrow-right"
+      >{{ t('project.viewInvitation') }}<Icon name="arrow-right"
     /></router-link>
   </section>
 </template>

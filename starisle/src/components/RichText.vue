@@ -1,50 +1,61 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
-import { t, type StoryAsset } from '../state'
-import { readAsset } from '../data/attachments'
-import { renderMarkdown, type RenderedFile } from '../data/markdown'
-import {sameOriginMedia} from '../service/env'
-const props = defineProps<{ body: string; assets?: StoryAsset[];images?:{slot:number;url:string}[] }>()
-const images=computed(()=>Object.fromEntries((props.images||[]).map(i=>[i.slot,sameOriginMedia(i.url)])))
-const media = shallowRef<Record<number, RenderedFile>>({})
-const missing = shallowRef(false)
+import { computed, shallowRef, watch } from 'vue';
+import { type StoryAsset } from '../store';
+import { t } from '../locales';
+import { readAsset } from '../data/attachments';
+import { renderMarkdown, type RenderedFile } from '../data/markdown';
+import { sameOriginMedia } from '../service/env';
+const props = defineProps<{
+  body: string;
+  assets?: StoryAsset[];
+  images?: { slot: number; url: string }[];
+}>();
+const images = computed(() =>
+  Object.fromEntries(
+    (props.images || []).map((i) => [i.slot, sameOriginMedia(i.url)]),
+  ),
+);
+const media = shallowRef<Record<number, RenderedFile>>({});
+const missing = shallowRef(false);
 watch(
   () => props.assets,
   async (assets, _, cleanup) => {
     if (!assets?.length) {
-      media.value = {}
-      missing.value = false
-      return
+      media.value = {};
+      missing.value = false;
+      return;
     }
-    const urls: string[] = []
-    let alive = true
+    const urls: string[] = [];
+    let alive = true;
     cleanup(() => {
-      alive = false
-      urls.forEach((url) => URL.revokeObjectURL(url))
-    })
-    const files: Record<number, RenderedFile> = {}
+      alive = false;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    });
+    const files: Record<number, RenderedFile> = {};
     await Promise.all(
       assets.map(async (asset) => {
-        const file = await readAsset(asset.id).catch(() => undefined)
-        if (!alive || !(file instanceof Blob)) return
-        const url = URL.createObjectURL(file)
-        urls.push(url)
-        files[asset.slot] = { ...asset, url }
+        const file = await readAsset(asset.id).catch(() => undefined);
+        if (!alive || !(file instanceof Blob)) return;
+        const url = URL.createObjectURL(file);
+        urls.push(url);
+        files[asset.slot] = { ...asset, url };
       }),
-    )
+    );
     if (alive) {
-      media.value = files
-      missing.value = Object.keys(files).length < assets.length
+      media.value = files;
+      missing.value = Object.keys(files).length < assets.length;
     }
   },
   { immediate: true },
-)
-const html = computed(() => renderMarkdown(props.body, media.value,images.value))
+);
+const html = computed(() =>
+  renderMarkdown(props.body, media.value, images.value),
+);
 </script>
 <template>
   <div class="rich-copy prose" v-html="html" />
   <p class="muted" v-if="missing" role="status">
-    {{ t('本机找不到部分附件。', 'Some attachments are unavailable on this device.') }}
+    {{ t('common.someAttachmentsAreUnavailableOnDevice') }}
   </p>
 </template>
 <style>

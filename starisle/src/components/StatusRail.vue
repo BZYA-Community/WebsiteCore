@@ -1,87 +1,98 @@
 <script setup lang="ts">
-import StatusFrame from './StatusFrame.vue'
-import { account, t } from '../state'
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { connected } from '../service/env'
-import { api, can, courses, me, problem } from '../service/client'
-import { scheduleItems, award, type Info } from '../service/profile'
-import type { Resume } from '../service/useDashboard'
-import type { Program } from '../data/programs'
-import { balance, bestTrophy } from '../data/points'
-import { progress, started } from '../data/courses'
-import { resumeCourse } from '../data/study'
-import ScheduleList from './ScheduleList.vue'
-import { viewer } from '../data/people'
-import Rank from './Rank.vue'
-import Badge from './Badge.vue'
-import CertificateShelf from './CertificateShelf.vue'
-import StudyStreak from './StudyStreak.vue'
-const props = defineProps<{ full?: boolean; learning?: Resume[] }>()
-const person = connected ? me : viewer
-const status = ref('')
-const events = ref<Program[]>([])
-const scheduleError = ref('')
-const signal = new AbortController()
-onBeforeUnmount(() => signal.abort())
+import StatusFrame from './StatusFrame.vue';
+import { account, localize } from '../store';
+import { t } from '../locales';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import { connected } from '../service/env';
+import { api, can, courses, me, problem } from '../service/client';
+import { scheduleItems, award, type Info } from '../service/profile';
+import type { Resume } from '../service/useDashboard';
+import type { Program } from '../data/programs';
+import { balance, bestTrophy } from '../data/points';
+import { progress, started } from '../data/courses';
+import { resumeCourse } from '../data/study';
+import ScheduleList from './ScheduleList.vue';
+import { viewer } from '../data/people';
+import Rank from './Rank.vue';
+import Badge from './Badge.vue';
+import CertificateShelf from './CertificateShelf.vue';
+import StudyStreak from './StudyStreak.vue';
+const props = defineProps<{ full?: boolean; learning?: Resume[] }>();
+const person = connected ? me : viewer;
+const status = ref('');
+const events = ref<Program[]>([]);
+const scheduleError = ref('');
+const signal = new AbortController();
+onBeforeUnmount(() => signal.abort());
 async function loadAgenda() {
-  scheduleError.value = ''
+  scheduleError.value = '';
   try {
-    events.value = await scheduleItems(signal.signal)
+    events.value = await scheduleItems(signal.signal);
   } catch (e) {
-    if (!signal.signal.aborted) scheduleError.value = problem(e)
+    if (!signal.signal.aborted) scheduleError.value = problem(e);
   }
 }
 if (connected) {
-  if (can('post.view')) void loadAgenda()
+  if (can('post.view')) void loadAgenda();
   void api<Info>('community/profile', undefined, signal.signal)
     .then((data) => {
-      status.value = data.about?.status || ''
+      status.value = data.about?.status || '';
     })
     .catch(() => {
-      status.value = ''
-    })
+      status.value = '';
+    });
 }
-const bio = computed(() => (connected ? status.value : account.value.profile.status))
+const bio = computed(() =>
+  connected ? status.value : account.value.profile.status,
+);
 const awards = computed(() =>
   connected
     ? (props.learning || [])
         .filter((c) => c.awarded_on && c.certificate)
         .map((c) => award(c, me.value.name, me.value.id))
     : undefined,
-)
+);
 const lesson = computed(() => {
   if (connected) {
-    const coursesTaken = props.learning || []
-    const active = coursesTaken.find((c) => c.passed < c.lessons || (c.has_final && !c.awarded_on))
+    const coursesTaken = props.learning || [];
+    const active = coursesTaken.find(
+      (c) => c.passed < c.lessons || (c.has_final && !c.awarded_on),
+    );
     if (active)
       return {
         started: true,
         title: active.title,
-        subtitle: active.next_title || t('结课测验', 'Final quiz'),
+        subtitle: active.next_title || t('common.finalQuiz'),
         url: '/learn/' + active.id + '/' + (active.next_id || 'final'),
-        percent: Math.round((active.passed * 100) / Math.max(1, active.lessons + Number(active.has_final))),
-      }
-    const first = courses.value.find((c) => !coursesTaken.some((r) => r.id === c.id))
+        percent: Math.round(
+          (active.passed * 100) /
+            Math.max(1, active.lessons + Number(active.has_final)),
+        ),
+      };
+    const first = courses.value.find(
+      (c) => !coursesTaken.some((r) => r.id === c.id),
+    );
     return first
       ? {
           started: false,
           title: first.title,
-          subtitle: t('进入课堂', 'Start course'),
+          subtitle: t('home.startCourse'),
           url: '/learn/' + first.id,
           percent: 0,
         }
-      : undefined
+      : undefined;
   }
-  const resume = resumeCourse.value
+  const resume = resumeCourse.value;
   if (resume.course)
     return {
       started: !!started.value.length,
-      title: t(resume.course.title),
-      subtitle: resume.unit ? t(resume.unit.title) : '',
+      title: localize(resume.course.title),
+      subtitle: resume.unit ? localize(resume.unit.title) : '',
       percent: progress(resume.course).percent,
       url: resume.url,
-    }
-})
+    };
+  return undefined;
+});
 </script>
 <template>
   <StatusFrame :full="full">
@@ -90,12 +101,12 @@ const lesson = computed(() => {
         v-else
         to="/points"
         class="text-link"
-        >{{ balance }} {{ t('积分', 'points') }}</router-link
+        >{{ balance }} {{ t('common.points') }}</router-link
       >
     </template>
     <template #overview>
       <div class="status-person">
-        <router-link to="/profile" :aria-label="t('个人主页', 'Profile')"
+        <router-link to="/profile" :aria-label="t('common.profile')"
           ><Art set="people" :index="person.avatar" :label="person.name"
         /></router-link>
         <div>
@@ -106,7 +117,7 @@ const lesson = computed(() => {
         </div>
         <router-link to="/points" class="status-balance"
           ><strong>{{ balance }}</strong
-          ><span>{{ t('积分', 'Points') }}</span></router-link
+          ><span>{{ t('home.points') }}</span></router-link
         >
       </div>
       <p v-if="bio" class="my-status">{{ bio }}</p>
@@ -115,20 +126,20 @@ const lesson = computed(() => {
         class="my-trophy"
         to="/points?tab=activity"
         v-if="bestTrophy && !account.profile.quietStreak"
-        ><Icon name="trophy-fill" />{{ t(bestTrophy.title) }} <Icon name="caret-right"
+        ><Icon name="trophy-fill" />{{ localize(bestTrophy.title) }} <Icon name="caret-right"
       /></router-link>
       <router-link v-if="full" to="/profile?tab=drafts" class="text-link to-drafts"
-        ><Icon name="folder-open" />{{ t('草稿箱', 'Drafts') }} <Icon name="caret-right"
+        ><Icon name="folder-open" />{{ t('common.drafts') }} <Icon name="caret-right"
       /></router-link>
       <router-link v-if="connected && full" class="text-link to-drafts" to="/profile?tab=submissions"
-        ><Icon name="clipboard-text" />{{ t('审核进度', 'Review status') }} <Icon name="caret-right"
+        ><Icon name="clipboard-text" />{{ t('home.reviewStatus') }} <Icon name="caret-right"
       /></router-link>
     </template>
     <template #study>
       <section v-if="lesson" class="continue-wrap">
         <div class="side-caption">
           <Icon name="graduation-cap" />{{
-            lesson.started ? t('继续学习', 'Continue learning') : t('推荐课程', 'Start learning')
+            lesson.started ? t('common.continueLearning') : t('home.startLearning')
           }}
         </div>
         <router-link class="resume" :to="lesson.url">
@@ -143,17 +154,17 @@ const lesson = computed(() => {
         </router-link>
       </section>
       <router-link v-else-if="connected && can('course.view')" class="text-link" to="/courses"
-        ><Icon name="graduation-cap" />{{ t('浏览课程', 'Browse courses') }}</router-link
+        ><Icon name="graduation-cap" />{{ t('home.browseCourses') }}</router-link
       >
       <CertificateShelf compact :records="awards" />
     </template>
     <template #schedule>
       <button v-if="scheduleError" :title="scheduleError" class="text-link" @click="loadAgenda">
-        {{ t('重新加载日程', 'Retry schedule') }}
+        {{ t('home.retrySchedule') }}
       </button>
       <ScheduleList v-else compact :entries="connected ? events : undefined" :expanded="full" />
       <router-link v-if="full" to="/programs?mine=1" class="text-link program-link"
-        ><Icon name="calendar-check" />{{ t('我参加的活动', 'My programs') }} <Icon name="arrow-right"
+        ><Icon name="calendar-check" />{{ t('home.myPrograms') }} <Icon name="arrow-right"
       /></router-link>
     </template>
   </StatusFrame>

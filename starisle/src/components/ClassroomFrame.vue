@@ -1,49 +1,53 @@
 <script setup lang="ts">
-import { watch, nextTick, onBeforeUnmount, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { en, language, t } from '../state'
-const route = useRoute()
+import { watch, nextTick, onBeforeUnmount, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import { en, language } from '../store';
+import { t } from '../locales';
+const route = useRoute();
 const props = defineProps<{
-  title: string
-  unitKey: string
-  loggedIn: boolean
-  avatar: string | number
-  name: string
-  overlay: boolean
-}>()
-const emit = defineEmits<{ notes: []; discuss: [] }>()
-const media = window.matchMedia('(max-width: 820px)')
-const compact = ref(media.matches)
-const open = ref(!compact.value)
-const main = ref<HTMLElement>()
-const sidebar = ref<HTMLElement>()
-const menu = ref<HTMLButtonElement>()
+  title: string;
+  unitKey: string;
+  loggedIn: boolean;
+  avatar: string | number;
+  name: string;
+  overlay: boolean;
+}>();
+const emit = defineEmits<{ notes: []; discuss: [] }>();
+const media = window.matchMedia('(max-width: 820px)');
+const compact = ref(media.matches);
+const open = ref(!compact.value);
+const main = ref<HTMLElement>();
+const sidebar = ref<HTMLElement>();
+const menu = ref<HTMLButtonElement>();
 function resize() {
-  compact.value = media.matches
-  open.value = !compact.value
+  compact.value = media.matches;
+  open.value = !compact.value;
 }
-media.addEventListener('change', resize)
-onBeforeUnmount(() => media.removeEventListener('change', resize))
+media.addEventListener('change', resize);
+onBeforeUnmount(() => media.removeEventListener('change', resize));
 
 function closeMenu() {
-  if (compact.value) open.value = false
+  if (compact.value) open.value = false;
 }
 watch(
   () => props.unitKey,
   async () => {
-    closeMenu()
-    await nextTick()
-    main.value?.scrollTo(0, 0)
-    sidebar.value?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' })
+    closeMenu();
+    await nextTick();
+    main.value?.scrollTo(0, 0);
+    sidebar.value
+      ?.querySelector('[aria-current="step"]')
+      ?.scrollIntoView({ block: 'nearest' });
   },
   { immediate: true },
-)
+);
 watch(open, async (value) => {
-  if (!compact.value) return
-  await nextTick()
-  if (value) sidebar.value?.querySelector<HTMLElement>('[aria-current="step"]')?.focus()
-  else menu.value?.focus()
-})
+  if (!compact.value) return;
+  await nextTick();
+  if (value)
+    sidebar.value?.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
+  else menu.value?.focus();
+});
 </script>
 <template>
   <div class="classroom" :class="{ folded: !open }" @keydown.esc="compact && !overlay && (open = false)">
@@ -53,47 +57,47 @@ watch(open, async (value) => {
           ref="menu"
           class="icon-btn"
           :aria-expanded="open"
-          :aria-label="t('课程目录', 'Course outline')"
+          :aria-label="t('courseWatch.courseOutline')"
           @click="open = !open"
         >
           <Icon name="sidebar-simple" />
         </button>
         <router-link class="text-link" to="/courses"
-          ><Icon name="arrow-left" />{{ t('返回课程', 'Courses') }}</router-link
+          ><Icon name="arrow-left" />{{ t('courseWatch.courses') }}</router-link
         >
         <span class="learn-divider" /><span class="truncate">{{ title }}</span>
       </div>
       <div class="row">
         <button class="action class-discuss" @click="emit('discuss')">
-          <Icon name="chats-circle" />{{ t('讨论区', 'Discuss') }}
+          <Icon name="chats-circle" />{{ t('courseWatch.discuss') }}
         </button>
         <button v-if="loggedIn" class="action class-notes" @click="emit('notes')">
-          <Icon name="notebook" />{{ t('笔记', 'Notes') }}
+          <Icon name="notebook" />{{ t('courseWatch.notes') }}
         </button>
-        <button class="action" @click="language" :aria-label="t('切换英文', 'Switch to Chinese')">
+        <button class="action" @click="language" :aria-label="t('common.switchToChinese')">
           <Icon name="translate" />{{ en ? '中文' : 'EN' }}
         </button>
-        <router-link v-if="loggedIn" to="/profile" :aria-label="t('个人主页', 'Profile')"
+        <router-link v-if="loggedIn" to="/profile" :aria-label="t('common.profile')"
           ><Art set="people" :index="avatar" :label="name"
         /></router-link>
         <router-link v-else class="tiny-btn" :to="{ path: '/login', query: { next: route.fullPath } }">{{
-          t('登录', 'Sign in')
+          t('common.signIn')
         }}</router-link>
       </div>
     </header>
     <div v-if="compact && open" class="scrim" @click="open = false" />
-    <aside ref="sidebar" class="lessons" :inert="!open" :aria-label="t('课程目录', 'Course outline')">
+    <aside ref="sidebar" class="lessons" :inert="!open" :aria-label="t('courseWatch.courseOutline')">
       <div class="outline-head">
         <div class="spread">
-          <span class="eyebrow">{{ t('课程目录', 'Course outline') }}</span>
-          <button v-if="compact" class="icon-btn" @click="open = false" :aria-label="t('关闭', 'Close')">
+          <span class="eyebrow">{{ t('courseWatch.courseOutline') }}</span>
+          <button v-if="compact" class="icon-btn" @click="open = false" :aria-label="t('common.close')">
             <Icon name="x" />
           </button>
         </div>
         <h2>{{ title }}</h2>
         <slot name="afterTitle" />
       </div>
-      <nav class="outline-list" :aria-label="t('课节', 'Lessons')">
+      <nav class="outline-list" :aria-label="t('courseWatch.lessons')">
         <slot name="outline" :close="closeMenu" />
       </nav>
       <div class="outline-foot"><slot name="progress" /></div>

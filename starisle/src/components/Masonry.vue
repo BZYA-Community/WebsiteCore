@@ -1,40 +1,43 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount, onMounted, onUpdated } from 'vue'
-const grid = ref<HTMLDivElement>()
+import { ref, onBeforeUnmount, onMounted, onUpdated } from 'vue';
+const grid = ref<HTMLDivElement>();
 // Preserve source/keyboard order. Each grid item spans its own measured height plus the gutter.
-const observed = new Set<HTMLElement>()
+const observed = new Set<HTMLElement>();
 function fit(element: HTMLElement, height: number) {
-  const gap = parseFloat(getComputedStyle(element).paddingBottom)
-  const span = Math.ceil((height + gap) / 3)
-  const rows = 'span ' + span
-  if (element.style.gridRowEnd !== rows) element.style.gridRowEnd = rows
+  const gap = parseFloat(getComputedStyle(element).paddingBottom);
+  const span = Math.ceil((height + gap) / 3);
+  const rows = 'span ' + span;
+  if (element.style.gridRowEnd !== rows) element.style.gridRowEnd = rows;
 }
 const ro = new ResizeObserver((changes) => {
-  for (const { target, contentRect } of changes) fit(target as HTMLElement, contentRect.height)
-})
+  for (const { target, contentRect } of changes)
+    fit(target as HTMLElement, contentRect.height);
+});
 function sync() {
-  if (!grid.value) return
+  if (!grid.value) return;
   for (const el of observed)
     if (el.parentElement !== grid.value) {
-      ro.unobserve(el)
-      observed.delete(el)
+      ro.unobserve(el);
+      observed.delete(el);
     }
   const additions = Array.from(grid.value.children).filter(
     (el) => !observed.has(el as HTMLElement),
-  ) as HTMLElement[]
-  const heights = additions.map((el) => el.offsetHeight - parseFloat(getComputedStyle(el).paddingBottom))
+  ) as HTMLElement[];
+  const heights = additions.map(
+    (el) => el.offsetHeight - parseFloat(getComputedStyle(el).paddingBottom),
+  );
   additions.forEach((el, i) => {
-    fit(el, heights[i])
-    ro.observe(el)
-    observed.add(el)
-  })
+    fit(el, heights[i]);
+    ro.observe(el);
+    observed.add(el);
+  });
 }
-onMounted(sync)
-onUpdated(sync)
+onMounted(sync);
+onUpdated(sync);
 onBeforeUnmount(() => {
-  ro.disconnect()
-  observed.clear()
-})
+  ro.disconnect();
+  observed.clear();
+});
 </script>
 <template>
   <div ref="grid" class="masonry"><slot /></div>

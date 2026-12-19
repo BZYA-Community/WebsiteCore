@@ -1,19 +1,20 @@
 <script lang="ts">
-const readyLists = new Set<string>()
+const readyLists = new Set<string>();
 </script>
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { t, account, prefersReducedMotion } from '../state'
-import { syncState } from '../data/catalog'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { account, prefersReducedMotion } from '../store';
+import { t } from '../locales';
+import { syncState } from '../data/catalog';
 
 const props = defineProps<{
-  kind: 'projects' | 'courses' | 'columns' | 'programs' | 'home'
-  count: number
-  loading?: boolean
-}>()
-const route = useRoute()
-const content = ref<HTMLElement>()
+  kind: 'projects' | 'courses' | 'columns' | 'programs' | 'home';
+  count: number;
+  loading?: boolean;
+}>();
+const route = useRoute();
+const content = ref<HTMLElement>();
 const pending = ref(
   !!props.count &&
     !readyLists.has(props.kind) &&
@@ -21,50 +22,52 @@ const pending = ref(
     !route.query.new &&
     !route.query.open &&
     account.value.guideStep === undefined,
-)
-let active = true
+);
+let active = true;
 let minimum = 0,
   timeout = 0,
-  frame = 0
-let stopSync: (() => void) | undefined
+  frame = 0;
+let stopSync: (() => void) | undefined;
 function reveal() {
-  if (!active || !pending.value) return
-  readyLists.add(props.kind)
-  pending.value = false
-  window.clearTimeout(timeout)
-  window.clearTimeout(minimum)
-  stopSync?.()
+  if (!active || !pending.value) return;
+  readyLists.add(props.kind);
+  pending.value = false;
+  window.clearTimeout(timeout);
+  window.clearTimeout(minimum);
+  stopSync?.();
 }
 // Mount real cards beneath the placeholder, so the first paint matches the list geometry
 // and the covers that actually appear above the fold get decoded immediately.
 onMounted(() => {
-  if (!pending.value) return
+  if (!pending.value) return;
   const beat = new Promise<void>((resolve) => {
-    minimum = window.setTimeout(resolve, 370)
-  })
-  timeout = window.setTimeout(reveal, 1100)
+    minimum = window.setTimeout(resolve, 370);
+  });
+  timeout = window.setTimeout(reveal, 1100);
   frame = requestAnimationFrame(() => {
-    const images = Array.from(content.value?.querySelectorAll('img') || []).slice(0, 12)
-    const covers = Promise.allSettled(images.map((image) => image.decode()))
+    const images = Array.from(
+      content.value?.querySelectorAll('img') || [],
+    ).slice(0, 12);
+    const covers = Promise.allSettled(images.map((image) => image.decode()));
     const source =
       syncState.value === 'loading'
         ? new Promise<void>((resolve) => {
             stopSync = watch(syncState, (value) => {
-              if (value !== 'loading') resolve()
-            })
+              if (value !== 'loading') resolve();
+            });
           })
-        : Promise.resolve()
-    void Promise.all([beat, covers, source, document.fonts.ready]).then(reveal)
-  })
-})
-watch([() => route.fullPath, () => props.count], reveal)
+        : Promise.resolve();
+    void Promise.all([beat, covers, source, document.fonts.ready]).then(reveal);
+  });
+});
+watch([() => route.fullPath, () => props.count], reveal);
 onBeforeUnmount(() => {
-  active = false
-  stopSync?.()
-  cancelAnimationFrame(frame)
-  window.clearTimeout(timeout)
-  window.clearTimeout(minimum)
-})
+  active = false;
+  stopSync?.();
+  cancelAnimationFrame(frame);
+  window.clearTimeout(timeout);
+  window.clearTimeout(minimum);
+});
 </script>
 <template>
   <div class="collection" :aria-busy="pending || !!loading">
@@ -75,7 +78,7 @@ onBeforeUnmount(() => {
         class="preview-loading"
         :class="'waiting-' + kind"
         role="status"
-        :aria-label="t('加载中', 'Loading')"
+        :aria-label="t('common.loading')"
       >
         <div v-if="kind === 'columns'" aria-hidden="true">
           <div class="skeleton-story" v-for="n in Math.min(count || 6, 6)" :key="n">

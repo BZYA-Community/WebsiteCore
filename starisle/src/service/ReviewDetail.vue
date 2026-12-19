@@ -1,144 +1,178 @@
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { t } from '../state'
-import { api, can, day, problem, routeFor } from './client'
-import { sameOriginMedia } from './env'
-import { category, mayReview, reviewStatus, taskText, type Row } from './reviewing'
-import { queueChange } from './updates'
-import ReviewActions from './ReviewActions.vue'
-import Author from './Author.vue'
-import RichText from '../components/RichText.vue'
-import { storySlots } from '../data/markdown'
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { t } from '../locales';
+import { api, can, day, problem, routeFor } from './client';
+import { sameOriginMedia } from './env';
+import {
+  category,
+  mayReview,
+  reviewStatus,
+  taskText,
+  type Row,
+} from './reviewing';
+import { queueChange } from './updates';
+import ReviewActions from './ReviewActions.vue';
+import Author from './Author.vue';
+import RichText from '../components/RichText.vue';
+import { storySlots } from '../data/markdown';
 const route = useRoute(),
-  router = useRouter()
-const id = Number(route.params.id)
-const revision = Number(route.query.rev || 0)
-const fromHistory = route.query.tab === 'history'
+  router = useRouter();
+const id = Number(route.params.id);
+const revision = Number(route.query.rev || 0);
+const fromHistory = route.query.tab === 'history';
 const back = {
   path: '/review',
-  query: { tab: fromHistory ? 'history' : 'manual', filter: route.query.filter, page: route.query.page },
-}
+  query: {
+    tab: fromHistory ? 'history' : 'manual',
+    filter: route.query.filter,
+    page: route.query.page,
+  },
+};
 const row = ref<Row>(),
   busy = ref(false),
   error = ref(''),
   failed = ref(false),
-  editing = ref(false)
-const stale = ref(false)
-const stop = new AbortController()
-onBeforeUnmount(() => stop.abort())
-const pictures = computed(() => row.value?.images.map((src) => sameOriginMedia(src)) || [])
+  editing = ref(false);
+const stale = ref(false);
+const stop = new AbortController();
+onBeforeUnmount(() => stop.abort());
+const pictures = computed(
+  () => row.value?.images.map((src) => sameOriginMedia(src)) || [],
+);
 const inline = computed(() =>
   Object.entries(row.value?.image_slots || {})
-    .map(([slot, index]) => ({ slot: Number(slot), url: pictures.value[index - 1] }))
+    .map(([slot, index]) => ({
+      slot: Number(slot),
+      url: pictures.value[index - 1],
+    }))
     .filter((i) => i.url),
-)
+);
 const extras = computed(() => {
-  const slots = storySlots(row.value?.body || '')
-  const used = new Set(inline.value.filter((p) => slots.has(p.slot)).map((p) => p.url))
-  return pictures.value.filter((src) => src && !used.has(src))
-})
-const missing = computed(() => failed.value || pictures.value.some((x) => !x))
+  const slots = storySlots(row.value?.body || '');
+  const used = new Set(
+    inline.value.filter((p) => slots.has(p.slot)).map((p) => p.url),
+  );
+  return pictures.value.filter((src) => src && !used.has(src));
+});
+const missing = computed(() => failed.value || pictures.value.some((x) => !x));
 const destination = computed(() => {
-  const r = row.value
-  if (!r?.reference_id || r.unavailable) return ''
-  if (r.task.kind === 'column_comment') return '/columns/' + r.reference_id
-  if (['comment', 'reply'].includes(r.task.kind)) return routeFor(r.reference_kind || 'post', r.reference_id)
+  const r = row.value;
+  if (!r?.reference_id || r.unavailable) return '';
+  if (r.task.kind === 'column_comment') return '/columns/' + r.reference_id;
+  if (['comment', 'reply'].includes(r.task.kind))
+    return routeFor(r.reference_kind || 'post', r.reference_id);
   if (['course_question', 'course_answer'].includes(r.task.kind))
-    return can('course.view') ? '/learn/' + r.reference_id : ''
-  if (r.outcome === 'approve' && ['post', 'project', 'paper', 'column'].includes(r.category))
-    return routeFor(r.category === 'column' ? 'article' : r.category, r.reference_id)
-  return ''
-})
+    return can('course.view') ? '/learn/' + r.reference_id : '';
+  if (
+    r.outcome === 'approve' &&
+    ['post', 'project', 'paper', 'column'].includes(r.category)
+  )
+    return routeFor(
+      r.category === 'column' ? 'article' : r.category,
+      r.reference_id,
+    );
+  return '';
+});
 async function read(quiet = false) {
-  if (busy.value) return
-  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(revision) || revision < 0) {
-    error.value = t('无效的审核链接。', 'Invalid review link.')
-    return
+  if (busy.value) return;
+  if (
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0
+  ) {
+    error.value = t('adminAudit.invalidReviewLink');
+    return;
   }
-  busy.value = true
+  busy.value = true;
   if (!quiet) {
-    error.value = ''
-    failed.value = false
-    row.value = undefined
+    error.value = '';
+    failed.value = false;
+    row.value = undefined;
   }
   try {
     const r = await api<{ items: Row[] }>(
       'admin/audit/manual?task_id=' + id + '&revision=' + revision,
       undefined,
       stop.signal,
-    )
-    if (stop.signal.aborted) return
-    const item = r.items.find((x) => x.task.id === id && (!revision || x.task.revision === revision))
+    );
+    if (stop.signal.aborted) return;
+    const item = r.items.find(
+      (x) => x.task.id === id && (!revision || x.task.revision === revision),
+    );
     if (quiet && editing.value) {
-      stale.value = true
-      return
+      stale.value = true;
+      return;
     }
-    if (item?.task.revision !== row.value?.task.revision) failed.value = false
-    row.value = item
-    error.value = item
-      ? ''
-      : t(
-          '该版本已更新、已处理，或当前账号无权查阅。',
-          'This version has changed, has been handled or is unavailable to your account.',
-        )
+    if (item?.task.revision !== row.value?.task.revision) failed.value = false;
+    row.value = item;
+    error.value = item ? '' : t('adminAudit.versionHasChangedHasBeenHandledOr');
   } catch (e) {
-    if (!stop.signal.aborted) error.value = problem(e)
+    if (!stop.signal.aborted) error.value = problem(e);
   } finally {
-    busy.value = false
+    busy.value = false;
   }
 }
-watch([queueChange, editing, busy], ([version, active, loading], [previous]) => {
-  if (version !== previous) stale.value = true
-  if (stale.value && !active && !loading && row.value?.task.state === 'pending') {
-    stale.value = false
-    void read(true)
-  }
-})
-void read()
+watch(
+  [queueChange, editing, busy],
+  ([version, active, loading], [previous]) => {
+    if (version !== previous) stale.value = true;
+    if (
+      stale.value &&
+      !active &&
+      !loading &&
+      row.value?.task.state === 'pending'
+    ) {
+      stale.value = false;
+      void read(true);
+    }
+  },
+);
+void read();
 </script>
 <template>
   <section class="content review-detail">
     <header class="detail-head spread">
       <router-link :to="back" class="text-link return-link"
         ><Icon name="arrow-left" />{{
-          fromHistory ? t('返回审核记录', 'Review log') : t('返回人工待审', 'Manual review')
+          fromHistory ? t('adminAudit.backToLog') : t('adminAudit.manualReview')
         }}</router-link
       >
       <router-link v-if="destination" class="text-link" :to="destination"
-        >{{ t('查看原文', 'View original') }}<Icon name="arrow-up-right"
+        >{{ t('adminAudit.viewOriginal') }}<Icon name="arrow-up-right"
       /></router-link>
     </header>
     <div v-if="busy && !row" class="core-skeleton" aria-busy="true"><i /><i /></div>
     <div v-else-if="error" class="core-empty" role="alert">
       <p>{{ error }}</p>
-      <button class="btn soft" @click="read()">{{ t('重新加载', 'Reload') }}</button>
+      <button class="btn soft" @click="read()">{{ t('adminAudit.reload') }}</button>
     </div>
     <div class="review-layout" v-else-if="row">
       <article class="review-reading">
         <div class="type-row row">
           <span class="core-kind">{{ category(row.category) }}</span
           ><span v-if="pictures.length"
-            ><Icon name="images" />{{ t(pictures.length + ' 张图', pictures.length + ' images') }}</span
+            ><Icon name="images" />{{ t('common.countImages', { count: pictures.length }) }}</span
           >
         </div>
-        <h1>{{ row.title || category(row.category) + t('审核', ' review') }}</h1>
+        <h1>{{ row.title || category(row.category) + t('adminAudit.review') }}</h1>
         <Author :author="row.author" :stamp="day(row.task.created_on)" />
         <p v-if="row.unavailable" class="muted review-text">
-          {{ t('原始内容已变更或不再可用。', 'The original content has changed or is unavailable.') }}
+          {{ t('adminAudit.originalContentHasChangedOrUnavailable') }}
         </p>
         <div v-else class="review-evidence" @error.capture="failed = true">
           <div v-if="row.tags?.length" class="review-tags">
             <span v-for="tag in row.tags" class="core-kind" :key="tag">{{ tag }}</span>
           </div>
           <p v-if="taskText(row)" :class="row.body ? 'review-meta' : 'review-text'">
-            <b v-if="row.body && row.task.kind === 'column'">{{ t('摘要', 'Summary') }} · </b
+            <b v-if="row.body && row.task.kind === 'column'">{{ t('common.summary') }} · </b
             >{{ taskText(row) }}
           </p>
           <div v-if="row.body" class="review-copy">
             <RichText :body="row.body" :images="inline" />
             <details class="review-source">
-              <summary>{{ t('查看原始 Markdown', 'View Markdown source') }}</summary>
+              <summary>{{ t('adminAudit.viewMarkdownSource') }}</summary>
               <pre>{{ row.body }}</pre>
             </details>
           </div>
@@ -151,15 +185,12 @@ void read()
               rel="noopener noreferrer"
               class="review-picture"
             >
-              <img :src="picture" :alt="t('待审图片', 'Submitted image') + ' ' + (i + 1)" />
+              <img :src="picture" :alt="t('adminAudit.submittedImage') + ' ' + (i + 1)" />
             </a>
           </div>
           <p v-if="row.other_media" class="muted">
             {{
-              t(
-                '投稿含其他媒体或外部引用，请核实后再做决定。',
-                'Other media or external references need verification before a decision.',
-              )
+              t('adminAudit.otherMediaOrExternalReferencesNeedVerification')
             }}
           </p>
         </div>
@@ -167,35 +198,32 @@ void read()
       <aside
         class="verdict-panel"
         :class="{ actionable: mayReview(row) }"
-        :aria-label="t('审核操作', 'Review actions')"
+        :aria-label="t('adminAudit.reviewActions')"
       >
         <div class="verdict-overview">
-          <h2>{{ row.task.state === 'pending' ? t('审核意见', 'Review') : t('审核结果', 'Decision') }}</h2>
+          <h2>{{ row.task.state === 'pending' ? t('adminAudit.reviewFeedback') : t('adminAudit.decision') }}</h2>
           <p class="status-line">
             <Icon
               :name="mayReview(row) ? 'shield-check' : row.outcome === 'approve' ? 'check-circle' : 'eye'"
             />{{ reviewStatus(row) }}
           </p>
           <p v-if="row.task.handoff_reason" class="explanation">
-            <strong>{{ t('AI 转人工', 'AI escalation') }}</strong
+            <strong>{{ t('adminAudit.aiEscalation') }}</strong
             >{{ row.task.handoff_reason }}
           </p>
           <p v-if="row.feedback" class="explanation">
-            <strong>{{ t('审核意见', 'Feedback') }}</strong
+            <strong>{{ t('common.feedback') }}</strong
             >{{ row.feedback }}
           </p>
           <p v-if="mayReview(row)" class="guide">
             {{
-              t(
-                '核对完整内容后再决定。拒绝时请给出具体的修改建议。',
-                'Check the whole submission. If rejecting, explain what to change.',
-              )
+              t('adminAudit.checkWholeSubmissionIfRejectingExplainWhat')
             }}
           </p>
         </div>
         <p v-if="missing" class="issue" role="alert">
-          {{ t('图片未能完整加载，暂不可通过。', 'Some images are missing. Approval paused.')
-          }}<button class="text-link" @click="read()">{{ t('重试', 'Retry') }}</button>
+          {{ t('adminAudit.someImagesAreMissingApprovalPaused')
+          }}<button class="text-link" @click="read()">{{ t('common.retry') }}</button>
         </p>
         <ReviewActions
           :row="row"

@@ -1,143 +1,163 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import GroupBadgeEditor from './GroupBadgeEditor.vue'
-import type { BadgeStyle } from '../data/catalog'
-import { api, can, readIdentity, problem, identity } from './client'
-import { labels, groupName } from './operations'
-import { notify, t } from '../state'
-import Dialog from '../components/Dialog.vue'
+import { ref, computed } from 'vue';
+import GroupBadgeEditor from './GroupBadgeEditor.vue';
+import type { BadgeStyle } from '../data/catalog';
+import { api, can, readIdentity, problem, identity } from './client';
+import { labels, groupName } from './operations';
+import { notify } from '../store';
+import { t } from '../locales';
+import Dialog from '../components/Dialog.vue';
 type Group = {
-  id: number
-  key: string
-  name: string
-  description: string
-  permissions: string[]
-  builtin: boolean
-  badge_style?: BadgeStyle
-  operator_badge?: BadgeStyle
-}
+  id: number;
+  key: string;
+  name: string;
+  description: string;
+  permissions: string[];
+  builtin: boolean;
+  badge_style?: BadgeStyle;
+  operator_badge?: BadgeStyle;
+};
 const all = ref<Group[]>([]),
   grants = ref<string[]>([]),
   selected = ref<Group>(),
   deleting = ref(false),
   sending = ref(false),
   confirm = ref(false),
-  error = ref('')
+  error = ref('');
 const groupHint = (g: Group) => {
   const hints: Record<string, string> = {
-    guest: t('访客和未完成验证的账号自动继承。', 'Applies to guests and unverified accounts.'),
-    member: t('完成联系方式验证后，成员自动继承。', 'Granted after contact verification.'),
+    guest: t('identity.appliesToGuestsAndUnverifiedAccounts'),
+    member: t('identity.grantedAfterContactVerification'),
     admin: t(
-      '管理社区。投稿仍按内容类型执行审核。',
-      'Community administration. Submissions are still subject to review.',
+      'identity.communityAdministrationSubmissionsAreStillSubjectReview',
     ),
-    reviewer: t(
-      '处理分配给自己的审核任务，不包含账号或权限管理。',
-      'Review assigned tasks without access to account or permission management.',
-    ),
-  }
-  return g.builtin ? hints[g.key] || g.description : g.description
-}
-const inherited = (g: Group) => ['guest', 'member'].includes(g.key)
+    reviewer: t('identity.reviewAssignedTasksWithoutAccessAccountOr'),
+  };
+  return g.builtin ? hints[g.key] || g.description : g.description;
+};
+const inherited = (g: Group) => ['guest', 'member'].includes(g.key);
 const available = (key: string) =>
   can(key) &&
   !(
     selected.value &&
     inherited(selected.value) &&
-    ['teacher.contact', 'creator.verified', 'rewards.manage', 'taxonomy.manage'].includes(key)
-  )
-const isOperator = computed(() => !!identity.value.user?.is_operator)
-const adminGroup = computed(() => all.value.find((g) => g.key === 'admin' && g.builtin))
-const editable = (g: Group) => g.permissions.every((p) => can(p))
-const shown = computed(() => grants.value.map((key) => ({ key, label: labels.value[key] || key })))
+    [
+      'teacher.contact',
+      'creator.verified',
+      'rewards.manage',
+      'taxonomy.manage',
+    ].includes(key)
+  );
+const isOperator = computed(() => !!identity.value.user?.is_operator);
+const adminGroup = computed(() =>
+  all.value.find((g) => g.key === 'admin' && g.builtin),
+);
+const editable = (g: Group) => g.permissions.every((p) => can(p));
+const shown = computed(() =>
+  grants.value.map((key) => ({ key, label: labels.value[key] || key })),
+);
 async function load() {
   try {
     const [p, g] = await Promise.all([
       api<{ permissions: { key: string }[] }>('admin/identity/permissions'),
       api<{ groups: Group[] }>('admin/identity/groups'),
-    ])
-    all.value = g.groups
-    grants.value = p.permissions.map((i) => i.key)
+    ]);
+    all.value = g.groups;
+    grants.value = p.permissions.map((i) => i.key);
   } catch (e) {
-    error.value = problem(e)
+    error.value = problem(e);
   }
 }
 function edit(g?: Group) {
-  error.value = ''
-  confirm.value = false
-  deleting.value = false
+  error.value = '';
+  confirm.value = false;
+  deleting.value = false;
   selected.value = g
     ? { ...g, name: groupName(g), permissions: [...g.permissions] }
-    : { id: 0, key: '', name: '', description: '', permissions: [], builtin: false }
+    : {
+        id: 0,
+        key: '',
+        name: '',
+        description: '',
+        permissions: [],
+        builtin: false,
+      };
 }
 function close() {
   if (!sending.value) {
-    selected.value = undefined
-    error.value = ''
+    selected.value = undefined;
+    error.value = '';
   }
 }
 async function save() {
-  const g = selected.value
-  if (!g || sending.value) return
+  const g = selected.value;
+  if (!g || sending.value) return;
   if (!confirm.value) {
-    confirm.value = true
-    return
+    confirm.value = true;
+    return;
   }
-  sending.value = true
+  sending.value = true;
   try {
     if (deleting.value)
-      await api('admin/identity/groups?id=' + g.id, undefined, undefined, undefined, 'DELETE')
+      await api(
+        'admin/identity/groups?id=' + g.id,
+        undefined,
+        undefined,
+        undefined,
+        'DELETE',
+      );
     else {
-      const original = all.value.find((x) => x.id === g.id)
+      const original = all.value.find((x) => x.id === g.id);
       await api(
         'admin/identity/groups',
-        original && g.name === groupName(original) ? { ...g, name: original.name } : g,
-      )
+        original && g.name === groupName(original)
+          ? { ...g, name: original.name }
+          : g,
+      );
     }
-    notify(deleting.value ? t('权限组已移除', 'Group removed') : t('权限组已保存', 'Group saved'))
-    selected.value = undefined
-    error.value = ''
-    await readIdentity()
-    if (can('identity.manage')) await load()
+    notify(
+      deleting.value ? t('identity.groupRemoved') : t('identity.groupSaved'),
+    );
+    selected.value = undefined;
+    error.value = '';
+    await readIdentity();
+    if (can('identity.manage')) await load();
   } catch (e) {
-    error.value = problem(e)
-    confirm.value = false
-    deleting.value = false
+    error.value = problem(e);
+    confirm.value = false;
+    deleting.value = false;
   } finally {
-    sending.value = false
+    sending.value = false;
   }
 }
-void load()
+void load();
 function requestDelete() {
-  deleting.value = true
-  confirm.value = true
+  deleting.value = true;
+  confirm.value = true;
 }
 </script>
 <template>
   <section class="policy-groups">
     <div class="spread manager-heading">
       <div>
-        <h2>{{ t('权限组', 'Groups') }}</h2>
+        <h2>{{ t('identity.groups') }}</h2>
         <p>
           {{
-            t(
-              '成员可以同时加入多个组。只能授予自己已有的权限，运维身份不能通过分组授予。',
-              'Members can belong to several groups. Delegate only your own grants. Groups cannot confer operator status.',
-            )
+            t('identity.membersCanBelongSeveralGroupsDelegateOnly')
           }}
         </p>
       </div>
       <button type="button" class="btn primary add-group" @click="edit()">
-        <Icon name="plus" />{{ t('新建权限组', 'New group') }}
+        <Icon name="plus" />{{ t('identity.newGroup') }}
       </button>
     </div>
     <p role="alert" v-if="error && !selected">{{ error }}</p>
     <article class="admin-row" data-key="operator" v-if="adminGroup && isOperator">
       <div>
-        <strong>{{ t('运维账号', 'Operator') }}</strong>
+        <strong>{{ t('identity.operator') }}</strong>
         <p>
           {{
-            t('专属标记，仅影响运维账号的公开显示。', 'An independent display setting for operator accounts.')
+            t('identity.independentDisplaySettingOperatorAccounts')
           }}
         </p>
       </div>
@@ -145,7 +165,7 @@ function requestDelete() {
         operator
         :id="adminGroup.id"
         :current="adminGroup.operator_badge"
-        :name="t('运维', 'Operator')"
+        :name="t('identity.operatorShort')"
         @saved="load"
       />
     </article>
@@ -155,8 +175,8 @@ function requestDelete() {
         <p>
           {{
             groupHint(g) ||
-            g.permissions.map((p) => labels[p] || p).join(t('、', ', ')) ||
-            t('暂无权限', 'No permissions')
+            g.permissions.map((p) => labels[p] || p).join(t('identity.separator')) ||
+            t('identity.noPermissions')
           }}
         </p>
       </div>
@@ -169,7 +189,7 @@ function requestDelete() {
           @saved="load"
         />
         <button class="btn border" @click="edit(g)">
-          {{ editable(g) ? t('编辑', 'Edit') : t('查看', 'Inspect') }}
+          {{ editable(g) ? t('common.edit') : t('identity.viewDetails') }}
         </button>
       </div>
     </article>
@@ -178,33 +198,33 @@ function requestDelete() {
       @close="close"
       :title="
         confirm
-          ? t('确认权限变更', 'Confirm changes')
+          ? t('identity.confirmPermissionChanges')
           : selected.id
             ? selected.name
-            : t('新建权限组', 'New group')
+            : t('identity.newGroup')
       "
     >
       <form class="ops-form group-form" @submit.prevent="save">
         <template v-if="confirm">
-          <strong>{{ deleting ? t('移除', 'Remove') : t('保存', 'Save') }} · {{ selected.name }}</strong>
+          <strong>{{ deleting ? t('common.remove') : t('common.save') }} · {{ selected.name }}</strong>
           <p class="muted">
             {{
               deleting
-                ? t('仅未分配的自定义组可以移除。', 'Only unassigned custom groups may be removed.')
-                : t('变更应用到该组所有成员。', 'Changes apply to all group members.')
+                ? t('identity.onlyUnassignedCustomGroupsMayBeRemoved')
+                : t('identity.changesApplyToAllGroupMembers')
             }}
           </p>
           <p v-if="!deleting">
             {{
-              selected.permissions.map((k) => labels[k] || k).join(t('、', ', ')) ||
-              t('暂无权限', 'No permissions')
+              selected.permissions.map((k) => labels[k] || k).join(t('identity.separator')) ||
+              t('identity.noPermissions')
             }}
           </p>
         </template>
         <template v-else>
           <div class="split">
             <label class="field"
-              >{{ t('名称', 'Name')
+              >{{ t('common.name')
               }}<input
                 name="groupName"
                 required
@@ -213,7 +233,7 @@ function requestDelete() {
                 :disabled="!editable(selected)"
             /></label>
             <label class="field" v-if="!selected.id"
-              >{{ t('标识', 'Key')
+              >{{ t('identity.key')
               }}<input
                 name="key"
                 required
@@ -224,7 +244,7 @@ function requestDelete() {
             /></label>
           </div>
           <label class="field"
-            >{{ t('说明', 'Description')
+            >{{ t('common.description')
             }}<input
               name="description"
               maxlength="500"
@@ -233,10 +253,7 @@ function requestDelete() {
           /></label>
           <p v-if="inherited(selected)" class="muted">
             {{
-              t(
-                '这是自动加入的基础组，修改会影响所有对应用户。',
-                'This affects all accounts in this automatic group.',
-              )
+              t('identity.affectsAllAccountsAutomaticGroup')
             }}
           </p>
           <div class="grant-list">
@@ -258,13 +275,13 @@ function requestDelete() {
             class="text-link remove-group"
             @click="requestDelete"
           >
-            {{ t('移除权限组', 'Remove group') }}
+            {{ t('identity.removeGroup') }}
           </button>
           <button type="button" class="btn border" @click="confirm ? (confirm = deleting = false) : close()">
-            {{ t('取消', 'Cancel') }}
+            {{ t('common.cancel') }}
           </button>
           <button class="btn primary" v-if="editable(selected)" :disabled="sending">
-            {{ confirm ? t('确认', 'Confirm') : t('保存', 'Save') }}
+            {{ confirm ? t('common.confirm') : t('common.save') }}
           </button>
         </div>
       </form>

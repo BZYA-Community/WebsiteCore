@@ -1,8 +1,8 @@
 @font-face {
-  font-family: 'Inter Variable';
+  font-family: "Inter Variable";
   font-weight: 100 900;
   font-display: swap;
-  src: url('../../art/inter.woff2') format('woff2');
+  src: url("../../art/inter.woff2") format("woff2");
 }
 :root {
   --ink: #1b2029;
@@ -21,7 +21,8 @@
   --warm-soft: #f7eee4;
   --top: 74px;
   --side-pad: clamp(26px, 3.4vw, 66px);
-  --font: 'Inter Variable', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font: "Inter Variable", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI",
+    system-ui, sans-serif;
   --font-display: var(--font);
   --label: var(--ink);
   font-family: var(--font);
@@ -109,10 +110,7 @@ a {
   cursor: pointer;
 }
 button {
-  transition:
-    color 0.2s,
-    background-color 0.2s,
-    transform 0.28s var(--spring);
+  transition: color 0.2s, background-color 0.2s, transform 0.28s var(--spring);
 }
 button:disabled {
   cursor: default;
@@ -208,10 +206,7 @@ ul {
   padding: 0 19px;
   border-radius: 999px;
   font-size: 14px;
-  transition:
-    color 0.25s,
-    background 0.3s,
-    transform 0.4s var(--spring),
+  transition: color 0.25s, background 0.3s, transform 0.4s var(--spring),
     box-shadow 0.3s;
 }
 .btn {
@@ -393,7 +388,7 @@ ul {
   font-weight: 560;
 }
 .menu-tabs :is(button, a)::after {
-  content: '';
+  content: "";
   position: absolute;
   bottom: 0;
   left: 0;

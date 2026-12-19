@@ -1,24 +1,46 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { t, type WorkDraft, type AuthorRole } from '../state'
-import { self, authorRoles, creditName } from '../data/collaboration'
-import { connected } from '../service/env'
-import { can } from '../service/client'
-import type { Person } from '../data/catalog'
-import CollaboratorSearch from './CollaboratorSearch.vue'
-const props = defineProps<{ draft: WorkDraft }>()
-const selected = computed(() => props.draft.invites || [])
-const taken = computed(() => [self.value.id, ...selected.value.map((x) => x.user_id)])
+import { computed } from 'vue';
+import { type WorkDraft, type AuthorRole } from '../store';
+import { t } from '../locales';
+import { self, authorRoles, creditName } from '../data/collaboration';
+import { connected } from '../service/env';
+import { can } from '../service/client';
+import type { Person } from '../data/catalog';
+import CollaboratorSearch from './CollaboratorSearch.vue';
+const props = defineProps<{ draft: WorkDraft }>();
+const emit = defineEmits<{ patch: [fields: Partial<WorkDraft>] }>();
+const creatorRole = computed({
+  get: () => props.draft.creatorRole,
+  set: (value) => emit('patch', { creatorRole: value }),
+});
+const selected = computed(() => props.draft.invites || []);
+const taken = computed(() => [
+  self.value.id,
+  ...selected.value.map((x) => x.user_id),
+]);
 function add(person: Person, role: AuthorRole) {
   if (!taken.value.includes(person.id))
-    props.draft.invites = [...selected.value, { user_id: person.id, role, name: person.name }]
+    emit('patch', {
+      invites: [
+        ...selected.value,
+        { user_id: person.id, role, name: person.name },
+      ],
+    });
+}
+function setRole(index: number, event: Event) {
+  const role = (event.target as HTMLSelectElement).value as AuthorRole;
+  emit('patch', {
+    invites: selected.value.map((invite, i) =>
+      i === index ? { ...invite, role } : invite,
+    ),
+  });
 }
 </script>
 <template>
   <section v-if="!connected || can('community.interact')" class="credit-editor">
     <label class="spread"
-      >{{ t('我的署名', 'My credit') }}
-      <select v-model="draft.creatorRole" class="creator-role">
+      >{{ t('common.myCredit') }}
+      <select v-model="creatorRole" class="creator-role">
         <option v-for="r in authorRoles" :key="r" :value="r">
           {{ creditName(r) }}
         </option>
@@ -26,7 +48,7 @@ function add(person: Person, role: AuthorRole) {
     >
     <div v-for="(i, index) in selected" :key="i.user_id" class="credit-row">
       <span class="truncate">{{ i.name }}</span
-      ><select class="creator-role" v-model="i.role" :aria-label="i.name + ' · ' + t('署名', 'Credit')">
+      ><select class="creator-role" :value="i.role" @change="setRole(index, $event)" :aria-label="i.name + ' · ' + t('writer.credit')">
         <option
           v-for="r in authorRoles"
           :key="r"
@@ -38,8 +60,8 @@ function add(person: Person, role: AuthorRole) {
       <button
         type="button"
         class="icon-btn"
-        @click="draft.invites?.splice(index, 1)"
-        :aria-label="t('移除', 'Remove') + ' ' + i.name"
+        @click="emit('patch', {invites:selected.filter((_, n) => n!==index)})"
+        :aria-label="t('common.remove') + ' ' + i.name"
       >
         <Icon name="x" />
       </button>
@@ -51,11 +73,8 @@ function add(person: Person, role: AuthorRole) {
     />
     <small>{{
       connected
-        ? t(
-            '可设置多位第一作者或第二作者。审核通过后发送邀请，接受后公开署名。',
-            'First and second authorship can be shared. Invitations follow approval and require acceptance.',
-          )
-        : t('接受邀请后显示署名，仅保存在本机。', 'Credits appear after acceptance on this device.')
+        ? t('writer.firstAndSecondAuthorshipCanBeShared')
+        : t('writer.creditsAppearAfterAcceptanceOnDevice')
     }}</small>
   </section>
 </template>

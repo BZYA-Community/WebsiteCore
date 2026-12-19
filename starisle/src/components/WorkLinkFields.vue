@@ -1,59 +1,71 @@
 <script setup lang="ts">
-import { computed, ref, nextTick } from 'vue'
-import { t, type WorkDraft } from '../state'
-import { githubRepository, safeLink } from '../data/projects'
+import { computed, reactive, ref, nextTick } from 'vue';
+import { type WorkDraft } from '../store';
+import { t } from '../locales';
+import { githubRepository, safeLink } from '../data/projects';
 
-const props = defineProps<{ draft: WorkDraft }>()
+const props = defineProps<{ draft: WorkDraft }>();
+const emit = defineEmits<{ patch: [fields: Partial<WorkDraft>] }>();
+function link(key: 'github' | 'url') {
+  return computed({
+    get: () => props.draft[key],
+    set: (value: string) => emit('patch', { [key]: value }),
+  });
+}
+const links = reactive({ github: link('github'), url: link('url') });
 const fields = [
   { key: 'github', icon: 'github-logo', validate: githubRepository },
   { key: 'url', icon: 'link-simple', validate: safeLink },
-] as const
-type Field = (typeof fields)[number]['key']
-const container = ref<HTMLElement>()
-const touched = ref({ github: false, url: false })
-const paper = computed(() => props.draft.type === 'paper')
+] as const;
+type Field = (typeof fields)[number]['key'];
+const container = ref<HTMLElement>();
+const touched = ref({ github: false, url: false });
+const paper = computed(() => props.draft.type === 'paper');
 const label = (field: Field) =>
   field === 'github'
-    ? t('GitHub 仓库', 'GitHub repository')
+    ? t('writer.githubRepository')
     : paper.value
-      ? t('论文链接', 'Paper link')
-      : t('演示链接', 'Demo link')
+      ? t('writer.paperLink')
+      : t('writer.demoLink');
 const invalid = computed(() =>
   fields
     .filter(({ key, validate }) => {
-      const value = props.draft[key].trim()
-      return value && !validate(value)
+      const value = props.draft[key].trim();
+      return value && !validate(value);
     })
     .map(({ key }) => key),
-)
-const showError = (key: Field) => touched.value[key] && invalid.value.includes(key)
+);
+const showError = (key: Field) =>
+  touched.value[key] && invalid.value.includes(key);
 
 function commit() {
-  if (!invalid.value.length) return true
-  touched.value = { github: true, url: true }
+  if (!invalid.value.length) return true;
+  touched.value = { github: true, url: true };
   nextTick(() => {
-    const el = container.value?.querySelector<HTMLInputElement>('[aria-invalid="true"]')
-    el?.scrollIntoView({ block: 'center' })
-    el?.focus({ preventScroll: true })
-  })
-  return false
+    const el = container.value?.querySelector<HTMLInputElement>(
+      '[aria-invalid="true"]',
+    );
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus({ preventScroll: true });
+  });
+  return false;
 }
-defineExpose({ commit })
+defineExpose({ commit });
 </script>
 <template>
   <div class="work-links" ref="container">
     <div v-for="{ key, icon } in fields" :key="key" class="link-field">
       <label :class="{ invalid: showError(key) }">
         <Icon :name="icon" />
-        <span>{{ key === 'github' ? t('GitHub 仓库', 'GitHub repo') : label(key) }}</span>
+        <span>{{ key === 'github' ? t('common.githubRepo') : label(key) }}</span>
         <input
           :name="key"
-          v-model="draft[key]"
-          :title="draft[key] || t('选填', 'Optional')"
+          v-model="links[key]"
+          :title="draft[key] || t('writer.optional')"
           :aria-label="label(key)"
           :aria-invalid="showError(key)"
           :aria-describedby="showError(key) ? 'issue-' + key : undefined"
-          :placeholder="key === 'github' ? t('用户名/仓库名', 'owner/repo') : 'https://'"
+          :placeholder="key === 'github' ? t('writer.ownerRepo') : 'https://'"
           inputmode="url"
           autocomplete="off"
           autocapitalize="none"
@@ -66,8 +78,8 @@ defineExpose({ commit })
       <p v-if="showError(key)" :id="'issue-' + key" role="alert">
         {{
           key === 'github'
-            ? t('请填写 GitHub 仓库地址或「用户名/仓库名」。', 'Enter a GitHub repository URL or owner/repo.')
-            : t('请填写不含账号和密码的完整 HTTPS 链接。', 'Enter a full HTTPS URL without credentials.')
+            ? t('writer.enterGithubRepositoryUrlOrOwnerRepo')
+            : t('writer.enterFullHttpsUrlWithoutCredentials')
         }}
       </p>
     </div>
