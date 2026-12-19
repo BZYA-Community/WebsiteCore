@@ -157,7 +157,9 @@ class BrowserApp:
 
     def shot(self, p, name):
         # Cards can be mounted but still inert beneath the list placeholder.
-        expect(p.locator(".collection[aria-busy=true], .preview-loading")).to_have_count(0)
+        expect(
+            p.locator(".collection[aria-busy=true], .preview-loading")
+        ).to_have_count(0)
         p.evaluate("document.fonts.ready")
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (
             "overflow",
@@ -218,6 +220,75 @@ def chromium(b, root, output):
             raise
         finally:
             browser.close()
+
+
+def passkey_check(app):
+    """Enroll and use an ephemeral Chromium authenticator through the real routes."""
+    from starisle_auth_browser import enroll_authenticator
+
+    p = app.login("member")
+    cdp = p.context.new_cdp_session(p)
+    cdp.send("WebAuthn.enable")
+    cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+                "automaticPresenceSimulation": True,
+            }
+        },
+    )
+    app.go(p, "settings?tab=account", ".add-key")
+    p.locator(".add-key").click()
+    form = p.locator(".passkey-form")
+    form.locator("[name=keyLabel]").fill("Browser smoke")
+    form.locator("[name=password]").fill(app.b.password)
+    form.locator(".primary").click()
+    expect(p.locator(".credentials strong")).to_have_text("Browser smoke")
+    p.locator(".settings .logout").click()
+
+    requests = []
+
+    def record_request(req):
+        if "/auth/passkey/" in req.url:
+            requests.append(urlsplit(req.url).path)
+
+    p.on("request", record_request)
+    p.set_viewport_size({"width": 390, "height": 844})
+    button = p.locator(".passkey-login")
+    consent = p.locator("#accepted")
+    hint = p.locator("#agreement-hint")
+    button.click()
+    expect(hint).to_be_visible()
+    expect(consent).to_be_focused()
+    expect(consent).not_to_be_checked()
+    app.shot(p, "passkey-consent")
+    consent.check()
+    expect(hint).to_have_count(0)
+    assert not requests, "No challenge before explicit login with consent"
+    button.click()
+    expect(p.locator(".feed-head")).to_be_visible()
+    assert requests == ["/v1/auth/passkey/start", "/v1/auth/passkey/finish"]
+    app.go(p, "settings?tab=account", ".credentials strong")
+    expect(p.locator(".credentials small")).to_contain_text("上次使用")
+    app.shot(p, "passkey-used")
+    backup = enroll_authenticator(app, p)
+    consent.check()
+    with p.expect_response("**/auth/passkey/finish") as login:
+        button.click()
+    result = login.value.json()["data"]
+    assert result.get("two_factor_ticket") and not result.get("token")
+    p.locator("[name=second-factor]").fill(backup[0])
+    assert not p.evaluate("sessionStorage.getItem('starisle.session.v1')")
+    p.locator(".login-form .btn.large").click()
+    expect(p.locator(".feed-head")).to_be_visible()
+    print(
+        "PASS: passkey enrollment, consent gate, passwordless sign-in and second factor"
+    )
 
 
 def contact_check(b, app, mode):
@@ -312,7 +383,8 @@ def markdown_check(app, video):
         "```python\nprint('a < b')\n```\n"
     )
     files = {
-        "image": Path(__file__).resolve().parents[1] / "web/public/icons/apple-touch-icon.png",
+        "image": Path(__file__).resolve().parents[1]
+        / "web/public/icons/apple-touch-icon.png",
         "file": {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"notes"},
     }
     if video:
@@ -344,10 +416,14 @@ def markdown_check(app, video):
     expect(link).to_have_attribute("rel", "noopener noreferrer nofollow")
     expect(preview).to_contain_text("远程图片")
     expect(preview.locator("img")).to_have_count(1)
-    expect(preview.locator(".attached-image")).to_have_attribute("src", re.compile("^blob:"))
+    expect(preview.locator(".attached-image")).to_have_attribute(
+        "src", re.compile("^blob:")
+    )
     expect(preview.locator(".attached-file")).to_have_attribute("download", "notes.txt")
     if video:
-        expect(preview.locator("video[controls]")).to_have_attribute("src", re.compile("^blob:"))
+        expect(preview.locator("video[controls]")).to_have_attribute(
+            "src", re.compile("^blob:")
+        )
     app.shot(p, "writer-markdown")
     p.close()
 
@@ -462,7 +538,9 @@ def browser_smoke(b, root, output):
         expect(observer.locator(".log-link")).to_contain_text("小样本学习中的数据划分")
         observer.locator(".log-link").click()
         expect(observer.locator(".review-detail")).to_contain_text("实验设置")
-        expect(observer.locator(".review-detail .approve,.review-detail .reject")).to_have_count(0)
+        expect(
+            observer.locator(".review-detail .approve,.review-detail .reject")
+        ).to_have_count(0)
         observer.locator(".return-link").click()
         expect(observer.locator(".decision-log .log-link")).to_be_visible()
         b.review("outage", pending=1)
@@ -555,7 +633,9 @@ def browser_smoke(b, root, output):
         expect(observer.locator(".approve")).to_have_count(0)
         observer.locator(".review-row .task-open").click()
         expect(observer.locator(".review-detail")).to_contain_text("分层抽样")
-        expect(observer.locator(".review-detail .approve,.review-detail .reject")).to_have_count(0)
+        expect(
+            observer.locator(".review-detail .approve,.review-detail .reject")
+        ).to_have_count(0)
         observer.locator(".return-link").click()
         expect(observer.locator(".review-row")).to_be_visible()
         reviewer = app.login("reviewer")
@@ -891,9 +971,7 @@ def enrollment_check(app, writer, reader):
     card.locator(".course-resume").click()
     expect(reader.locator(".core-classroom")).to_be_visible()
     expect(reader.locator(".enroll-preview")).to_have_count(0)
-    print(
-        "PASS: interview tag, enrollment, explicit progress and resume"
-    )
+    print("PASS: interview tag, enrollment, explicit progress and resume")
 
 
 def collaboration_check(b, root, output):
@@ -913,7 +991,34 @@ def collaboration_check(b, root, output):
         writer.locator("button.send").click()
         expect(writer.locator(".waiting")).to_be_visible()
         app.go(teacher, "messages", ".correspondent .mail-info")
-        teacher.locator(".mail-info .open-chat").first.click()
+        recent = teacher.locator(".mail-info .open-chat").first
+        expect(recent).to_have_attribute("href", "#/messages/101")
+        expect(teacher.locator(".mail-meta b")).to_have_text("1")
+        # A failed history read must leave the contact and its unread mark intact.
+        teacher.route(
+            "**/v1/user/chat/history?*",
+            lambda route: route.fulfill(json={"code": 500, "msg": "请稍后重试"}),
+            times=1,
+        )
+        requests = []
+
+        def track_room(req):
+            requests.append(urlsplit(req.url).path)
+
+        teacher.on("request", track_room)
+        recent.click()
+        expect(teacher).to_have_url(ORIGIN + "/#/messages/101")
+        expect(teacher.locator(".room-error [role=alert]")).to_be_visible()
+        expect(teacher.locator(".mail-meta b")).to_have_text("1")
+        expect(teacher.locator(".mail-compose textarea")).to_have_count(0)
+        teacher.locator(".room-error button").click()
+        expect(teacher.locator(".bubble")).to_contain_text("实验设计")
+        expect(teacher.locator(".mail-meta b")).to_have_count(0)
+        teacher.remove_listener("request", track_room)
+        assert "/v1/identity" not in requests
+        teacher.go_back()
+        expect(teacher.locator(".mail-blank.initial")).to_be_visible()
+        recent.press("Enter")
         expect(teacher.locator(".bubble")).to_contain_text("实验设计")
         teacher.locator(".mail-compose textarea").fill(
             "可以。先把对照组的结果补上，我们再看分析。"
@@ -925,6 +1030,12 @@ def collaboration_check(b, root, output):
         app.shot(writer, "messages")
         writer.set_viewport_size({"width": 390, "height": 844})
         app.shot(writer, "messages-390")
+        writer.locator(".mail-back").click()
+        stamp = writer.locator(".mail-meta time").first
+        expect(stamp).to_be_visible()
+        box = stamp.bounding_box()
+        writer.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(writer.locator(".bubble")).to_have_count(2)
         writer.set_viewport_size({"width": 1165, "height": 901})
         app.go(reader, "members/101", ".profile-header")
         expect(reader.locator(".profile-chat")).to_have_count(0)
@@ -1144,7 +1255,6 @@ def seed_program(b):
             "community/participation",
             dict(program_id=program["id"], action="join"),
         )
-
 
     confirmed = b.call(
         "operator",
@@ -1528,17 +1638,32 @@ def alerts_and_badges(b, app):
     expect(admin.locator(".report-inbox .ticket")).to_have_count(0, timeout=12000)
     print("PASS: reporter visibility, recusal, report-only alert, resolution")
     question = b.call(
-        "reader", "post/comment",
-        dict(post_id=post["id"], contents=[dict(type=2, sort=1, content="请问活动的地点？")], users=[]),
+        "reader",
+        "post/comment",
+        dict(
+            post_id=post["id"],
+            contents=[dict(type=2, sort=1, content="请问活动的地点？")],
+            users=[],
+        ),
     )
     b.review("approve")
     answer = b.call(
-        "writer", "post/comment/reply",
+        "writer",
+        "post/comment/reply",
         dict(comment_id=question["id"], at_user_id=102, content="本次会场尚未确定。"),
     )
     b.review("approve")
-    for typ, target, prefix in (("comment", question["id"], "c-"), ("reply", answer["id"], "r-")):
-        b.call("admin", "community/report", dict(kind=typ, target_id=target, category="other", details="请核对活动信息"))
+    for typ, target, prefix in (
+        ("comment", question["id"], "c-"),
+        ("reply", answer["id"], "r-"),
+    ):
+        b.call(
+            "admin",
+            "community/report",
+            dict(
+                kind=typ, target_id=target, category="other", details="请核对活动信息"
+            ),
+        )
         app.go(op, "review?tab=reports", ".ticket .report-original")
         anchor = op.locator(".ticket .report-original")
         key = prefix + str(target)
@@ -1548,7 +1673,11 @@ def alerts_and_badges(b, app):
         target_item = op.locator(f'[data-comment-id="{key}"]')
         expect(target_item).to_be_visible()
         expect(target_item).to_be_focused()
-        b.call("operator", "admin/community/report", dict(id=ticket["id"], action="dismiss", resolution="已核对原文"))
+        b.call(
+            "operator",
+            "admin/community/report",
+            dict(id=ticket["id"], action="dismiss", resolution="已核对原文"),
+        )
     print("PASS: moderation links open and focus reported comments and nested replies")
     app.go(teacher, "messages/102", ".mail-compose")
     for n in ["欢迎参加这次活动。", "补充一下，下午两点开始。"]:

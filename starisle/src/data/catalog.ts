@@ -1,4 +1,4 @@
-import { connected, sameOriginMedia } from '../service/env';
+import { avatarSource, connected, sameOriginMedia } from '../service/env';
 import { ref, shallowRef, shallowReactive, watch } from 'vue';
 import snapshot from './library.json';
 import files from './assets.json';
@@ -198,7 +198,7 @@ export const user = (value?: RawPerson): Person => {
     id: value?.id || 0,
     contactRole: value?.community_role,
     name: value?.nickname || value?.username || '',
-    avatar: image(value?.avatar),
+    avatar: connected ? avatarSource(value?.avatar) : image(value?.avatar),
     badge,
   };
 };

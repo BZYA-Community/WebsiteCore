@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import PhoneCode from './PhoneCode.vue';
+import PasswordRecovery from './PasswordRecovery.vue';
+import { secondFactorError, verificationError } from './verification';
 import { t } from '../locales';
+import { startGitHubAuth } from '@websitecore/github-oauth';
+import { authorize, githubError, localGitHub } from './github';
 import { api, enter, problem } from './client';
 import { withWriteCaptcha, getSite } from './write-captcha';
 import {
@@ -16,6 +21,17 @@ import Dialog from '../components/Dialog.vue';
 import Agreement from '../components/Agreement.vue';
 
 const route = useRoute();
+const router = useRouter();
+const smsEnabled = ref(false);
+const recoveryEnabled = ref(false);
+const cooldown = ref<number>();
+const sms = computed(() => smsEnabled.value && route.query.mode === 'sms');
+const recovering = computed(
+  () => recoveryEnabled.value && route.query.mode === 'recover',
+);
+const mobile = ref<InstanceType<typeof PhoneCode>>();
+const sending = ref(false);
+const recovered = ref(false);
 const signup = computed(() => route.query.mode === 'register');
 const emit = defineEmits<{ busy: [value: boolean] }>();
 const username = ref(''),
@@ -26,8 +42,17 @@ const username = ref(''),
 const accepted = ref(false),
   guardian = ref(false),
   age = ref(''),
-  policy = ref(false),
-  busy = ref(false);
+  policy = ref(false);
+const agreement = ref<HTMLInputElement>();
+const showAgreementHint = ref(false);
+type Method = 'passkey' | 'form' | 'github';
+const pending = ref<Method>();
+const github = ref(false);
+const phone = ref(false);
+const githubHint = ref(false);
+const ageField = ref<HTMLSelectElement>();
+const guardianField = ref<HTMLInputElement>();
+const busy = computed(() => !!pending.value || sending.value);
 const registration = ref<boolean>();
 const passkey = ref(false),
   supported = supportsPasskeys();
@@ -35,11 +60,21 @@ const mode = (value?: string) => ({
   path: '/login',
   query: { next: route.query.next, mode: value },
 });
+function recoveryComplete(user: string) {
+  username.value = user;
+  recovered.value = true;
+  void router.replace(mode());
+}
 onMounted(async () => {
   try {
     const profile = await getSite();
     registration.value = profile.allow_user_register;
     passkey.value = !!profile.passkey_available;
+    github.value = !!profile.github_oauth_available;
+    phone.value = !!profile.phone_verification_available;
+    smsEnabled.value = !!profile.sms_login_available;
+    recoveryEnabled.value = !!profile.password_recovery_available;
+    cooldown.value = profile.contact_cooldown_seconds;
   } catch (e) {
     error.value = problem(e);
   }
@@ -48,32 +83,66 @@ watch(
   () => route.query.mode,
   () => {
     password.value = code.value = ticket.value = error.value = age.value = '';
-    guardian.value = false;
-    if (signup.value) accepted.value = false;
+    guardian.value = githubHint.value = showAgreementHint.value = false;
+    if (route.query.mode) recovered.value = false;
+    if (signup.value || recovering.value) accepted.value = false;
   },
 );
 watch(age, () => {
   guardian.value = false;
 });
-async function attempt(useKey = false) {
+async function attempt(method: Method = 'form') {
+  if (busy.value) return;
   if (
-    busy.value ||
-    !accepted.value ||
-    (signup.value && (!age.value || (age.value !== 'adult' && !guardian.value)))
-  )
+    method === 'github' &&
+    (!github.value || (signup.value && !phone.value))
+  ) {
+    githubHint.value = !githubHint.value;
     return;
+  }
+  if (!accepted.value) {
+    error.value = '';
+    showAgreementHint.value = true;
+    githubHint.value = method === 'github';
+    agreement.value?.focus();
+    return;
+  }
+  if (
+    signup.value &&
+    (!age.value || (age.value !== 'adult' && !guardian.value))
+  ) {
+    (!age.value ? ageField : guardianField).value?.reportValidity();
+    return;
+  }
   error.value = '';
-  busy.value = true;
+  pending.value = method;
   emit('busy', true);
   try {
     let result: LoginResult;
     if (ticket.value) {
       result = await finishTwoFactor(ticket.value, code.value.trim());
-    } else if (useKey) {
+    } else if (method === 'github') {
+      const intent = signup.value ? 'signup' : 'signin';
+      const next = String(route.query.next || '/home');
+      const result = await withWriteCaptcha(
+        signup.value ? 'register' : 'login',
+        (proof) => startGitHubAuth(intent, proof),
+      );
+      authorize(result.url, intent, next);
+      return;
+    } else if (method === 'passkey') {
       const options = await withWriteCaptcha('login', (proof) =>
         startPasskeyLogin(proof),
       );
       result = await loginWithPasskey(options);
+    } else if (sms.value && mobile.value) {
+      const credentials = mobile.value.credentials();
+      result = await withWriteCaptcha('login', (proof) =>
+        api<LoginResult>('auth/sms/login', {
+          ...credentials,
+          captcha_verify_param: proof,
+        }),
+      );
     } else {
       const account = {
         username: username.value.trim(),
@@ -102,16 +171,28 @@ async function attempt(useKey = false) {
       signup.value,
     );
   } catch (e) {
-    error.value = passkeyProblem(e) || problem(e);
+    if (ticket.value) {
+      // The server consumes a second-factor ticket on the first attempt.
+      ticket.value = '';
+      error.value = secondFactorError(e);
+    } else {
+      error.value =
+        method === 'github'
+          ? githubError(e)
+          : passkeyProblem(e) ||
+            (sms.value ? verificationError(e) : problem(e));
+    }
     code.value = '';
   } finally {
-    busy.value = false;
+    pending.value = undefined;
     emit('busy', false);
   }
 }
 </script>
 <template>
-  <form class="login-form enter" @submit.prevent="attempt()">
+  <PasswordRecovery v-if="recovering" :initial-username="username" :cooldown="cooldown"
+    @busy="emit('busy', $event)" @cancel="router.replace(mode())" @complete="recoveryComplete" />
+  <form v-else class="login-form enter" @submit.prevent="attempt()">
     <div class="eyebrow">
       STARISLE &nbsp; / &nbsp; {{ t('auth.community') }}
     </div>
@@ -124,15 +205,26 @@ async function attempt(useKey = false) {
               : t('auth.welcomeToStarisle')
       }}
     </h1>
+    <p v-if="recovered && !ticket" class="local-hint" role="status">{{ t('auth.recovered') }}</p>
+    <nav v-if="!ticket && !signup && smsEnabled" class="login-methods" :aria-label="t('auth.loginMethod')">
+      <router-link :to="mode()" :aria-current="!sms ? 'page' : undefined" :aria-disabled="busy" @click="busy && $event.preventDefault()">
+        {{ t('auth.passwordLogin') }}
+      </router-link>
+      <router-link :to="mode('sms')" :aria-current="sms ? 'page' : undefined" :aria-disabled="busy" @click="busy && $event.preventDefault()">
+        {{ t('auth.smsLogin') }}
+      </router-link>
+    </nav>
     <template v-if="ticket">
       <label class="field"
-        >{{ t('auth.oneTimeCode') }}
-        <input v-model="code" autocomplete="one-time-code" inputmode="numeric" maxlength="40" required />
+        >{{ t('auth.oneTimeOrRecoveryCode') }}
+        <input name="second-factor" v-model="code" autocomplete="one-time-code" maxlength="40" :disabled="busy" required />
       </label>
-      <button type="button" class="text-link" @click="ticket = code = ''" :disabled="busy">
+      <p class="local-hint">{{ t('auth.factorNextCode') }}</p>
+      <button type="button" class="text-link" @click="ticket = code = ''; router.replace(mode())" :disabled="busy">
         {{ t('auth.usePassword') }}
       </button>
     </template>
+    <PhoneCode v-else-if="sms" ref="mobile" :busy="busy" :cooldown="cooldown" @sending="sending = $event" />
     <template v-else>
       <label class="field"
         >{{ t('common.username') }}
@@ -149,6 +241,9 @@ async function attempt(useKey = false) {
         <label for="password">{{
           t('auth.password')
         }}</label>
+        <router-link v-if="!signup && !busy && recoveryEnabled" class="forgot-link text-link" :to="mode('recover')">
+          {{ t('auth.forgot') }}
+        </router-link>
       </div>
       <label class="field local-password-input">
         <input
@@ -165,7 +260,7 @@ async function attempt(useKey = false) {
       <template v-if="signup">
         <label class="field"
           >{{ t('auth.ageGroup') }}
-          <select v-model="age" required>
+          <select ref="ageField" v-model="age" required :disabled="busy">
             <option disabled value="">{{ t('common.choose') }}</option>
             <option value="child">{{ t('auth.under14') }}</option>
             <option value="teen">{{ t('auth.value14To17') }}</option>
@@ -173,7 +268,7 @@ async function attempt(useKey = false) {
           </select>
         </label>
         <label v-if="age && age !== 'adult'" class="agreement-check"
-          ><input type="checkbox" v-model="guardian" required /><span>{{
+          ><input ref="guardianField" type="checkbox" v-model="guardian" required :disabled="busy" /><span>{{
             age === 'child'
               ? t('auth.iAmGuardianAndHaveReadYouth')
               : t('auth.iReadRulesWithMyGuardian')
@@ -182,7 +277,11 @@ async function attempt(useKey = false) {
       </template>
     </template>
     <div class="agreement-check">
-      <input id="accepted" type="checkbox" v-model="accepted" required :disabled="busy" />
+      <input
+        id="accepted" ref="agreement" type="checkbox" v-model="accepted" required :disabled="busy"
+        :aria-invalid="showAgreementHint" :aria-describedby="showAgreementHint ? 'agreement-hint' : undefined"
+        @change="showAgreementHint = false"
+      />
       <div>
         <label for="accepted">{{ t('auth.iAgreeToThe') }}</label
         ><button type="button" class="policy-link" @click="policy = true">
@@ -190,12 +289,13 @@ async function attempt(useKey = false) {
         </button>
       </div>
     </div>
+    <p v-if="showAgreementHint" id="agreement-hint" role="alert">{{ githubHint ? t('auth.githubAgreement') : t('auth.acceptBeforePasskey') }}</p>
     <p role="alert" v-if="signup && registration === false">
       {{ t('auth.registrationIsClosed') }}
     </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <button class="btn large" :disabled="busy || !accepted || (signup && registration === false)">
-      <i v-if="busy" class="spinner" />
+      <i v-if="pending === 'form'" class="spinner" />
       {{
         ticket
           ? t('auth.verify')
@@ -210,16 +310,38 @@ async function attempt(useKey = false) {
         v-if="supported"
         type="button"
         class="btn border passkey-login"
-        :disabled="busy || !accepted"
-        @click="attempt(true)"
+        :disabled="busy"
+        :aria-busy="pending === 'passkey'"
+        aria-live="polite"
+        @click="attempt('passkey')"
       >
-        <Icon name="lock-key" />{{ t('auth.signInWithAPasskey') }}
+        <i v-if="pending === 'passkey'" class="spinner" />
+        <Icon v-else name="lock-key" />
+        {{ pending === 'passkey' ? t('auth.verifyingPasskey') : t('auth.signInWithAPasskey') }}
       </button>
       <p class="local-hint" v-else>
         {{
           t('auth.useSystemBrowserSignWithPasskey')
         }}
       </p>
+    </template>
+    <template v-if="!ticket && (github || localGitHub) && (!signup || registration)">
+      <button
+        type="button"
+        class="btn border github-login"
+        :disabled="busy"
+        :aria-busy="pending === 'github'"
+        :aria-expanded="!github || (signup && !phone) ? githubHint : undefined"
+        @click="attempt('github')"
+      >
+        <i v-if="pending === 'github'" class="spinner" />
+        <Icon v-else name="github-logo" />
+        {{ signup ? t('auth.githubRegister') : t('auth.githubLogin') }}
+        <small v-if="localGitHub && !github">{{ t('auth.githubNotConfigured') }}</small>
+      </button>
+      <p v-if="githubHint && !github" class="local-hint" role="status">{{ t('auth.githubLocal') }}</p>
+      <p v-else-if="githubHint && signup && !phone" class="local-hint" role="status">{{ t('auth.githubPhoneUnavailable') }}</p>
+      <p v-else-if="signup && github" class="local-hint">{{ t('auth.githubSignupHint') }}</p>
     </template>
     <div class="auth-swap" v-if="!busy && !ticket && (registration || signup)">
       <router-link :to="mode(signup ? undefined : 'register')" class="text-link">
@@ -233,6 +355,11 @@ async function attempt(useKey = false) {
   /></Dialog>
 </template>
 <style scoped>
+.login-methods { display:flex; gap:24px; border-bottom:1px solid var(--edge); margin:14px 0 20px; }
+.login-methods a { padding:8px 0 10px; color:var(--muted); font-size:15px; }
+.login-methods a[aria-current=page] { color:var(--ink); border-bottom:2px solid currentColor; font-weight:650; margin-bottom:-1px; }
+.forgot-link { font-size:13px; font-weight:500; }
+
 .login-form p[role='alert'] {
   color: #9d3a2f;
   margin: 8px 0 0;
@@ -254,7 +381,22 @@ async function attempt(useKey = false) {
 .login-form .local-password-input {
   margin-top: 7px;
 }
+.login-form .github-login small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.login-form .github-login,
 .login-form .passkey-login {
   margin: 0 0 12px;
+}
+.login-form .github-login[aria-busy='true'],
+.login-form .passkey-login[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+.agreement-check input[aria-invalid='true'] {
+  outline: 2px solid #9d3a2f;
+  outline-offset: 2px;
 }
 </style>

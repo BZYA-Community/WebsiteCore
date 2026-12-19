@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
@@ -22,6 +23,39 @@ const githubAccountTable = "p_account_github"
 type githubIdentity struct {
 	ID    int64  `json:"id"`
 	Login string `json:"login"`
+	Name  string `json:"name,omitempty"`
+	Bio   string `json:"bio,omitempty"`
+	Blog  string `json:"blog,omitempty"`
+}
+
+// Only the browser completing signup or binding gets these optional fields.
+// They are proposals, never credentials or automatically approved content.
+type githubProfileDraft struct {
+	Display string `json:"display,omitempty"`
+	GitHub  string `json:"github"`
+	Bio     string `json:"bio,omitempty"`
+	Website string `json:"website,omitempty"`
+}
+
+func (identity githubIdentity) draft() *githubProfileDraft {
+	draft := &githubProfileDraft{}
+	if gitHubName.MatchString(identity.Login) && !strings.Contains(identity.Login, "--") {
+		draft.GitHub = identity.Login
+	}
+	for _, name := range []string{strings.Join(strings.Fields(identity.Name), " "), draft.GitHub} {
+		length := utf8.RuneCountInString(name)
+		if length >= 2 && length <= 12 && requireVisibleName(name) == nil {
+			draft.Display = name
+			break
+		}
+	}
+	if bio := strings.TrimSpace(identity.Bio); utf8.RuneCountInString(bio) <= 240 && validateTextFormatting(bio) == nil {
+		draft.Bio = bio
+	}
+	if site := strings.TrimSpace(identity.Blog); len(site) <= 300 && profileLink(site) && validateTextFormatting(site) == nil {
+		draft.Website = site
+	}
+	return draft
 }
 
 func (identity githubIdentity) valid() bool {

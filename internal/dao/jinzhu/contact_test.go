@@ -72,7 +72,7 @@ func TestContactVerificationTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	models := []any{&dbr.User{}, &dbr.ContactVerification{}, &dbr.OperationLog{}}
+	models := []any{&dbr.User{}, &dbr.ContactVerification{}, &dbr.OperationLog{}, &dbr.AccountTOTP{}}
 	if err := db.AutoMigrate(models...); err != nil {
 		t.Fatal(err)
 	}
@@ -261,6 +261,156 @@ func TestContactVerificationTransactions(t *testing.T) {
 		t.Fatalf("email channel enabled in phone mode: %v", err)
 	}
 
+	t.Run("phone login consumes its own one-time proof", func(t *testing.T) {
+		const address = "13900000125"
+		const ip = "127.0.0.5"
+		const salt = "test-login"
+		account := newUser()
+		if err := db.Model(account).Updates(map[string]any{"phone": "+86" + address, "salt": salt}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SendPhoneLoginCode(ctx, address, ip); err != nil {
+			t.Fatal(err)
+		}
+		code := phone.code
+		if phone.address != address || len(code) != 6 || conf.ContactVerificationDevBypass() {
+			t.Fatal("expected an actual provider challenge with development mode off")
+		}
+		if err := s.SendPasswordRecoveryCode(ctx, account.Username, address, ip); !errors.Is(err, core.ErrContactRateLimited) {
+			t.Fatalf("account cooldown not shared: %v", err)
+		}
+		if _, err := s.VerifyPasswordRecoveryCode(ctx, account.Username, address, code); !errors.Is(err, core.ErrContactCode) {
+			t.Fatalf("login code used as a reset code: %v", err)
+		}
+		wrong := "000000"
+		if code == wrong {
+			wrong = "000001"
+		}
+		if _, err := s.VerifyPhoneLoginCode(ctx, address, wrong); !errors.Is(err, core.ErrContactCode) {
+			t.Fatalf("incorrect code: %v", err)
+		}
+		var record dbr.ContactVerification
+		if err := db.Where("user_id = ? AND purpose = ?", account.ID, phoneLoginPurpose).Take(&record).Error; err != nil || record.Attempts != 1 || record.Used || record.CodeHash == code {
+			t.Fatal("failed attempt or login challenge was not stored correctly")
+		}
+		var won atomic.Int32
+		var requests sync.WaitGroup
+		for range 8 {
+			requests.Go(func() {
+				result, err := s.VerifyPhoneLoginCode(ctx, "+86"+address, code)
+				if err == nil {
+					if result.UserID != account.ID || result.SessionSalt != salt || result.Username != account.Username {
+						t.Error("mismatched login owner")
+					}
+					won.Add(1)
+				} else if !errors.Is(err, core.ErrContactCode) {
+					t.Error(err)
+				}
+			})
+		}
+		requests.Wait()
+		if won.Load() != 1 {
+			t.Fatalf("issued %d first factors for one code", won.Load())
+		}
+		if err := db.First(&record, record.ID).Error; err != nil || !record.Used || record.CodeHash != "" || record.Attempts != 2 {
+			t.Fatal("consumed challenge not retired")
+		}
+	})
+
+	t.Run("phone login rejects expired, revoked and ambiguous bindings", func(t *testing.T) {
+		const ip = "127.0.0.6"
+		for i, kind := range []string{"expired", "disabled", "rotated", "rebound", "ambiguous", "exhausted"} {
+			address := fmt.Sprintf("139000002%02d", i)
+			account := newUser()
+			if err := db.Model(account).Updates(map[string]any{"phone": address, "salt": "before-login"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SendPhoneLoginCode(ctx, address, ip); err != nil {
+				t.Fatal(err)
+			}
+			code := phone.code
+			var err error
+			switch kind {
+			case "expired":
+				err = db.Model(&dbr.ContactVerification{}).Where("user_id = ?", account.ID).Update("expires_on", time.Now().Unix()-1).Error
+			case "disabled":
+				err = db.Model(account).Update("status", dbr.UserStatusClosed).Error
+			case "rotated":
+				err = db.Model(account).Update("salt", "after-login").Error
+			case "rebound":
+				err = db.Model(account).Update("phone", "13900000960").Error
+			case "ambiguous":
+				err = db.Model(newUser()).Update("phone", "+86"+address).Error
+			case "exhausted":
+				wrong := "999999"
+				if code == wrong {
+					wrong = "999998"
+				}
+				for range conf.AccountVerifySetting.MaxAttempts {
+					if _, err := s.VerifyPhoneLoginCode(ctx, address, wrong); !errors.Is(err, core.ErrContactCode) {
+						t.Fatal("incorrect proof accepted")
+					}
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.VerifyPhoneLoginCode(ctx, address, code); !errors.Is(err, core.ErrContactCode) {
+				t.Fatalf("%s: %v", kind, err)
+			}
+			if kind == "disabled" || kind == "ambiguous" || kind == "rebound" {
+				before := phone.calls
+				if err = s.SendPhoneLoginCode(ctx, address, ip); !errors.Is(err, core.ErrContactCode) || phone.calls != before {
+					t.Fatalf("%s should not send", kind)
+				}
+			}
+		}
+	})
+
+	t.Run("reset and factor consumption commit together", func(t *testing.T) {
+		const address = "13900000126"
+		account := newUser()
+		if err := db.Model(account).Updates(map[string]any{"phone": address, "salt": "before-2fa"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		factor := dbr.AccountTOTP{UserID: account.ID, EncryptedSeed: []byte("fixture"), LastStep: 9, RecoveryHashes: []byte("[]")}
+		if err := db.Create(&factor).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SendPasswordRecoveryCode(ctx, account.Username, address, "127.0.0.7"); err != nil {
+			t.Fatal(err)
+		}
+		grant, err := s.VerifyPasswordRecoveryCode(ctx, account.Username, address, phone.code)
+		if err != nil || !grant.TOTPRequired {
+			t.Fatal("missing second factor requirement")
+		}
+		hash := utils.HashPassword("newPassword42")
+		if _, err := s.ResetRecoveredPassword(ctx, grant.Ticket, hash, "reset-salt", nil); !errors.Is(err, core.ErrContactCode) {
+			t.Fatal("missing verifier accepted")
+		}
+		check := func(row *dbr.AccountTOTP) error {
+			if row.UserID != account.ID || row.LastStep != 9 {
+				t.Fatal("unexpected factor before reset")
+			}
+			row.LastStep++
+			return nil
+		}
+		// Fail the password write after the factor update, then reuse the same proof.
+		if err := db.Exec("ALTER TABLE " + prefix + "user ADD CONSTRAINT " + prefix + "rollback CHECK (salt <> 'rollback-salt')").Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ResetRecoveredPassword(ctx, grant.Ticket, hash, "rollback-salt", check); err == nil {
+			t.Fatal("expected failed password write")
+		}
+		if uid, err := s.ResetRecoveredPassword(ctx, grant.Ticket, hash, "reset-salt", check); err != nil || uid != account.ID {
+			t.Fatalf("proof lost after rollback: %v", err)
+		}
+		got, err := dbr.FindTOTP(db, account.ID)
+		if err != nil || got == nil || got.LastStep != 10 {
+			t.Fatal("successful reset did not consume the proof")
+		}
+	})
+
 	t.Run("initial password requires current phone proof", func(t *testing.T) {
 		conf.AccountVerifySetting.Mode = "email"
 		account := newUser()
@@ -377,7 +527,7 @@ func TestContactVerificationTransactions(t *testing.T) {
 			t.Fatal("recovery did not target the verified phone")
 		}
 		code := phone.code
-		if _, err := s.ResetRecoveredPassword(ctx, "AAAAAAAAAAAAAAAAAAAAAAAAAA", utils.HashPassword(updatedPassword), "new-salt"); !errors.Is(err, core.ErrContactCode) {
+		if _, err := s.ResetRecoveredPassword(ctx, "AAAAAAAAAAAAAAAAAAAAAAAAAA", utils.HashPassword(updatedPassword), "new-salt", nil); !errors.Is(err, core.ErrContactCode) {
 			t.Fatalf("password changed without a verified ticket: %v", err)
 		}
 		if _, err := s.VerifyPasswordRecoveryCode(ctx, account.Username, "13900000003", code); !errors.Is(err, core.ErrContactCode) {
@@ -398,8 +548,8 @@ func TestContactVerificationTransactions(t *testing.T) {
 				<-startVerify
 				ticket, err := s.VerifyPasswordRecoveryCode(ctx, account.Username, address, code)
 				switch {
-				case err == nil && len(ticket) == 26:
-					verifiedTickets <- ticket
+				case err == nil && len(ticket.Ticket) == 26 && !ticket.TOTPRequired:
+					verifiedTickets <- ticket.Ticket
 				case !errors.Is(err, core.ErrContactCode):
 					t.Errorf("unexpected recovery verification result: %v", err)
 				}
@@ -441,7 +591,7 @@ func TestContactVerificationTransactions(t *testing.T) {
 			<-startReset
 			issued, err := s.VerifyPasswordRecoveryCode(ctx, account.Username, address, laterCode)
 			if err == nil {
-				concurrentTicket = issued
+				concurrentTicket = issued.Ticket
 			} else if !errors.Is(err, core.ErrContactCode) {
 				t.Errorf("unexpected simultaneous verification result: %v", err)
 			}
@@ -449,7 +599,7 @@ func TestContactVerificationTransactions(t *testing.T) {
 		for range 8 {
 			attempts.Go(func() {
 				<-startReset
-				uid, err := s.ResetRecoveredPassword(ctx, ticket, updatedHash, "after-recovery")
+				uid, err := s.ResetRecoveredPassword(ctx, ticket, updatedHash, "after-recovery", nil)
 				if err == nil && uid == account.ID {
 					successes.Add(1)
 				} else if !errors.Is(err, core.ErrContactCode) {
@@ -463,7 +613,7 @@ func TestContactVerificationTransactions(t *testing.T) {
 			t.Fatalf("reset ticket allowed %d changes", successes.Load())
 		}
 		if concurrentTicket != "" {
-			if _, err := s.ResetRecoveredPassword(ctx, concurrentTicket, updatedHash, "another-salt"); !errors.Is(err, core.ErrContactCode) {
+			if _, err := s.ResetRecoveredPassword(ctx, concurrentTicket, updatedHash, "another-salt", nil); !errors.Is(err, core.ErrContactCode) {
 				t.Fatalf("a simultaneously issued prior-session ticket remained valid after reset: %v", err)
 			}
 		}
@@ -487,14 +637,6 @@ func TestContactVerificationTransactions(t *testing.T) {
 			t.Fatal(err)
 		}
 		factors := prefix + "account_totp"
-		if err := db.Exec("CREATE TABLE " + factors + " (user_id bigint PRIMARY KEY, encrypted_seed bytea NOT NULL, last_step bigint NOT NULL, recovery_hashes jsonb NOT NULL)").Error; err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := db.Migrator().DropTable(factors); err != nil {
-				t.Error(err)
-			}
-		})
 		seed := []byte{12, 40, 88, 39}
 		if err := db.Exec("INSERT INTO "+factors+" VALUES (?, ?, ?, ?::jsonb)", account.ID, seed, 1234, `["fixture"]`).Error; err != nil {
 			t.Fatal(err)
@@ -516,12 +658,27 @@ func TestContactVerificationTransactions(t *testing.T) {
 		if err := s.VerifyContactCode(ctx, account.ID, "phone", newPhone, bindCode); !errors.Is(err, core.ErrContactChangeProof) {
 			t.Fatalf("phone change without independent credential proof returned %v", err)
 		}
+		if !ticket.TOTPRequired {
+			t.Fatal("the stored second factor was ignored")
+		}
+		if _, err := s.ResetRecoveredPassword(ctx, ticket.Ticket, hash, newSalt, nil); !errors.Is(err, core.ErrContactCode) {
+			t.Fatal("TOTP service unavailable must not allow SMS-only recovery")
+		}
+		// Restore factor verification for the race. The losing operation must
+		// leave the winning operation's credentials and factor state intact.
+		verify := func(row *dbr.AccountTOTP) error {
+			if row.UserID != account.ID || row.LastStep != 1234 || !bytes.Equal(row.EncryptedSeed, seed) {
+				return core.ErrContactCode
+			}
+			row.LastStep++
+			return nil
+		}
 		start := make(chan struct{})
 		var resetErr, rebindErr error
 		var wg sync.WaitGroup
 		wg.Go(func() {
 			<-start
-			_, resetErr = s.ResetRecoveredPassword(ctx, ticket, hash, newSalt)
+			_, resetErr = s.ResetRecoveredPassword(ctx, ticket.Ticket, hash, newSalt, verify)
 		})
 		wg.Go(func() {
 			<-start
@@ -554,7 +711,7 @@ func TestContactVerificationTransactions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.ResetRecoveredPassword(ctx, currentTicket, hash, newSalt); err != nil {
+			if _, err := s.ResetRecoveredPassword(ctx, currentTicket.Ticket, hash, newSalt, verify); err != nil {
 				t.Fatalf("recovery with newly verified phone failed: %v", err)
 			}
 		default:
@@ -568,8 +725,8 @@ func TestContactVerificationTransactions(t *testing.T) {
 		if err := db.Table(factors).Where("user_id = ?", account.ID).Take(&factor).Error; err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(factor.EncryptedSeed, seed) || factor.LastStep != 1234 || factor.RecoveryHashes != `["fixture"]` {
-			t.Fatal("recovery or phone change modified stored TOTP while its service was disabled")
+		if !bytes.Equal(factor.EncryptedSeed, seed) || factor.LastStep != 1235 || factor.RecoveryHashes != `["fixture"]` {
+			t.Fatal("exactly one reset should consume a step and preserve other TOTP state")
 		}
 	})
 
@@ -600,7 +757,7 @@ func TestContactVerificationTransactions(t *testing.T) {
 				Update("expires_on", time.Now().Unix()-1).Error; err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.ResetRecoveredPassword(ctx, ticket, utils.HashPassword("shouldFail7"), "after-proof"); !errors.Is(err, core.ErrContactCode) {
+			if _, err := s.ResetRecoveredPassword(ctx, ticket.Ticket, utils.HashPassword("shouldFail7"), "after-proof", nil); !errors.Is(err, core.ErrContactCode) {
 				t.Fatalf("invalid recovery ticket allowed a password reset, closed=%v: %v", closeAccount, err)
 			}
 			var saved dbr.User

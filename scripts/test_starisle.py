@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Bridge:
-    def __init__(self, binary, contact_mode=""):
+    def __init__(self, binary, contact_mode="", github=False, auth=False):
         self.password = "Q9" + secrets.token_hex(6)
         timeout = "8m"
         self.proc = subprocess.Popen(
@@ -37,6 +37,8 @@ class Bridge:
                 **os.environ,
                 "STARISLE_SMOKE": "1",
                 "STARISLE_SMOKE_CONTACT": contact_mode,
+                "STARISLE_SMOKE_GITHUB": "1" if github else "",
+                "STARISLE_SMOKE_AUTH": "1" if auth else "",
                 "STARISLE_SMOKE_PASSWORD": self.password,
                 # Never inherit persistence in automated checks.
                 "STARISLE_LOOPBACK": "",
@@ -127,7 +129,7 @@ class Bridge:
 
 
 @contextmanager
-def service(contact_mode=""):
+def service(contact_mode="", *, github=False, auth=False):
     with tempfile.TemporaryDirectory(prefix="websitecore-smoke-") as tmp:
         binary = os.environ.get("STARISLE_SMOKE_BINARY")
         if not binary:
@@ -137,7 +139,7 @@ def service(contact_mode=""):
                 cwd=ROOT,
                 check=True,
             )
-        bridge = Bridge(binary, contact_mode)
+        bridge = Bridge(binary, contact_mode, github=github, auth=auth)
         try:
             yield bridge
         finally:
@@ -1059,6 +1061,10 @@ def main():
             revocation(b, groups)
             print(f"PASS: {b.requests} in-process HTTP requests")
     if args.web_dir:
+        from starisle_auth_browser import phone_security_check
+        from starisle_github_browser import github_check
+        from starisle_landing_browser import landing_check
+        from starisle_profile_browser import overview_check
         from starisle_browser import (
             browser_smoke,
             collaboration_check,
@@ -1066,9 +1072,28 @@ def main():
             chromium,
             markdown_check,
             operations_check,
+            passkey_check,
             workspace_check,
         )
 
+        with (
+            service(contact_mode="phone", auth=True) as b,
+            chromium(b, args.web_dir, args.artifacts) as app,
+        ):
+            landing_check(app)
+            passkey_check(app)
+        with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
+            overview_check(b, app)
+        with (
+            service(contact_mode="phone", auth=True) as b,
+            chromium(b, args.web_dir, args.artifacts) as app,
+        ):
+            phone_security_check(b, app)
+        with (
+            service(contact_mode="phone", github=True, auth=True) as b,
+            chromium(b, args.web_dir, args.artifacts) as app,
+        ):
+            github_check(b, app)
         for mode in ("phone", "email"):
             with (
                 service(contact_mode=mode) as b,
@@ -1084,7 +1109,9 @@ def main():
         with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
             markdown_check(app, args.video)
             workspace_check(app)
-            print(f"PASS: Markdown, saved drafts, locale and conflicts, {len(app.shots)} page checks")
+            print(
+                f"PASS: Markdown, saved drafts, locale and conflicts, {len(app.shots)} page checks"
+            )
         if args.video:
             from starisle_browser import playback_check, materials_check
 

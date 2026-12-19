@@ -4,6 +4,7 @@ package core
 type About struct {
 	Status        string   `json:"status,omitempty"`
 	Bio           string   `json:"bio,omitempty"`
+	Readme        string   `json:"readme,omitempty"`
 	Cover         string   `json:"cover,omitempty"`
 	Interests     []string `json:"interests,omitempty"`
 	Skills        []string `json:"skills,omitempty"`
@@ -15,11 +16,12 @@ type About struct {
 	Other         string   `json:"other,omitempty"`
 }
 type ProfileVisibility struct {
-	ShowLinks        bool   `json:"showLinks"`
-	Pin              string `json:"pin"`
-	ShowLevel        bool   `json:"showLevel"`
-	ShowStreak       bool   `json:"showStreak"`
-	ShowCertificates bool   `json:"showCertificates"`
+	ShowLinks        bool     `json:"showLinks"`
+	Pin              string   `json:"pin"` // First entry, for older clients.
+	Pins             []string `json:"pins,omitempty"`
+	ShowLevel        bool     `json:"showLevel"`
+	ShowStreak       bool     `json:"showStreak"`
+	ShowCertificates bool     `json:"showCertificates"`
 }
 type ProfileAward struct {
 	ID          int64  `json:"id"`

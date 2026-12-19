@@ -45,7 +45,12 @@ export function siteRouter(Classroom: Component, extra: RouteRecordRaw[] = []) {
       { path: '/columns/:id?', component: Columns },
       { path: '/projects', component: Projects },
       { path: '/projects/:id', component: Project },
-      { path: '/messages/:id?', component: Messages, meta: { account: true } },
+      {
+        path: '/messages/:id?',
+        name: 'messages',
+        component: Messages,
+        meta: { account: true },
+      },
       { path: '/profile', component: Profile, meta: { account: true } },
       { path: '/members/:id', component: Profile },
       {

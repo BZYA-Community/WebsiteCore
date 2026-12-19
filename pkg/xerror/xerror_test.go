@@ -7,6 +7,8 @@ import (
 
 func TestHttpStatusCodeAuthenticationAndPermission(t *testing.T) {
 	for code, want := range map[int]int{
+		20004: http.StatusBadRequest, 23001: http.StatusServiceUnavailable, 23002: http.StatusTooManyRequests,
+		23003: http.StatusBadRequest, 23004: http.StatusBadRequest, 23007: http.StatusBadRequest, 23008: http.StatusBadRequest,
 		20006: http.StatusUnauthorized,
 		20007: http.StatusForbidden,
 		30018: http.StatusForbidden,

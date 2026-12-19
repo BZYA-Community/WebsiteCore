@@ -5,7 +5,7 @@ import { state, account, en, paths, language, name, avatar } from '../store';
 import { t } from '../locales';
 import { canOperate } from '../service/operations';
 import { connected } from '../service/env';
-import { canReview, me } from '../service/client';
+import { canReview, identity, me } from '../service/client';
 import { reviewCount, reviewLink, unreadMessages } from '../service/updates';
 import StudyStreak from './StudyStreak.vue';
 import Badge from './Badge.vue';
@@ -97,7 +97,7 @@ watch(
         <Art set="people" :index="connected ? me.avatar : avatar" :label="name" />
         <div>
           <strong>{{ name }} <Badge :badge="connected ? me.badge : viewer.badge" /></strong
-          ><small v-if="connected">{{ '@' + (me.id || '') }}</small
+          ><small v-if="connected" :title="identity.user?.username">{{ identity.user?.username ? '@' + identity.user.username : '' }}</small
           ><small v-else>{{
             state.role === 'admin' ? t('nav.instructor') : t('common.student')
           }}</small>
@@ -439,7 +439,8 @@ watch(
 .rail-user div {
   min-width: 0;
 }
-.rail-user strong {
+.rail-user strong,
+.rail-user small {
   display: block;
   overflow: hidden;
   white-space: nowrap;

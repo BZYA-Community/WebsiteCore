@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { suggestions } from '../service/operations';
-import { connected, sameOriginMedia } from '../service/env';
+import { prefill } from '../service/github';
+import RichText from './RichText.vue';
+import { connected, githubDraftKey, sameOriginMedia } from '../service/env';
 import { me, can, problem as issue } from '../service/client';
 import { type Info, saveAbout, aboutForm } from '../service/profile';
-import { computed, nextTick, ref, onBeforeUnmount } from 'vue';
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { computed, nextTick, ref, onBeforeUnmount, onMounted } from 'vue';
+import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import {
   account,
   state,
@@ -49,6 +51,44 @@ function snapshot(live = props.live) {
 }
 const initial = ref(snapshot());
 const form = ref({ ...initial.value });
+const preview = ref(false);
+const readmeField = ref<HTMLTextAreaElement>();
+const route = useRoute();
+onMounted(() => {
+  if (route.query.edit === 'readme') {
+    readmeField.value?.focus({ preventScroll: true });
+    readmeField.value?.scrollIntoView({ block: 'center' });
+  }
+});
+const suggestion = ref(props.live ? prefill() : undefined);
+const destination = ref('');
+if (suggestion.value) {
+  const { profile, signup, next } = suggestion.value;
+  // The server still requires approval, including for the proposed nickname.
+  // A returning user can only fill gaps, never replace their own edits.
+  const current = form.value;
+  if (
+    signup &&
+    !props.live?.pending &&
+    current.display === current.handle &&
+    profile.display
+  )
+    current.display = profile.display;
+  if (!current.bio && profile.bio) current.bio = profile.bio;
+  if (!current.github && profile.github) current.github = profile.github;
+  if (!current.website && profile.website) current.website = profile.website;
+  if (
+    /^\/(?:home|settings|courses|learn|messages|projects|profile|columns|programs|write)(?:[/?]|$)/.test(
+      next,
+    )
+  )
+    destination.value = next;
+}
+function dismissSuggestion() {
+  if (!suggestion.value) return;
+  suggestion.value = undefined;
+  sessionStorage.removeItem(githubDraftKey);
+}
 const face = computed(() =>
   form.value.photo
     ? 'upload:' + form.value.photo.id
@@ -83,6 +123,7 @@ function clearStaged() {
 }
 onBeforeUnmount(clearStaged);
 function reset() {
+  dismissSuggestion();
   clearStaged();
   form.value = { ...initial.value };
   problem.value = '';
@@ -118,6 +159,7 @@ async function save() {
     if (props.live) {
       const { result, pending } = await saveAbout(props.live, p, bio.trim());
       clearStaged();
+      dismissSuggestion();
       emit('saved', result);
       initial.value = snapshot(result);
       form.value = { ...initial.value };
@@ -147,6 +189,15 @@ async function save() {
 </script>
 <template>
   <form class="profile-edit" @submit.prevent="save" @input="problem = confirmation = ''">
+    <div class="github-suggestion" v-if="suggestion">
+      <div>
+        <strong><Icon name="github-logo" />{{ t('settingsPage.githubSuggestion') }}</strong>
+        <p>{{ t('settingsPage.githubSuggestionHint') }}</p>
+      </div>
+      <button type="button" :disabled="busy || !!pending" class="text-link" @click="reset">
+        {{ t('settingsPage.githubSkip') }}
+      </button>
+    </div>
     <p v-if="live?.pending && !confirmation" class="edit-info">
       {{
         t('settingsPage.editingPendingProfileChangesGoLiveAfter')
@@ -228,6 +279,26 @@ async function save() {
         t('settingsPage.informationAppearsOnProfileUseAliasAnd')
       }}
     </p>
+    <section v-if="live" class="readme-edit">
+      <header class="spread">
+        <h2>{{ t('settingsPage.profileReadme') }}</h2>
+        <button type="button" class="text-link" @click="preview = !preview" :aria-pressed="preview">
+          <Icon :name="preview ? 'pencil-simple' : 'eye'" />
+          {{ preview ? t('common.edit') : t('settingsPage.previewReadme') }}
+        </button>
+      </header>
+      <p class="muted">{{ t('settingsPage.readmeHelp') }}</p>
+      <div v-if="preview" class="readme-preview">
+        <RichText v-if="form.readme?.trim()" :body="form.readme" />
+        <p v-else class="muted">{{ t('settingsPage.readmeEmpty') }}</p>
+      </div>
+      <label v-else class="field">
+        <textarea ref="readmeField" name="readme" rows="7" maxlength="6000"
+          :aria-label="t('settingsPage.profileReadme')"
+          :placeholder="t('settingsPage.readmePlaceholder')" v-model="form.readme" />
+        <small>{{ form.readme?.length || 0 }} / 6000</small>
+      </label>
+    </section>
     <section>
       <datalist id="interest-suggestions">
         <option v-for="v of suggestions('interest')" :value="v" :key="v" />
@@ -335,6 +406,9 @@ async function save() {
         <button v-if="dirty" type="button" class="btn soft" :disabled="busy || !!pending" @click="reset">
           {{ t('common.cancel') }}
         </button>
+        <router-link v-else-if="destination" class="text-link" :to="destination">
+          {{ t('settingsPage.continueAfterGithub') }} <Icon name="arrow-right" />
+        </router-link>
         <router-link v-else class="text-link" to="/profile"
           >{{ t('settingsPage.myProfile') }}<Icon name="arrow-up-right"
         /></router-link>
@@ -343,6 +417,24 @@ async function save() {
   </form>
 </template>
 <style scoped>
+.github-suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 17px 20px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--wash);
+}
+.github-suggestion strong { display: inline-flex; align-items: center; gap: 8px; }
+.github-suggestion p, .readme-edit > p { font-size: 13px; color: var(--muted); line-height: 1.8; margin: 5px 0; }
+.readme-edit header h2 { margin: 0; }
+.readme-edit textarea { min-height: 164px; line-height: 1.75; font-family: ui-monospace, monospace; resize: vertical; }
+.readme-preview { min-height: 164px; padding: 16px 20px; border: 1px solid var(--edge); border-radius: 10px; margin-top: 12px; overflow-wrap: anywhere; }
+
 .identity-edit {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(188px, 26%);

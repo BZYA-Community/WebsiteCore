@@ -26,9 +26,19 @@ export const getSite = () =>
     account_verify_mode?: 'email' | 'phone';
     contact_verification_available?: boolean;
     phone_verification_available?: boolean;
+    password_recovery_available?: boolean;
+    sms_login_available?: boolean;
+    contact_cooldown_seconds?: number;
   }>('site/profile');
 
-type Action = 'post' | 'comment' | 'sms' | 'login' | 'register' | 'recovery';
+type Action =
+  | 'post'
+  | 'comment'
+  | 'sms'
+  | 'login'
+  | 'register'
+  | 'recovery'
+  | 'sms-login';
 type Scene = { scene_id: string; encrypted_scene_id?: string };
 type VerifyResult = { captchaResult: boolean; bizResult?: boolean };
 type Widget = { destroyCaptcha(): void };
@@ -325,6 +335,7 @@ export async function withWriteCaptcha<T>(
       login: config.login_scene_id,
       register: config.register_scene_id,
       recovery: config.sms_scene_id,
+      'sms-login': config.sms_scene_id,
     }[action];
     let encrypted: string | undefined;
     if (config.encrypted) {

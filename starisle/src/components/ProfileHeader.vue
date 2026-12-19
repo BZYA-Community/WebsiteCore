@@ -133,7 +133,7 @@ const info = computed(() =>
       </div>
     </div>
   </div>
-  <router-link class="featured" :to="featured.path" v-if="featured">
+  <router-link class="featured" :to="featured.path" v-if="!live && featured">
     <span><Icon name="push-pin-fill" /> {{ t('user.pinned') }}</span>
     <strong>{{ featured.title }}</strong
     ><Icon name="arrow-up-right" />

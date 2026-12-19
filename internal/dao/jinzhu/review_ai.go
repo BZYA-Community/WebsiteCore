@@ -353,7 +353,7 @@ func loadReviewInput(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSubject, i
 		if err := json.Unmarshal([]byte(subject.Snapshot), &a); err != nil {
 			return input, err
 		}
-		input.Texts = append(input.Texts, a.Status, a.Bio, a.Learning, a.Collaboration, a.Language, a.GitHub, a.Website, a.Other)
+		input.Texts = append(input.Texts, a.Status, a.Bio, a.Readme, a.Learning, a.Collaboration, a.Language, a.GitHub, a.Website, a.Other)
 		input.Texts = append(input.Texts, a.Interests...)
 		input.Texts = append(input.Texts, a.Skills...)
 		if a.Cover != "" {

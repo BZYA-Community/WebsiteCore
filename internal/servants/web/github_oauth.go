@@ -68,15 +68,17 @@ type githubIntent struct {
 }
 
 type githubResult struct {
-	Mode     githubOAuthMode `json:"mode"`
-	UID      int64           `json:"uid,omitempty"`
-	Salt     string          `json:"salt,omitempty"`
-	Identity githubIdentity  `json:"identity,omitempty"`
-	Error    int             `json:"error,omitempty"`
+	Mode     githubOAuthMode     `json:"mode"`
+	UID      int64               `json:"uid,omitempty"`
+	Salt     string              `json:"salt,omitempty"`
+	Identity githubIdentity      `json:"identity,omitempty"`
+	Error    int                 `json:"error,omitempty"`
+	Profile  *githubProfileDraft `json:"profile,omitempty"`
 }
 
 type githubCompletion struct {
-	Mode githubOAuthMode `json:"mode"`
+	Mode    githubOAuthMode     `json:"mode"`
+	Profile *githubProfileDraft `json:"profile,omitempty"`
 	*model.LoginResp
 }
 
@@ -236,7 +238,10 @@ func (s *accountOAuth) receiveCallback(c *gin.Context) {
 				if err != nil {
 					result.Error = err.StatusCode()
 				} else {
-					result.Identity = identity
+					result.Identity = githubIdentity{ID: identity.ID, Login: identity.Login}
+					if s.provider.name == "github" && (intent.Mode == githubSignUpMode || intent.Mode == githubBindMode) {
+						result.Profile = identity.draft()
+					}
 				}
 			}
 			_ = s.save(ctx, s.provider.key("result", browser), result, githubResultTTL)
@@ -290,6 +295,9 @@ func (s *accountOAuth) finish(c *gin.Context) (any, error) {
 		err = s.account.bindOAuth(ctx, s.provider, user.ID, user.Salt, result.Identity)
 	default:
 		return nil, s.provider.invalid
+	}
+	if err == nil && s.provider.name == "github" && result.Mode != githubSignInMode {
+		completion.Profile = result.Profile
 	}
 	return completion, err
 }

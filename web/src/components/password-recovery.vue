@@ -43,7 +43,13 @@
           autocomplete: 'new-password', 'aria-label': t('setting.password.repeatLabel'),
         }" />
       </n-form-item>
-      <n-button type="primary" attr-type="submit" :loading="busy" :disabled="!password || password !== repeat">
+      <n-form-item v-if="twoFactor" :label="t('security.code')" required>
+        <n-input v-model:value="factorCode" :maxlength="40" :disabled="busy" :input-props="{
+          autocomplete: 'one-time-code', 'aria-label': t('security.code'),
+        }" />
+      </n-form-item>
+      <n-button type="primary" attr-type="submit" :loading="busy"
+        :disabled="!password || password !== repeat || (twoFactor && !factorCode.trim())">
         {{ t('setting.password.reset') }}
       </n-button>
     </n-form>
@@ -58,54 +64,96 @@ import { request } from '@/utils/request';
 import { withWriteCaptcha } from '@/utils/write-captcha';
 
 const props = defineProps<{ initialUsername: string }>();
-const emit = defineEmits<{ working: [value: boolean]; cancel: []; complete: [username: string] }>();
+const emit = defineEmits<{
+  working: [value: boolean];
+  cancel: [];
+  complete: [username: string];
+}>();
 const { t } = useI18n();
 const step = ref<'account' | 'code' | 'password'>('account');
 const username = ref(props.initialUsername);
 const phone = ref('');
 const code = ref('');
 const ticket = ref('');
+const twoFactor = ref(false);
+const factorCode = ref('');
 const password = ref('');
 const repeat = ref('');
 const busy = ref(false);
 const validCode = computed(() => /^\d{6}$/.test(code.value.trim()));
-const passwordMismatch = computed(() => !!repeat.value && password.value !== repeat.value);
-const account = computed(() => ({ username: username.value.trim(), phone: phone.value.trim() }));
+const passwordMismatch = computed(
+  () => !!repeat.value && password.value !== repeat.value,
+);
+const account = computed(() => ({
+  username: username.value.trim(),
+  phone: phone.value.trim(),
+}));
 const endpoint = '/v1/auth/password/recovery';
-watch(busy, value => emit('working', value), { flush: 'sync' });
+watch(busy, (value) => emit('working', value), { flush: 'sync' });
 
 async function sendCode() {
   if (busy.value || !account.value.username || !account.value.phone) return;
   busy.value = true;
   try {
-    await withWriteCaptcha('recovery', (proof) => request({ method: 'post', url: `${endpoint}/code`,
-      data: { ...account.value, captcha_verify_param: proof },
-    }));
+    await withWriteCaptcha('recovery', (proof) =>
+      request({
+        method: 'post',
+        url: `${endpoint}/code`,
+        data: { ...account.value, captcha_verify_param: proof },
+      }),
+    );
     code.value = '';
     step.value = 'code';
-  } catch { /* The request layer reports errors. */ }
-  finally { busy.value = false; }
+  } catch {
+    /* The request layer reports errors. */
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function verify() {
   if (busy.value || !validCode.value) return;
   busy.value = true;
   try {
-    const result = await request<{ username: string; phone: string; code: string }, { ticket: string }>({
-      method: 'post', url: `${endpoint}/verify`, data: { ...account.value, code: code.value.trim() },
+    const result = await request<
+      { username: string; phone: string; code: string },
+      { ticket: string; totp_required?: boolean }
+    >({
+      method: 'post',
+      url: `${endpoint}/verify`,
+      data: { ...account.value, code: code.value.trim() },
     });
     ticket.value = result.ticket;
+    twoFactor.value = !!result.totp_required;
     code.value = '';
     step.value = 'password';
-  } catch { /* The request layer reports errors. */ }
-  finally { busy.value = false; }
+  } catch {
+    /* The request layer reports errors. */
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function reset() {
-  if (busy.value || !ticket.value || !password.value || password.value !== repeat.value) return;
+  if (
+    busy.value ||
+    !ticket.value ||
+    !password.value ||
+    password.value !== repeat.value ||
+    (twoFactor.value && !factorCode.value.trim())
+  )
+    return;
   busy.value = true;
   try {
-    await request({ method: 'post', url: `${endpoint}/reset`, data: { ticket: ticket.value, password: password.value } });
+    await request({
+      method: 'post',
+      url: `${endpoint}/reset`,
+      data: {
+        ticket: ticket.value,
+        password: password.value,
+        code: factorCode.value.trim(),
+      },
+    });
     window.$message.success(t('auth.recovery.resetSuccess'));
     emit('complete', account.value.username);
   } catch (error) {
@@ -115,7 +163,10 @@ async function reset() {
       repeat.value = '';
       step.value = 'account';
     }
-  } finally { busy.value = false; }
+  } finally {
+    factorCode.value = '';
+    busy.value = false;
+  }
 }
 </script>
 

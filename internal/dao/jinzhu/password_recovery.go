@@ -57,15 +57,15 @@ func (s *securitySrv) recoveryTicketProof(user dbr.User, phone, ticket string) s
 	return s.contactDigest("recovery-ticket-proof", strconv.FormatInt(user.ID, 10), user.Salt, phone, ticket)
 }
 
-func (s *securitySrv) VerifyPasswordRecoveryCode(ctx context.Context, username, phone, code string) (string, error) {
+func (s *securitySrv) VerifyPasswordRecoveryCode(ctx context.Context, username, phone, code string) (core.PasswordResetGrant, error) {
 	if !conf.PhoneVerificationAvailable() {
-		return "", core.ErrContactDisabled
+		return core.PasswordResetGrant{}, core.ErrContactDisabled
 	}
 	address, err := normalizeContact("phone", phone)
 	if err != nil || !contactCode.MatchString(code) {
-		return "", core.ErrContactCode
+		return core.PasswordResetGrant{}, core.ErrContactCode
 	}
-	var ticket string
+	var grant core.PasswordResetGrant
 	err = s.recoveryDB(ctx).Transaction(func(tx *gorm.DB) error {
 		user, err := passwordRecoveryAccount(tx.Clauses(clause.Locking{Strength: "UPDATE"}), username, address)
 		if err != nil {
@@ -76,22 +76,27 @@ func (s *securitySrv) VerifyPasswordRecoveryCode(ctx context.Context, username, 
 		if err != nil || !matched {
 			return err
 		}
-		ticket = rand.Text()
+		factor, err := dbr.FindTOTP(tx, user.ID)
+		if err != nil {
+			return err
+		}
+		ticket := rand.Text()
+		grant = core.PasswordResetGrant{Ticket: ticket, TOTPRequired: factor != nil}
 		return tx.Model(&record).Updates(map[string]any{
 			"used": true, "attempts": record.Attempts, "expires_on": time.Now().Add(passwordRecoveryTicketTTL).Unix(),
 			"reset_ticket_hash": s.contactDigest("recovery-ticket-lookup", ticket), "code_hash": s.recoveryTicketProof(user, address, ticket),
 		}).Error
 	})
 	if err != nil {
-		return "", err
+		return core.PasswordResetGrant{}, err
 	}
-	if ticket == "" {
-		return "", core.ErrContactCode
+	if grant.Ticket == "" {
+		return core.PasswordResetGrant{}, core.ErrContactCode
 	}
-	return ticket, nil
+	return grant, nil
 }
 
-func (s *securitySrv) ResetRecoveredPassword(ctx context.Context, ticket, passwordHash, newSalt string) (int64, error) {
+func (s *securitySrv) ResetRecoveredPassword(ctx context.Context, ticket, passwordHash, newSalt string, verify func(*dbr.AccountTOTP) error) (int64, error) {
 	if !conf.PhoneVerificationAvailable() {
 		return 0, core.ErrContactDisabled
 	}
@@ -117,6 +122,20 @@ func (s *securitySrv) ResetRecoveredPassword(ctx context.Context, ticket, passwo
 		if err != nil || phone != record.Address || !record.Delivered || !record.Used || record.ExpiresOn <= time.Now().Unix() || newSalt == user.Salt ||
 			!hmac.Equal([]byte(record.CodeHash), []byte(s.recoveryTicketProof(user, phone, ticket))) {
 			return core.ErrContactCode
+		}
+		// Check the current enrollment under the same user lock as the reset.
+		// A stale ticket, a conflicting reset or a failed write cannot burn a backup code.
+		factor, err := dbr.FindTOTP(tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if factor != nil {
+			if verify == nil {
+				return core.ErrContactCode
+			}
+			if err := factor.Consume(tx, verify); err != nil {
+				return err
+			}
 		}
 		if err := tx.Model(&record).Updates(map[string]any{"reset_ticket_hash": nil, "code_hash": ""}).Error; err != nil {
 			return err

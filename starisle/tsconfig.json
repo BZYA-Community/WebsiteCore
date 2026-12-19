@@ -10,6 +10,9 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "paths": {
       "@websitecore/account-security": ["../web/src/utils/account-security.ts"],
+      "@websitecore/github-oauth": ["../web/src/api/github-oauth.ts"],
+      "@/api/oauth": ["../web/src/api/oauth.ts"],
+      "@/utils/account-security": ["../web/src/utils/account-security.ts"],
       "@/utils/request": ["./src/service/security-request.ts"]
     }
   },

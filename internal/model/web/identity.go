@@ -12,6 +12,7 @@ type IdentityReq struct {
 	BaseInfo `json:"-" binding:"-"`
 }
 type IdentityResp struct {
+	OAuthPhonePending        bool             `json:"oauth_phone_pending,omitempty"`
 	NeedsContactVerification bool             `json:"needs_contact_verification,omitempty"`
 	Operations               bool             `json:"operations"`
 	User                     *ms.UserFormated `json:"user,omitempty"`

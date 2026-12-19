@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { sameOriginMedia } from '../service/env';
+import { avatarSource, sameOriginMedia } from '../service/env';
 import { computed, ref, watch } from 'vue';
 import { useAsset } from '../data/attachments';
 import manifest from '../data/assets.json';
@@ -17,7 +17,10 @@ const upload = useAsset(() =>
 const source = computed(() =>
   typeof props.index === 'string' && Object.hasOwn(manifest.sha256, props.index)
     ? './art/' + props.index
-    : upload.url.value || sameOriginMedia(props.index),
+    : upload.url.value ||
+      (props.set === 'people'
+        ? avatarSource(props.index)
+        : sameOriginMedia(props.index)),
 );
 const ready = ref(false);
 const failed = ref(false);
@@ -40,6 +43,7 @@ watch(source, () => {
       v-if="!failed && source"
       :src="source"
       :alt="alt || ''"
+      referrerpolicy="no-referrer"
       draggable="false"
       @load="ready = true"
       @error="failed = true"

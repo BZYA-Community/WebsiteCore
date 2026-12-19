@@ -111,7 +111,12 @@ func (s *Service) ApplyPersistedOverrides(ctx context.Context) error {
 
 func (s *Service) GetProfile(ctx context.Context) (*web.SiteProfileResp, error) {
 	_ = ctx
+	var cooldown int
+	if conf.AccountVerifySetting != nil {
+		cooldown = conf.AccountVerifySetting.CooldownSeconds
+	}
 	return &web.SiteProfileResp{
+		ContactCooldownSeconds:       cooldown,
 		UploadLimits:                 conf.UploadLimits(),
 		CoursesEnabled:               conf.CoursesEnabled(),
 		ProjectsEnabled:              conf.ProjectsEnabled(),

@@ -11,7 +11,11 @@ import PublicHeader from './components/PublicHeader.vue';
 const route = useRoute();
 const classroom = computed(() => route.path.startsWith('/learn/'));
 const bare = computed(
-  () => classroom.value || route.path === '/login' || route.meta.writer,
+  () =>
+    classroom.value ||
+    route.path === '/login' ||
+    route.path === '/github-auth' ||
+    route.meta.writer,
 );
 const sidebar = computed(
   () => !!state.role && route.path !== '/' && !bare.value,

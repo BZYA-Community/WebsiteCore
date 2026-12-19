@@ -30,6 +30,10 @@ var (
 
 // RouteWeb register web route
 func RouteWeb(e *gin.Engine) {
+	routeWeb(e, newGitHubOAuth)
+}
+
+func routeWeb(e *gin.Engine, github func(*accountSecurity) *accountOAuth) {
 	lazyInitial()
 	ds := base.NewDaoServant()
 	security := newAccountSecurity()
@@ -52,7 +56,7 @@ func RouteWeb(e *gin.Engine) {
 	registerMessageStream(e, _ds)
 	registerWriteCaptcha(e)
 	registerAccountSecurity(e, security, _ds)
-	githubAuth := newGitHubOAuth(security)
+	githubAuth := github(security)
 	registerAccountOAuth(e, githubAuth)
 	codebergAuth := newCodebergOAuth(security)
 	registerAccountOAuth(e, codebergAuth)

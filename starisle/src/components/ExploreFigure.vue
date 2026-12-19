@@ -148,13 +148,14 @@ watch(
   () => {
     px = py = mix = 0;
     progress = pinned.value ? 1 : 0;
+    cacheScene();
     leave();
   },
   { flush: 'post' },
 );
 watch(() => props.paused, leave);
 watch(pinned, schedule);
-onMounted(() => {
+function cacheScene() {
   const el = root.value!;
   turningPage = el.querySelector('.turning-page');
   book = el.querySelector('.book');
@@ -162,6 +163,10 @@ onMounted(() => {
   satellite = el.querySelector('.satellite');
   routes = el.querySelector('.flight-routes');
   cells = Array.from(el.querySelectorAll('.cell'));
+}
+onMounted(() => {
+  const el = root.value!;
+  cacheScene();
   observer = new IntersectionObserver(
     ([entry]) => {
       visible = entry.isIntersecting;
@@ -378,7 +383,8 @@ const paths = [
           <use href="#explore-star" :class="'glint glint-' + i" :style="{ '--i': i }" />
         </g>
       </g>
-      <g class="drawing" :class="{ selected: active === 0 }" data-shape="book">
+      <!-- Mount one drawing only. Interrupted fades must never expose a second SVG layer. -->
+      <g v-if="active === 0" class="drawing" data-shape="book">
         <g class="book">
           <g
             v-for="side in [-1, 1]"
@@ -449,7 +455,7 @@ const paths = [
           </g>
         </g>
       </g>
-      <g class="drawing" :class="{ selected: active === 1 }" data-shape="blocks">
+      <g v-else-if="active === 1" class="drawing" data-shape="blocks">
         <path
           d="M117 276L310 369L503 276M163 303L107 276L163 249M457 303L513 276L457 249M310 364V388"
           stroke="#9bbde1"
@@ -482,7 +488,7 @@ const paths = [
           </g>
         </g>
       </g>
-      <g class="drawing" :class="{ selected: active === 2 }" data-shape="world">
+      <g v-else class="drawing" data-shape="world">
         <ellipse
           cx="310"
           cy="205"
@@ -591,38 +597,26 @@ const paths = [
 }
 .drawing {
   transform-origin: 310px 205px;
-  opacity: 0;
-  visibility: hidden;
-  transform: scale(0.92) translateY(9px);
-  transition:
-    visibility 0s 0.24s,
-    opacity 0.22s,
-    transform 0.28s var(--ease-out);
+  transition: transform 0.48s var(--ease-out);
+  animation: scene-enter 0.42s var(--ease-out) both;
 }
-.drawing.selected {
-  visibility: visible;
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity 0.52s 0.12s,
-    transform 0.64s var(--ease-out) 0.12s;
+@keyframes scene-enter {
+  from {
+    opacity: 0;
+    translate: 0 9px;
+    scale: 0.96;
+  }
 }
-.opened .drawing.selected[data-shape='blocks'] {
+.opened .drawing[data-shape='blocks'] {
   transform: translateY(-12px) scale(0.8);
 }
-.tracking:not(.opened) .drawing.selected[data-shape='blocks'] {
+.tracking:not(.opened) .drawing[data-shape='blocks'] {
   transform: translateY(-7px) scale(0.9);
-}
-.leaf {
-  transform-origin: 310px 224px;
-}
-.drawing:not(.selected) .leaf {
-  transform: skewY(calc(var(--i) * 0.42deg));
 }
 .book-star {
   animation: book-spark 4.8s ease-in-out infinite alternate;
 }
-.selected .cell.distinct {
+.cell.distinct {
   animation: lift 4s ease-in-out infinite alternate;
 }
 .tracer {
@@ -634,8 +628,7 @@ const paths = [
   animation: twinkle 1.65s ease-in-out infinite alternate;
   animation-delay: calc(var(--i) * -0.4s);
 }
-.explore-figure.offstage *,
-.drawing:not(.selected) * {
+.explore-figure.offstage * {
   animation-play-state: paused;
 }
 @keyframes lift {

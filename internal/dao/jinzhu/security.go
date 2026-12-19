@@ -42,6 +42,7 @@ var contactCode = regexp.MustCompile(`^[0-9]{6}$`)
 const contactBindingPurpose = "bind"
 const initialPasswordPurpose = "initial_password"
 const passwordRecoveryPurpose = "recovery"
+const phoneLoginPurpose = "sms_login"
 
 type contactChallenge struct {
 	mode, address, purpose, sessionSalt string
@@ -148,7 +149,7 @@ func (s *securitySrv) sendContactCode(ctx context.Context, userID int64, ch cont
 	record := &dbr.ContactVerification{UserID: userID, Mode: mode, Purpose: ch.purpose, Address: address, IPHash: s.contactDigest("ip", ip), CreatedOn: now, ExpiresOn: now + int64(cfg.CodeTTLSeconds)}
 	record.CodeHash = s.challengeDigest(userID, ch, code)
 	db := s.db.WithContext(ctx)
-	if ch.purpose == passwordRecoveryPurpose {
+	if ch.purpose == passwordRecoveryPurpose || ch.purpose == phoneLoginPurpose {
 		db = s.recoveryDB(ctx)
 	}
 	err = db.Transaction(func(tx *gorm.DB) error {
@@ -163,7 +164,7 @@ func (s *securitySrv) sendContactCode(ctx context.Context, userID int64, ch cont
 		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ? AND status = ? AND is_del = 0", userID, dbr.UserStatusNormal).First(&user).Error; err != nil {
 			return core.ErrContactInvalid
 		}
-		if ch.purpose == passwordRecoveryPurpose {
+		if ch.purpose == passwordRecoveryPurpose || ch.purpose == phoneLoginPurpose {
 			if !conf.PhoneVerificationAvailable() {
 				return core.ErrContactDisabled
 			}

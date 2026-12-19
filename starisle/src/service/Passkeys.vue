@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { notify } from '../store';
 import { t } from '../locales';
 import Dialog from '../components/Dialog.vue';
+import Authenticator from './Authenticator.vue';
 import { signOut, problem } from './client';
 import {
   securityStatus,
@@ -70,6 +71,7 @@ async function save() {
 }
 </script>
 <template>
+  <Authenticator v-if="status" :status="status" />
   <section
     class="setting-row passkey-settings"
     v-if="status?.passkey_available || status?.passkeys?.length || fetchError"

@@ -2,11 +2,17 @@
 import { ref } from 'vue';
 import { en, language } from '../store';
 import { t } from '../locales';
+import GitHubCallback from '../service/GitHubCallback.vue';
+import { onBeforeRouteLeave, useRoute } from 'vue-router';
+import { newRecoveryCodes } from '../service/account-security';
+import RecoveryCodes from '../service/RecoveryCodes.vue';
 import LoginForm from '../service/LoginForm.vue';
 import WaterWord from '../brand/water-word.vue';
 import Word from '../brand/brand-word.vue';
 
 const busy = ref(false);
+const route = useRoute();
+onBeforeRouteLeave(() => !newRecoveryCodes.value.length);
 </script>
 <template>
   <main class="login" :class="{ submitting: busy }">
@@ -20,12 +26,14 @@ const busy = ref(false);
     </div>
     <section class="signin">
       <div class="spread">
-        <router-link to="/" class="text-link"
+        <router-link v-if="!newRecoveryCodes.length" to="/" class="text-link"
           ><Icon name="arrow-left" />{{ t('auth.back') }}</router-link
         >
         <button class="action" @click="language"><Icon name="globe" />{{ en ? '中文' : 'EN' }}</button>
       </div>
-      <LoginForm @busy="busy = $event" />
+      <RecoveryCodes v-if="newRecoveryCodes.length" />
+      <GitHubCallback v-else-if="route.path === '/github-auth'" @busy="busy = $event" />
+      <LoginForm v-else @busy="busy = $event" />
     </section>
   </main>
 </template>

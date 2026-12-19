@@ -9,5 +9,6 @@ import (
 )
 
 type (
-	Captcha = dbr.Captcha
+	Captcha     = dbr.Captcha
+	AccountTOTP = dbr.AccountTOTP
 )
