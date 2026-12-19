@@ -1,3 +1,4 @@
+import { Fragment, h, type VNode } from 'vue';
 import MarkdownIt from 'markdown-it';
 import katex from 'katex';
 import 'katex-css';
@@ -7,7 +8,7 @@ import { t } from '../locales';
 export type RenderedFile = StoryAsset & { url: string };
 const assetPattern = /^#asset-([1-9]\d{0,4})$/;
 
-// Only locally rendered Markdown goes to v-html. Keep user HTML literal and remote media inert.
+// Treat raw HTML as text and never fetch user-supplied image URLs.
 const md = new MarkdownIt({
   html: false,
   linkify: false,
@@ -23,69 +24,91 @@ md.validateLink = (href) => {
     return false;
   }
 };
-// Only this particular story's trusted attachment map can resolve a numbered Markdown reference.
-// User-supplied remote image URLs never become fetches, including in drafts and notes.
-md.renderer.rules.image = (tokens, index, _, env) => {
-  const token = tokens[index];
-  const escape = md.utils.escapeHtml;
-  const title = escape(token.content);
-  const slot = assetPattern.exec(token.attrGet('src') || '')?.[1];
-  if (!slot) return title;
-  const image = env?.programImages?.[slot];
-  if (image)
-    return (
-      '<img class="attached-image" loading="lazy" src="' +
-      escape(image) +
-      '" alt="' +
-      title +
-      '">'
-    );
-  const file: RenderedFile | undefined = env?.media?.[slot];
-  if (!file || !file.url.startsWith('blob:'))
-    return title || t('writer.attachment');
-  const url = escape(file.url);
-  const label = title || escape(file.name);
-  if (file.kind === 'image')
-    return (
-      '<img class="attached-image" loading="lazy" src="' +
-      url +
-      '" alt="' +
-      label +
-      '">'
-    );
-  if (file.kind === 'video')
-    return (
-      '<video class="attached-video" controls playsinline preload="metadata" aria-label="' +
-      label +
-      '" src="' +
-      url +
-      '"></video>'
-    );
-  return (
-    '<a class="attached-file" href="' +
-    url +
-    '" download="' +
-    escape(file.name) +
-    '">' +
-    t('writer.downloadFile') +
-    ' · ' +
-    label +
-    '</a>'
-  );
-};
-md.renderer.rules.link_open = (tokens, index, options, _, renderer) => {
-  if (assetPattern.test(tokens[index].attrGet('href') || '')) {
-    tokens[index].attrs = [];
-    return '<a>';
+type Token = ReturnType<typeof md.parse>[number];
+type Child = VNode | string;
+
+function attachment(
+  token: Token,
+  media?: Record<number, RenderedFile>,
+  images?: Record<number, string>,
+): Child {
+  // Only numbered references can resolve to a checked, same-origin program
+  // image or an object URL created for this story's local attachments.
+  const slot = Number(assetPattern.exec(token.attrGet('src') || '')?.[1]);
+  if (!slot) return token.content;
+  function inlineImage(src: string, alt: string) {
+    return h('img', { class: 'attached-image', loading: 'lazy', src, alt });
   }
-  tokens[index].attrSet('target', '_blank');
-  tokens[index].attrSet('rel', 'noopener noreferrer nofollow');
-  return renderer.renderToken(tokens, index, options);
-};
-md.renderer.rules.heading_open = (tokens, index) =>
-  '<h' + Math.min(6, 1 + Number(tokens[index].tag.slice(1))) + '>';
-md.renderer.rules.heading_close = (tokens, index) =>
-  '</h' + Math.min(6, 1 + Number(tokens[index].tag.slice(1))) + '>\n';
+  const image = images?.[slot];
+  if (image) return inlineImage(image, token.content);
+  const file = media?.[slot];
+  if (!file?.url.startsWith('blob:'))
+    return token.content || t('writer.attachment');
+  const label = token.content || file.name;
+  if (file.kind === 'image') return inlineImage(file.url, label);
+  if (file.kind === 'video')
+    return h('video', {
+      class: 'attached-video',
+      controls: true,
+      playsinline: true,
+      preload: 'metadata',
+      'aria-label': label,
+      src: file.url,
+    });
+  return h(
+    'a',
+    {
+      class: 'attached-file',
+      href: file.url,
+      download: file.name,
+    },
+    t('writer.downloadFile') + ' · ' + label,
+  );
+}
+
+function container(token: Token, children: Child[]): Child {
+  switch (token.tag) {
+    case 'a': {
+      const href = token.attrGet('href') || '';
+      if (assetPattern.test(href) || !md.validateLink(href))
+        return h('a', children);
+      return h(
+        'a',
+        {
+          href,
+          title: token.attrGet('title'),
+          target: '_blank',
+          rel: 'noopener noreferrer nofollow',
+        },
+        children,
+      );
+    }
+    case 'ol':
+      return h('ol', { start: token.attrGet('start') }, children);
+    case 'th':
+    case 'td': {
+      const align = /^text-align:(left|center|right)$/.exec(
+        token.attrGet('style') || '',
+      );
+      return h(
+        token.tag,
+        align ? { style: { textAlign: align[1] } } : null,
+        children,
+      );
+    }
+    default:
+      if (/^h[1-6]$/.test(token.tag))
+        return h('h' + Math.min(6, Number(token.tag[1]) + 1), children);
+      if (
+        /^(p|blockquote|ul|li|strong|em|s|table|thead|tbody|tr)$/.test(
+          token.tag,
+        )
+      )
+        return h(token.tag, children);
+      return h(Fragment, children);
+  }
+}
+
 md.inline.ruler.before('escape', 'formula', (state, silent) => {
   const start = state.pos;
   if (state.src[start] !== '$') return false;
@@ -107,26 +130,75 @@ md.inline.ruler.before('escape', 'formula', (state, silent) => {
   state.pos = end + marker.length;
   return true;
 });
-md.renderer.rules.formula = (tokens, index) => {
-  const token = tokens[index];
-  try {
-    return katex.renderToString(token.content, {
-      displayMode: token.markup === '$$',
-      throwOnError: false,
-      trust: false,
-      strict: 'ignore',
-      maxSize: 8,
-      maxExpand: 250,
-    });
-  } catch {
-    return md.utils.escapeHtml(token.content);
-  }
-};
-export const renderMarkdown = (
+
+function formula(token: Token) {
+  const paint = (vnode: VNode) => {
+    const el = vnode.el;
+    if (!(el instanceof HTMLElement)) return;
+    try {
+      katex.render(token.content, el, {
+        displayMode: token.markup === '$$',
+        throwOnError: false,
+        trust: false,
+        strict: 'ignore',
+        maxSize: 8,
+        maxExpand: 250,
+      });
+    } catch {
+      el.textContent = token.content;
+    }
+  };
+  return h('span', { onVnodeMounted: paint, onVnodeUpdated: paint });
+}
+
+export function renderMarkdown(
   text: string,
   media?: Record<number, RenderedFile>,
   programImages?: Record<number, string>,
-) => md.render(text || '', { media, programImages });
+) {
+  // Markdown-it supplies the structure. Only create known Vue nodes and keep
+  // unrecognized content as text, including HTML pasted into the editor.
+  function render(tokens: Token[]): Child[] {
+    const stack: { token: Token; parent: Child[] }[] = [];
+    let out: Child[] = [];
+    for (const token of tokens) {
+      if (token.hidden) continue;
+      if (token.nesting === 1) {
+        stack.push({ token, parent: out });
+        out = [];
+      } else if (token.nesting === -1) {
+        const frame = stack.pop();
+        if (!frame) continue;
+        frame.parent.push(container(frame.token, out));
+        out = frame.parent;
+      } else if (token.type === 'inline') {
+        for (const child of render(token.children || [])) out.push(child);
+      } else if (token.type === 'image') {
+        out.push(attachment(token, media, programImages));
+      } else if (token.type === 'formula') {
+        out.push(formula(token));
+      } else if (token.type === 'code_inline') {
+        out.push(h('code', token.content));
+      } else if (token.type === 'code_block' || token.type === 'fence') {
+        const language = md.utils
+          .unescapeAll(token.info)
+          .trim()
+          .split(/\s+/)[0];
+        const attrs = language ? { class: 'language-' + language } : null;
+        out.push(h('pre', [h('code', attrs, token.content)]));
+      } else if (token.type === 'softbreak' || token.type === 'hardbreak') {
+        out.push(h('br'));
+      } else if (token.type === 'hr') {
+        out.push(h('hr'));
+      } else {
+        out.push(token.content);
+      }
+    }
+    return out;
+  }
+  return render(md.parse(text || '', {}));
+}
+
 export function storySlots(text: string) {
   const slots = new Set<number>();
   for (const block of md.parse(text, {}))

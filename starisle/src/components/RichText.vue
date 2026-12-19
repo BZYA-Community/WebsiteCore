@@ -48,12 +48,11 @@ watch(
   },
   { immediate: true },
 );
-const html = computed(() =>
-  renderMarkdown(props.body, media.value, images.value),
-);
+const MarkdownBody = () =>
+  renderMarkdown(props.body, media.value, images.value);
 </script>
 <template>
-  <div class="rich-copy prose" v-html="html" />
+  <div class="rich-copy prose"><MarkdownBody /></div>
   <p class="muted" v-if="missing" role="status">
     {{ t('common.someAttachmentsAreUnavailableOnDevice') }}
   </p>

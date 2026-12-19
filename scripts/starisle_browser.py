@@ -219,6 +219,65 @@ def chromium(b, root, output):
             browser.close()
 
 
+def markdown_check(app, video):
+    """Render authored content, local media and literal HTML through the real editor."""
+    p = app.login("writer")
+    app.go(p, "write", ".write-title")
+    expect(p.locator('button[data-key="bold"] svg.icon path').first).to_have_attribute(
+        "d", re.compile("^M")
+    )
+    p.locator(".write-title").fill("模型评估记录")
+    body = p.locator(".write-body")
+    body.fill(
+        "# 评估方法\n\n"
+        "> **准确率** 与 *召回率*\n下一行\n\n"
+        "3. 训练\n4. 验证\n\n"
+        "|指标|值|\n|:---|---:|\n|准确率|95%|\n\n"
+        "~~旧结果~~、`<sample>`、<i>原文</i> 和 $x^2$\n\n$$x+y$$\n\n"
+        "[文档](https://example.org/docs) ![远程图片](https://example.org/image.png)\n\n"
+        "```python\nprint('a < b')\n```\n"
+    )
+    files = {
+        "image": Path(__file__).resolve().parents[1] / "web/public/icons/apple-touch-icon.png",
+        "file": {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"notes"},
+    }
+    if video:
+        files["video"] = video
+    for index, (kind, source) in enumerate(files.items(), 1):
+        body.press("Control+End")
+        with p.expect_file_chooser() as chooser:
+            p.locator(f'[data-key="{kind}"]').click()
+        chooser.value.set_files(source)
+        expect(body).to_have_value(re.compile(f"#asset-{index}"))
+    p.locator(".preview-toggle").click()
+    preview = p.locator(".draft-preview .rich-copy")
+    expect(preview.locator("h2")).to_have_text("评估方法")
+    expect(preview.locator("blockquote strong")).to_have_text("准确率")
+    expect(preview.locator("blockquote em")).to_have_text("召回率")
+    expect(preview.locator("blockquote br")).to_have_count(1)
+    expect(preview.locator("ol")).to_have_attribute("start", "3")
+    expect(preview.locator("td").last).to_have_css("text-align", "right")
+    expect(preview.locator("s")).to_have_text("旧结果")
+    expect(preview.locator("p > code")).to_have_text("<sample>")
+    expect(preview.locator("pre code.language-python")).to_contain_text("a < b")
+    expect(preview).to_contain_text("<i>原文</i>")
+    expect(preview.locator("i")).to_have_count(0)
+    expect(preview.locator(".katex")).to_have_count(2)
+    expect(preview.locator(".katex-display")).to_be_visible()
+    link = preview.get_by_role("link", name="文档")
+    expect(link).to_have_attribute("href", "https://example.org/docs")
+    expect(link).to_have_attribute("target", "_blank")
+    expect(link).to_have_attribute("rel", "noopener noreferrer nofollow")
+    expect(preview).to_contain_text("远程图片")
+    expect(preview.locator("img")).to_have_count(1)
+    expect(preview.locator(".attached-image")).to_have_attribute("src", re.compile("^blob:"))
+    expect(preview.locator(".attached-file")).to_have_attribute("download", "notes.txt")
+    if video:
+        expect(preview.locator("video[controls]")).to_have_attribute("src", re.compile("^blob:"))
+    app.shot(p, "writer-markdown")
+    p.close()
+
+
 def workspace_check(app):
     """Upgrade a signed-in v1 workspace, then protect a newer edit from a second tab."""
     p = app.login("writer")
