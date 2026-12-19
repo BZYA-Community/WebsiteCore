@@ -169,7 +169,11 @@ export async function readIdentity() {
     session.setIdentity({ permissions: [] }, true);
   }
 }
-export async function enter(token: string, next: string) {
+export function verificationPath(next: string) {
+  return '/settings?tab=account&verify=' + encodeURIComponent(next);
+}
+
+export async function enter(token: string, next: string, signup = false) {
   const info = await api<Identity>('identity', undefined, undefined, token);
   if (!info.user?.id || !token)
     throw new ApiError(t('common.couldNotVerifyYourAccount'), 0, 401);
@@ -182,7 +186,9 @@ export async function enter(token: string, next: string) {
       ? next
       : '/home';
   // Reload to switch the local draft namespace before mounting an authenticated screen.
-  history.replaceState(null, '', location.pathname + '#' + path);
+  const target =
+    signup && info.needs_contact_verification ? verificationPath(path) : path;
+  history.replaceState(null, '', location.pathname + '#' + target);
   location.reload();
 }
 

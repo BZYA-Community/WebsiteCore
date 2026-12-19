@@ -12,9 +12,10 @@ type IdentityReq struct {
 	BaseInfo `json:"-" binding:"-"`
 }
 type IdentityResp struct {
-	Operations  bool             `json:"operations"`
-	User        *ms.UserFormated `json:"user,omitempty"`
-	Permissions []string         `json:"permissions"`
+	NeedsContactVerification bool             `json:"needs_contact_verification,omitempty"`
+	Operations               bool             `json:"operations"`
+	User                     *ms.UserFormated `json:"user,omitempty"`
+	Permissions              []string         `json:"permissions"`
 }
 type IdentityGroupsResp struct {
 	Groups []*ms.IdentityGroup `json:"groups"`

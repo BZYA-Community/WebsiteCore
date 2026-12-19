@@ -8,13 +8,16 @@ import {
   getWallet,
   paying,
   identity,
+  readIdentity,
+  signed,
 } from '../service/client';
 import { usePreferences } from '../service/profile';
 import Passkeys from '../service/Passkeys.vue';
+import ContactVerification from '../service/ContactVerification.vue';
 import Access from '../service/Access.vue';
-import { computed, reactive } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import { state, account, name, avatar, download } from '../store';
+import { state, account, name, avatar, download, notify } from '../store';
 import { t } from '../locales';
 import { localPreview, syncState, refreshCatalog } from '../data/catalog';
 import { viewer } from '../data/people';
@@ -40,6 +43,36 @@ const tab = computed(() => {
     ? String(route.query.tab)
     : 'profile';
 });
+// Keep the account tab visible when a verification link opens on narrow screens.
+const navigation = ref<HTMLElement>();
+watch(
+  [navigation, tab, () => state.lang],
+  () => {
+    const nav = navigation.value;
+    if (nav && nav.scrollWidth > nav.clientWidth)
+      nav.querySelector('[aria-current="page"]')?.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+      });
+  },
+  { flush: 'post' },
+);
+async function verified() {
+  const current = route.fullPath;
+  await readIdentity();
+  if (current !== route.fullPath || !signed.value) return;
+  if (identity.value.needs_contact_verification) {
+    notify(t('auth.contactReload'));
+    return;
+  }
+  notify(t('auth.contactVerified'));
+  const next = route.query.verify;
+  if (typeof next === 'string') {
+    const safe =
+      /^\/(?:home|courses|learn\/\d+(?:\/[\w-]+)?|messages(?:\/\d+)?|write|projects\/new)(?:\?[^#]*)?$/;
+    await router.replace(safe.test(next) ? next : '/home');
+  } else await remote?.load();
+}
 const active = computed(() => account.value.profile);
 const works = computed(() =>
   remote ? remote.works : state.role ? portfolio(state.role) : [],
@@ -124,7 +157,7 @@ function logout() {
         ><Icon name="eye" />{{ t('common.viewAsVisitor') }}</router-link
       >
     </header>
-    <nav class="menu-tabs" :aria-label="t('settingsPage.settingsSections')">
+    <nav ref="navigation" class="menu-tabs" :aria-label="t('settingsPage.settingsSections')">
       <router-link
         v-for="(label, id) in sections"
         :key="id"
@@ -144,6 +177,9 @@ function logout() {
           >{{ remote.error
           }}<button class="text-link" @click="remote.load">{{ t('common.retry') }}</button></template
         >
+        <router-link v-else-if="identity.needs_contact_verification" class="text-link" to="/settings?tab=account">
+          {{ t('auth.verifyContact') }} <Icon name="arrow-right" />
+        </router-link>
         <template v-else>{{
           t('settingsPage.accountDoesNotHaveProfileEditingAccess')
         }}</template>
@@ -264,6 +300,10 @@ function logout() {
         </div>
       </template>
       <template v-else>
+        <ContactVerification
+          v-if="connected && identity.needs_contact_verification"
+          @verified="verified"
+        />
         <div class="setting-row">
           <div class="row">
             <PersonLink v-if="connected" :id="me.id"
