@@ -34,6 +34,7 @@ func profileLink(s string) bool {
 	ip := net.ParseIP(host)
 	return ip == nil || ip.IsGlobalUnicast() && !ip.IsPrivate()
 }
+
 func validateAbout(a *core.About) error {
 	if a.GitHub != "" && (!gitHubName.MatchString(a.GitHub) || strings.Contains(a.GitHub, "--")) || !profileLink(a.Website) || !profileLink(a.Other) {
 		return xerror.InvalidParams
@@ -61,10 +62,12 @@ func validateAbout(a *core.About) error {
 	}
 	return nil
 }
+
 func (s *communityPrivSrv) MyProfile(req *web.MyProfileReq) (*web.CommunityProfileResp, error) {
 	result, err := s.Ds.CommunityProfile(req.User, req.User.ID, true)
 	return result, reviewError(err)
 }
+
 func (s *communityPrivSrv) EditProfile(req *web.EditProfileReq) (*web.CommunityProfileResp, error) {
 	// Visibility changes never bypass review or modify a pending version.
 	if (req.About == nil) == (req.Visibility == nil) {
@@ -146,6 +149,7 @@ func (s *auditSrv) ListAuditProfiles(req *web.AdminAuditAvatarsReq) (*web.AdminA
 	}
 	return (*web.AdminAuditAvatarsResp)(joint.PageRespFrom(items, req.Page, req.PageSize, total)), nil
 }
+
 func (s *auditSrv) AuditProfileAction(req *web.AdminAuditAvatarReq) error {
 	_, err := s.decideTarget(req.User, ms.ReviewAbout, req.UserID, req.TaskID, req.Revision, req.Action, req.Reason)
 	if err != nil {

@@ -19,11 +19,14 @@ func (r *CommunityFeedReq) Bind(c *gin.Context) error {
 	return bindAny(c, r)
 }
 
-type CommunityFeedResp = core.CommunityFeed
-type CommunityPersonReq struct {
-	BaseInfo `form:"-" json:"-" binding:"-"`
-	ID       int64 `form:"id" binding:"required,gt=0"`
-}
+type (
+	CommunityFeedResp  = core.CommunityFeed
+	CommunityPersonReq struct {
+		BaseInfo `form:"-" json:"-" binding:"-"`
+		ID       int64 `form:"id" binding:"required,gt=0"`
+	}
+)
+
 type CommunityPersonResp struct {
 	Profile *core.CommunityProfile `json:"profile"`
 	User    *ms.UserFormated       `json:"user"`
@@ -40,25 +43,29 @@ func (r *CommunityFeedbackReq) Bind(c *gin.Context) error {
 	return bindAny(c, r)
 }
 
-type CommunityFeedbackResp = core.CommunityCard
-type MySubmissionsReq struct {
-	BaseInfo `json:"-" form:"-" binding:"-"`
-	Context  context.Context `json:"-" form:"-" binding:"-"`
-	Offset   int             `form:"offset"`
-}
+type (
+	CommunityFeedbackResp = core.CommunityCard
+	MySubmissionsReq      struct {
+		BaseInfo `json:"-" form:"-" binding:"-"`
+		Context  context.Context `json:"-" form:"-" binding:"-"`
+		Offset   int             `form:"offset"`
+	}
+)
 
 func (r *MySubmissionsReq) Bind(c *gin.Context) error {
 	r.Context = c.Request.Context()
 	return bindAny(c, r)
 }
 
-type MySubmissionsResp = core.MySubmissions
-type DashboardResp = core.Dashboard
-type CommunityUpdatesResp = core.CommunityUpdates
-type CommunityWalletReq struct {
-	BaseInfo `json:"-" form:"-" binding:"-"`
-	Context  context.Context `json:"-" form:"-" binding:"-"`
-}
+type (
+	MySubmissionsResp    = core.MySubmissions
+	DashboardResp        = core.Dashboard
+	CommunityUpdatesResp = core.CommunityUpdates
+	CommunityWalletReq   struct {
+		BaseInfo `json:"-" form:"-" binding:"-"`
+		Context  context.Context `json:"-" form:"-" binding:"-"`
+	}
+)
 
 func (r *CommunityWalletReq) Bind(c *gin.Context) error {
 	r.Context = c.Request.Context()

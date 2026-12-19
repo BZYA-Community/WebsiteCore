@@ -83,6 +83,7 @@ func readEdition(tx *gorm.DB, actor *ms.User, id int64) (*core.CourseEdition, er
 	out.Version = hex.EncodeToString(digest[:])
 	return out, nil
 }
+
 func (s *communitySrv) CourseEdition(ctx context.Context, actor *ms.User, id int64) (out *core.CourseEdition, err error) {
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var e error
@@ -261,6 +262,7 @@ func (s *communitySrv) PublishEdition(ctx context.Context, actor *ms.User, in co
 	})
 	return result, err
 }
+
 func sameMaterialOrder(a, b core.EditionLesson) bool {
 	if len(a.Attachments) != len(b.Attachments) {
 		return false

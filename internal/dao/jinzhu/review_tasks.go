@@ -40,8 +40,10 @@ func reviewPolicyLock(tx *gorm.DB) error {
 }
 
 func reviewEvent(tx *gorm.DB, task *ms.ReviewTask, event string, actorID, fromID, toID int64, reason string, now int64) error {
-	return tx.Create(&ms.ReviewTaskEvent{TaskID: task.ID, Revision: task.Revision, Event: event,
-		ActorID: actorID, FromAssigneeID: fromID, ToAssigneeID: toID, Reason: reason, CreatedOn: now}).Error
+	return tx.Create(&ms.ReviewTaskEvent{
+		TaskID: task.ID, Revision: task.Revision, Event: event,
+		ActorID: actorID, FromAssigneeID: fromID, ToAssigneeID: toID, Reason: reason, CreatedOn: now,
+	}).Error
 }
 
 type reviewAssigneePicker func(*gorm.DB, *ms.ReviewTask) (int64, error)
@@ -108,8 +110,10 @@ func enqueueReviewPolicyTx(tx *gorm.DB, kind string, targetID int64, deadline ti
 		return nil
 	}
 	if task.ID == 0 {
-		task = ms.ReviewTask{Kind: kind, TargetID: targetID, AuthorID: subject.AuthorID, Revision: 1, AIRequired: required, AIDiscussion: discussion,
-			State: ms.ReviewPending, Snapshot: subject.Snapshot, CreatedOn: now, ModifiedOn: now}
+		task = ms.ReviewTask{
+			Kind: kind, TargetID: targetID, AuthorID: subject.AuthorID, Revision: 1, AIRequired: required, AIDiscussion: discussion,
+			State: ms.ReviewPending, Snapshot: subject.Snapshot, CreatedOn: now, ModifiedOn: now,
+		}
 		if err := tx.Create(&task).Error; err != nil {
 			return err
 		}

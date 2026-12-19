@@ -3,13 +3,11 @@ package jinzhu
 import (
 	"context"
 	"errors"
-	"math"
-	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/application/columnindex"
+	"github.com/BZYA-Community/WebsiteCore/internal/application/community"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -150,9 +148,6 @@ func (s *communitySrv) MySubmissions(ctx context.Context, actor *ms.User, offset
 	}
 	return out, nil
 }
-func validCommunityKind(kind string) bool {
-	return kind == "post" || kind == "article" || kind == "paper" || kind == "project"
-}
 
 func communityCards(db *gorm.DB, userID int64, q core.CommunityQuery, window int) ([]*core.CommunityCard, error) {
 	rows := []*core.CommunityCard{}
@@ -191,154 +186,39 @@ func fillCardAuthors(db *gorm.DB, rows []*core.CommunityCard) error {
 	return nil
 }
 
-func (s *communitySrv) CommunityFeed(ctx context.Context, actor *ms.User, q core.CommunityQuery) (*core.CommunityFeed, error) {
-	if q.Limit == 0 {
-		q.Limit = 24
-	}
-	if q.View == "" {
-		q.View = "recommended"
-	}
-	q.Tag = strings.TrimSpace(q.Tag)
-	if (q.Tag != "" && (q.Kind != "article" || utf8.RuneCountInString(q.Tag) > 40)) || q.Limit < 1 || q.Limit > 60 || q.Offset < 0 || q.Offset > 10000 || q.ID < 0 || q.AuthorID < 0 ||
-		(q.Kind != "" && q.Kind != "work" && !validCommunityKind(q.Kind)) || (q.ID > 0 && q.Kind == "") {
-		return nil, authz.ErrInvalid
-	}
-	db := s.db.WithContext(ctx)
-	uid, err := communityViewer(db, actor, authz.PostView)
-	if err != nil {
-		return nil, err
-	}
-	switch q.View {
-	case "recommended", "all":
-	case "saved", "hidden", "following", "contributed":
-		if uid == 0 {
-			return nil, authz.ErrDenied
-		}
-	default:
-		return nil, authz.ErrInvalid
-	}
-	ranked := q.View == "recommended" && q.ID == 0 && q.AuthorID == 0
-	// Trim chronological pages before expensive preview and popularity joins.
-	// Ranked pages must instead be sliced after scoring the bounded pool.
-	window := q.Limit + 1
-	skipInMemory := 0
-	var settings readerState
-	if ranked {
-		window = 400
-		skipInMemory, q.Offset = q.Offset, 0
-		if uid != 0 {
-			if err := db.Where("user_id=?", uid).Limit(1).Find(&settings).Error; err != nil {
-				return nil, err
-			}
-		}
-	}
-	rows, err := communityCards(db, uid, q, window)
-	if err != nil {
-		return nil, err
-	}
-	if ranked {
-		rows = rankCommunity(rows, time.Now().Unix(), settings.Personalized, uid)
-	}
-	if q.View == "hidden" {
-		rows = slices.DeleteFunc(rows, func(r *core.CommunityCard) bool { return r.Preference != -1 })
-	}
-	start := min(skipInMemory, len(rows))
-	end := min(start+q.Limit, len(rows))
-	result := &core.CommunityFeed{Items: rows[start:end], HasMore: len(rows) > end, Personalized: settings.Personalized}
-	if err := fillCardAuthors(db, result.Items); err != nil {
-		return nil, err
-	}
-	return result, nil
+type feedStore struct {
+	db    *gorm.DB
+	actor *ms.User
 }
 
-// Only a reader who opted in gets inferred interests. Explicit dismissals
-// always hide a card, and can be undone from the reader's hidden list.
-// Bound each tag/author's influence to keep one topic from filling the feed.
-func rankCommunity(rows []*core.CommunityCard, now int64, personalized bool, uid int64) []*core.CommunityCard {
-	topics := map[string]float64{}
-	authors := map[int64]float64{}
-	key := func(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
-	if personalized {
-		for _, r := range rows {
-			if r.AuthorID == uid {
-				continue
-			}
-			weight := float64(r.Preference) * 2
-			if r.Saved {
-				weight += 2
-			}
-			if r.Shared {
-				weight += 1
-			}
-			if r.Preference < 0 {
-				weight = -5
-			}
-			authors[r.AuthorID] += weight
-			for _, t := range r.Tags {
-				if k := key(t); k != "" {
-					topics[k] += weight
-				}
-			}
-		}
-	}
-	type scored struct {
-		card  *core.CommunityCard
-		score float64
-	}
-	candidates := make([]scored, 0, len(rows))
-	capInterest := func(w float64) float64 { return min(4, max(-6, w)) }
-	for _, r := range rows {
-		if r.Preference < 0 {
-			continue
-		}
-		ageHours := float64(max(now-r.CreatedOn, 0)) / 3600
-		score := 7*math.Exp(-ageHours/96) + min(6, math.Log1p(float64(max(0, r.Likes+r.Shares*2+r.Comments))))
-		r.Reason = "discovery"
-		if personalized {
-			affinity := 0.0
-			for _, t := range r.Tags {
-				affinity += topics[key(t)]
-			}
-			score += capInterest(affinity) + capInterest(authors[r.AuthorID])*.65
-			if affinity > 0 {
-				r.Reason = "topic"
-			}
-			if r.Following {
-				score += 3
-				r.Reason = "following"
-			}
-			if r.Preference > 0 || r.Saved || r.Shared {
-				score -= 3
-			}
-		}
-		candidates = append(candidates, scored{r, score})
-	}
-	// Stable ties use the deterministic SQL order. Diversify consecutive cards.
-	result := make([]*core.CommunityCard, 0, len(candidates))
-	for len(candidates) > 0 {
-		best, bestScore := 0, math.Inf(-1)
-		for i, c := range candidates {
-			score := c.score
-			for _, recent := range result[max(0, len(result)-3):] {
-				if recent.AuthorID == c.card.AuthorID {
-					score -= 3
-				}
-			}
-			if score > bestScore {
-				best, bestScore = i, score
-			}
-		}
-		result = append(result, candidates[best].card)
-		candidates = slices.Delete(candidates, best, best+1)
-	}
-	return result
+func (s feedStore) ViewerID() (int64, error) {
+	return communityViewer(s.db, s.actor, authz.PostView)
+}
+
+func (s feedStore) Personalized(uid int64) (bool, error) {
+	var settings readerState
+	err := s.db.Where("user_id=?", uid).Limit(1).Find(&settings).Error
+	return settings.Personalized, err
+}
+
+func (s feedStore) Cards(uid int64, q core.CommunityQuery, window int) ([]*core.CommunityCard, error) {
+	return communityCards(s.db, uid, q, window)
+}
+
+func (s feedStore) FillAuthors(rows []*core.CommunityCard) error {
+	return fillCardAuthors(s.db, rows)
+}
+
+func (s *communitySrv) CommunityFeed(ctx context.Context, actor *ms.User, q core.CommunityQuery) (*core.CommunityFeed, error) {
+	store := feedStore{db: s.db.WithContext(ctx), actor: actor}
+	return community.ReadFeed(store, q, time.Now().Unix())
 }
 
 // Each request sets a desired state. Replaying a request after a timeout must
 // never toggle the user's vote, double-credit an author or attribute the vote
 // to an ID sent by the browser.
 func (s *communitySrv) SetCommunityFeedback(ctx context.Context, actor *ms.User, in core.CommunityFeedback) (*core.CommunityCard, error) {
-	if in.ID <= 0 || !validCommunityKind(in.Kind) {
+	if in.ID <= 0 || !community.ValidKind(in.Kind) {
 		return nil, authz.ErrInvalid
 	}
 	var result *core.CommunityCard

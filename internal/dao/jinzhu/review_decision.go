@@ -183,8 +183,10 @@ func finishReviewDecisionTx(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSub
 	if action == "reject" {
 		newStatus = int(ms.PostAuditRejected)
 	}
-	result := &core.ReviewDecision{Task: task, OldStatus: subject.Status, NewStatus: newStatus,
-		ParentID: subject.ParentID, OldValue: subject.OldValue, NewValue: subject.Snapshot}
+	result := &core.ReviewDecision{
+		Task: task, OldStatus: subject.Status, NewStatus: newStatus,
+		ParentID: subject.ParentID, OldValue: subject.OldValue, NewValue: subject.Snapshot,
+	}
 	if task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment {
 		if err := applyColumnReview(tx, subject, newStatus, reason); err != nil {
 			return nil, err
@@ -214,8 +216,10 @@ func finishReviewDecisionTx(tx *gorm.DB, task *ms.ReviewTask, subject *reviewSub
 	if task.Kind != ms.ReviewPost {
 		logAction = task.Kind + "_" + action
 	}
-	log := &ms.AuditLog{PostID: subject.ParentID, OperatorID: operatorID, Action: logAction,
-		OldStatus: uint8(subject.Status), NewStatus: uint8(newStatus), Reason: reason}
+	log := &ms.AuditLog{
+		PostID: subject.ParentID, OperatorID: operatorID, Action: logAction,
+		OldStatus: uint8(subject.Status), NewStatus: uint8(newStatus), Reason: reason,
+	}
 	if task.Kind == ms.ReviewColumn || task.Kind == ms.ReviewColumnComment {
 		log.PostID, log.ColumnID = 0, subject.ParentID
 	}
@@ -313,9 +317,11 @@ func refreshReviewedPostMetric(tx *gorm.DB, id int64) error {
 	if err := tx.Where("id = ? AND is_del = 0", id).First(&post).Error; err != nil {
 		return err
 	}
-	return newTweetMetricServentA(tx).UpdateTweetMetric(&cs.TweetMetric{PostId: post.ID,
+	return newTweetMetricServentA(tx).UpdateTweetMetric(&cs.TweetMetric{
+		PostId:       post.ID,
 		CommentCount: post.CommentCount, UpvoteCount: post.UpvoteCount,
-		CollectionCount: post.CollectionCount, ShareCount: post.ShareCount})
+		CollectionCount: post.CollectionCount, ShareCount: post.ShareCount,
+	})
 }
 
 func incrementReviewedCourseComments(tx *gorm.DB, id int64) error {

@@ -7,12 +7,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type LabelListResp = core.LabelList
-type LabelResp = core.ManagedLabel
-type RewardListResp = core.RewardList
-type RewardResp = core.RewardItem
-type OrderResp = core.RewardOrder
-type MaterialsResp = core.MaterialLibrary
+type (
+	LabelListResp  = core.LabelList
+	LabelResp      = core.ManagedLabel
+	RewardListResp = core.RewardList
+	RewardResp     = core.RewardItem
+	OrderResp      = core.RewardOrder
+	MaterialsResp  = core.MaterialLibrary
+)
 
 type SaveLabelReq struct {
 	BaseInfo `json:"-" form:"-" binding:"-"`

@@ -29,6 +29,7 @@ type columnsPrivSrv struct {
 func (s *columnsLooseSrv) Chain() gin.HandlersChain {
 	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
 }
+
 func (s *columnsPrivSrv) Chain() gin.HandlersChain {
 	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
 }
@@ -47,10 +48,12 @@ func (s *columnsLooseSrv) Columns(r *web.ColumnsReq) (*web.ColumnsResp, error) {
 	rows, total, err := s.Ds.ListColumns(r.User, core.ColumnQuery{AuthorID: r.AuthorID, Kind: kind, Keyword: r.Keyword, Mine: r.Mine, Manage: r.Manage, Official: r.Official, Returned: r.Returned, Offset: (r.Page - 1) * r.PageSize, Limit: r.PageSize})
 	return &web.ColumnsResp{Items: rows, Total: total}, reviewError(err)
 }
+
 func (s *columnsLooseSrv) Column(r *web.ColumnsReq) (*web.ColumnResp, error) {
 	row, err := s.Ds.GetColumn(r.User, r.ID, false)
 	return &web.ColumnResp{Item: row}, reviewError(err)
 }
+
 func (s *columnsPrivSrv) ColumnSubmission(r *web.ColumnsReq) (*web.ColumnResp, error) {
 	row, err := s.Ds.GetColumn(r.User, r.ID, true)
 	return &web.ColumnResp{Item: row}, reviewError(err)
@@ -71,10 +74,12 @@ func (s *columnsPrivSrv) ColumnReturnedAttachment(r *web.ColumnsReq) (*web.Downl
 	}
 	return signColumnDownload(s.oss, row.Attachments[r.Index].Content)
 }
+
 func (s *columnsLooseSrv) ColumnEntries(r *web.ColumnsReq) (*web.ColumnsResp, error) {
 	rows, err := s.Ds.ColumnEntries(r.User, r.ID, r.Editing)
 	return &web.ColumnsResp{Items: rows, Total: int64(len(rows))}, reviewError(err)
 }
+
 func (s *columnsLooseSrv) ColumnComments(r *web.ColumnsReq) (*web.ColumnCommentsResp, error) {
 	rows, total, err := s.Ds.ColumnComments(r.User, r.ID, r.Style, (r.Page-1)*r.PageSize, r.PageSize)
 	return &web.ColumnCommentsResp{Items: rows, Total: total}, reviewError(err)
@@ -114,6 +119,7 @@ func contentsOf(items []*web.PostContentItem) []*ms.ColumnContent {
 	}
 	return contents
 }
+
 func (s *columnsPrivSrv) SubmitColumn(r *web.ColumnSubmitReq) (*web.ColumnResp, error) {
 	if r.User == nil || !r.User.HasPermission(authz.ColumnPublish) {
 		return nil, web.ErrNoPermission
@@ -176,15 +182,18 @@ func (s *columnsPrivSrv) SubmitColumn(r *web.ColumnSubmitReq) (*web.ColumnResp, 
 	}
 	return &web.ColumnResp{Item: row}, reviewError(err)
 }
+
 func (s *columnsPrivSrv) ColumnAction(r *web.ColumnActionReq) error {
 	if r.Action == "delete" {
 		return reviewError(s.Ds.DeleteColumn(r.User, r.ID, r.Reason))
 	}
 	return reviewError(s.Ds.ColumnAction(r.User, r.ID, r.Action))
 }
+
 func (s *columnsPrivSrv) SetColumnEntries(r *web.ColumnEntriesReq) error {
 	return reviewError(s.Ds.SetColumnEntries(r.User, r.ID, r.Articles))
 }
+
 func (s *columnsPrivSrv) CreateColumnComment(r *web.ColumnCommentReq) (*web.ColumnCommentResp, error) {
 	if r.User == nil || !r.User.HasPermission(authz.CommentCreate) {
 		return nil, web.ErrNoPermission
@@ -222,13 +231,16 @@ func (s *columnsPrivSrv) CreateColumnComment(r *web.ColumnCommentReq) (*web.Colu
 	row, err := s.Ds.CreateColumnComment(r.User, c)
 	return &web.ColumnCommentResp{Item: row}, reviewError(err)
 }
+
 func (s *columnsPrivSrv) ColumnCommentAction(r *web.ColumnActionReq) error {
 	return reviewError(s.Ds.ColumnCommentAction(r.User, r.ID, r.Action))
 }
+
 func (s *columnsPrivSrv) ColumnReviews(r *web.ColumnsReq) (*web.ColumnReviewsResp, error) {
 	rows, total, err := s.Ds.ListColumnReviews(r.User, (r.Page-1)*r.PageSize, r.PageSize)
 	return &web.ColumnReviewsResp{Items: rows, Total: total}, reviewError(err)
 }
+
 func (s *columnsPrivSrv) DecideColumnReview(r *web.ColumnReviewReq) error {
 	if r.Kind != ms.ReviewColumn && r.Kind != ms.ReviewColumnComment {
 		return xerror.InvalidParams

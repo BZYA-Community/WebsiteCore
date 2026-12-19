@@ -30,5 +30,7 @@ func (r *ReportsReq) Bind(c *gin.Context) error {
 	return bindAny(c, r)
 }
 
-type ReportsResp = core.ReportPage
-type ReportResp = core.ReportResult
+type (
+	ReportsResp = core.ReportPage
+	ReportResp  = core.ReportResult
+)

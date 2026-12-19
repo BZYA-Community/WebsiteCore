@@ -41,10 +41,12 @@ var _uploadAttachmentTypeMap = map[string]ms.AttachmentType{
 	"attachment":    ms.AttachmentTypeOther,
 }
 
-const projectPostTag = "项目"
-const projectTitleMaxLength = 30
-const projectIntroMaxLength = 800
-const projectURLMaxLength = 2048
+const (
+	projectPostTag        = "项目"
+	projectTitleMaxLength = 30
+	projectIntroMaxLength = 800
+	projectURLMaxLength   = 2048
+)
 
 // Older clients create a repository preview. Typed works also support a
 // complete write-up without a repository (e.g. a paper).

@@ -76,6 +76,7 @@ func checkCredit(tx *gorm.DB, projectID int64, userID int64) error {
 	}
 	return nil
 }
+
 func inviteCollaborator(tx *gorm.DB, p *dbr.Project, c core.WorkCredit) error {
 	if c.UserID <= 0 || c.UserID == p.CreatorID {
 		return authz.ErrInvalid
@@ -189,6 +190,7 @@ func cancelInvitation(tx *gorm.DB, pid, id, userID int64) error {
 	}
 	return nil
 }
+
 func removeCredit(tx *gorm.DB, pid, userID int64) error {
 	res := tx.Model(&dbr.ProjectMember{}).Where("project_id=? AND user_id=? AND is_del=0", pid, userID).Updates(map[string]any{"is_del": 1, "deleted_on": time.Now().Unix()})
 	if res.Error != nil {

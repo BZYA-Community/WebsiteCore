@@ -194,20 +194,3 @@ func TestCommunityStreakFreezeAndLimits(t *testing.T) {
 		t.Fatal("arbitrary credit")
 	}
 }
-
-func TestRecommendationAffinityAndOptOut(t *testing.T) {
-	a := &core.CommunityCard{ID: 1, AuthorID: 10, Tags: []string{"Vision"}, Preference: -1}
-	b := &core.CommunityCard{ID: 2, AuthorID: 11, Tags: []string{"vision"}}
-	c := &core.CommunityCard{ID: 3, AuthorID: 12, Tags: []string{"NLP"}}
-	rows := []*core.CommunityCard{a, b, c}
-	if out := rankCommunity(rows, 1, false, 1); len(out) != 2 || out[0] != b {
-		t.Fatal("opt-out used inferred interests")
-	}
-	if out := rankCommunity(rows, 1, true, 1); len(out) != 2 || out[0] != c {
-		t.Fatal("similar item not demoted")
-	}
-	a.Preference = 1
-	if out := rankCommunity(rows, 1, true, 1); len(out) != 3 || out[0] != b || b.Reason != "topic" {
-		t.Fatal("related item not promoted")
-	}
-}

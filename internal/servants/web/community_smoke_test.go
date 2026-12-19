@@ -147,7 +147,7 @@ courses:
 	if os.Getenv("STARISLE_SOCIAL_CHECK") == "1" {
 		cfg = strings.Replace(cfg, "publications: auto", "publications: auto\n  conversations: true", 1)
 	}
-	if err := os.WriteFile("config.yaml", []byte(cfg), 0600); err != nil {
+	if err := os.WriteFile("config.yaml", []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := conf.Initial([]string{"LocalOSS", "DisableJobManager"}, true); err != nil {
@@ -276,10 +276,10 @@ func smokeVideo(t *testing.T, db *gorm.DB, clip []byte) {
 		t.Fatal("expected a small WebM test clip")
 	}
 	target := filepath.Join(conf.LocalOSSSetting.SavePath, "smoke", smokeClip)
-	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(target, clip, 0600); err != nil {
+	if err := os.WriteFile(target, clip, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Exec(`INSERT INTO p_course(id,teacher_id,group_id,title,intro) VALUES
@@ -322,6 +322,7 @@ func (bufferedSmokeResponse) SetReadDeadline(at time.Time) error {
 	}
 	return nil
 }
+
 func (w bufferedSmokeResponse) SetWriteDeadline(at time.Time) error {
 	return w.SetReadDeadline(at)
 }

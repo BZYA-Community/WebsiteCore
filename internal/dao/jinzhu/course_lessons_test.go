@@ -72,9 +72,11 @@ func TestCourseStructureTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	models := []any{&dbr.User{}, &dbr.IdentityGroup{}, &dbr.IdentityGroupPermission{}, &dbr.UserIdentityGroup{}, &dbr.Attachment{},
+	models := []any{
+		&dbr.User{}, &dbr.IdentityGroup{}, &dbr.IdentityGroupPermission{}, &dbr.UserIdentityGroup{}, &dbr.Attachment{},
 		&dbr.CourseGroup{}, &dbr.Course{}, &dbr.CourseLesson{}, &dbr.CourseLessonAttachment{}, &dbr.CourseComment{},
-		&dbr.CourseCommentContent{}, &dbr.CourseCommentReply{}, &dbr.OperationLog{}, &dbr.ReviewTask{}, &dbr.ReviewTaskEvent{}}
+		&dbr.CourseCommentContent{}, &dbr.CourseCommentReply{}, &dbr.OperationLog{}, &dbr.ReviewTask{}, &dbr.ReviewTaskEvent{},
+	}
 	t.Cleanup(func() {
 		for i := len(models) - 1; i >= 0; i-- {
 			if err := db.Migrator().DropTable(models[i]); err != nil {

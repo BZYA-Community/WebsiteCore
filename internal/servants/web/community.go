@@ -39,13 +39,16 @@ func communityRequest(c *gin.Context) {
 func (*communityLooseSrv) Chain() gin.HandlersChain {
 	return gin.HandlersChain{communityRequest, chain.JwtLoose(), chain.Authorize()}
 }
+
 func (*communityPrivSrv) Chain() gin.HandlersChain {
 	return gin.HandlersChain{communityRequest, chain.JWT(), chain.Authorize()}
 }
+
 func (s *communityLooseSrv) Feed(r *web.CommunityFeedReq) (*web.CommunityFeedResp, error) {
 	res, err := s.Ds.CommunityFeed(r.Context, r.User, r.CommunityQuery)
 	return res, reviewError(err)
 }
+
 func (s *communityLooseSrv) Person(r *web.CommunityPersonReq) (*web.CommunityPersonResp, error) {
 	user, err := s.Ds.GetUserByID(r.ID)
 	if err != nil || !publicAccountOpen(user) {
@@ -62,18 +65,22 @@ func (s *communityLooseSrv) Person(r *web.CommunityPersonReq) (*web.CommunityPer
 	}
 	return out, nil
 }
+
 func (s *communityPrivSrv) Feedback(r *web.CommunityFeedbackReq) (*web.CommunityFeedbackResp, error) {
 	res, err := s.Ds.SetCommunityFeedback(r.Context, r.User, r.CommunityFeedback)
 	return res, reviewError(err)
 }
+
 func (s *communityPrivSrv) MySubmissions(r *web.MySubmissionsReq) (*web.MySubmissionsResp, error) {
 	out, err := s.Ds.MySubmissions(r.Context, r.User, r.Offset)
 	return out, reviewError(err)
 }
+
 func (s *communityPrivSrv) Wallet(r *web.CommunityWalletReq) (*web.CommunityWalletResp, error) {
 	res, err := s.Ds.CommunityWallet(r.Context, r.User, "")
 	return res, reviewError(err)
 }
+
 func (s *communityPrivSrv) WalletAction(r *web.CommunityWalletActionReq) (*web.CommunityWalletResp, error) {
 	res, err := s.Ds.CommunityWallet(r.Context, r.User, r.Action)
 	return res, reviewError(err)
@@ -83,13 +90,16 @@ func (s *communityLooseSrv) Programs(r *web.ProgramListReq) (*web.ProgramListRes
 	res, err := s.Ds.Programs(r.Context, r.User, r.ProgramRequest)
 	return res, reviewError(err)
 }
+
 func (s *communityPrivSrv) ChangeLibrary(r *web.LibraryReq) error {
 	return reviewError(s.Ds.ChangeLibrary(r.Context, r.User, r.LibraryAction))
 }
+
 func (s *communityLooseSrv) CourseChecks(r *web.CourseChecksReq) (*web.CourseChecksResp, error) {
 	res, err := s.Ds.CourseChecks(r.Context, r.User, r.CourseID)
 	return res, reviewError(err)
 }
+
 func (s *communityPrivSrv) SaveProgram(r *web.SaveProgramReq) (*web.ProgramResp, error) {
 	p := &r.Program
 	if err := requireVisibleName(p.Title); err != nil {
@@ -121,18 +131,22 @@ func (s *communityPrivSrv) SaveProgram(r *web.SaveProgramReq) (*web.ProgramResp,
 	res, err := s.Ds.SaveProgram(r.Context, r.User, *p)
 	return res, reviewError(err)
 }
+
 func (s *communityPrivSrv) ProgramRoster(r *web.RosterReq) (*web.RosterResp, error) {
 	res, err := s.Ds.ProgramRoster(r.Context, r.User, r.ProgramID, r.Offset)
 	return res, reviewError(err)
 }
+
 func (s *communityPrivSrv) Participation(r *web.ParticipationReq) (*web.ProgramResp, error) {
 	res, err := s.Ds.ChangeParticipation(r.Context, r.User, r.Participation)
 	return res, reviewError(err)
 }
+
 func (s *communityPrivSrv) SaveCheckpoint(r *web.CheckpointReq) (*web.CheckpointResp, error) {
 	res, err := s.Ds.SaveCheckpoint(r.Context, r.User, r.CheckpointInput)
 	return res, reviewError(err)
 }
+
 func (s *communityPrivSrv) AnswerCheckpoint(r *web.AnswerReq) (*web.GradeResp, error) {
 	res, err := s.Ds.AnswerCheckpoint(r.Context, r.User, r.Answer)
 	return res, reviewError(err)
@@ -142,9 +156,11 @@ func (s *communityPrivSrv) Team(r *web.TeamReq) (*web.TeamResp, error) {
 	out, err := s.Ds.TeamOverview(r.Context, r.User, r.ProjectID)
 	return out, reviewError(err)
 }
+
 func (s *communityPrivSrv) ChangeTeam(r *web.ChangeTeamReq) error {
 	return reviewError(s.Ds.ChangeTeam(r.Context, r.User, r.TeamAction))
 }
+
 func (s *communityPrivSrv) Directory(r *web.DirectoryReq) (*web.DirectoryResp, error) {
 	out, err := s.Ds.FindCollaborators(r.Context, r.User, r.Topic, r.Query)
 	return out, reviewError(err)

@@ -23,11 +23,14 @@ type ManagedAccessReq struct {
 	BaseInfo `form:"-" binding:"-"`
 	UserID   int64 `form:"user_id" binding:"required,gt=0"`
 }
-type ManagedAccessResp = core.ManagedAccess
-type IdentityPermission struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
-}
+type (
+	ManagedAccessResp  = core.ManagedAccess
+	IdentityPermission struct {
+		Key  string `json:"key"`
+		Name string `json:"name"`
+	}
+)
+
 type IdentityPermissionsResp struct {
 	Permissions []IdentityPermission `json:"permissions"`
 }

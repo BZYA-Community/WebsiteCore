@@ -24,6 +24,7 @@ type identitySrv struct {
 func (s *identitySrv) Chain() gin.HandlersChain {
 	return gin.HandlersChain{func(c *gin.Context) { c.Header("Cache-Control", "private, no-store"); c.Next() }, chain.JwtLoose()}
 }
+
 func (s *identitySrv) GetIdentity(req *web.IdentityReq) (*web.IdentityResp, error) {
 	user := req.User
 	if user == nil {
@@ -66,6 +67,7 @@ func (s *adminSrv) ListIdentityGroups() (*web.IdentityGroupsResp, error) {
 	}
 	return &web.IdentityGroupsResp{Groups: groups}, nil
 }
+
 func (s *adminSrv) SaveGroupBadge(req *web.SaveGroupBadgeReq) (*web.IdentityGroupsResp, error) {
 	if req.User == nil || !req.User.IsOperator {
 		return nil, web.ErrNoPermission
@@ -109,9 +111,11 @@ func (s *adminSrv) SaveIdentityGroup(req *web.SaveIdentityGroupReq) (*web.Identi
 	}
 	return &web.IdentityGroupsResp{Groups: []*ms.IdentityGroup{group}}, nil
 }
+
 func (s *adminSrv) DeleteIdentityGroup(req *web.DeleteIdentityGroupReq) error {
 	return identityError(s.Ds.DeleteIdentityGroup(req.User, req.ID))
 }
+
 func (s *adminSrv) ListIdentityPermissions() (*web.IdentityPermissionsResp, error) {
 	items := make([]web.IdentityPermission, 0)
 	for _, key := range authz.All() {
@@ -119,6 +123,7 @@ func (s *adminSrv) ListIdentityPermissions() (*web.IdentityPermissionsResp, erro
 	}
 	return &web.IdentityPermissionsResp{Permissions: items}, nil
 }
+
 func (s *adminSrv) SetUserIdentityGroups(req *web.SetUserIdentityReq) error {
 	if req.ExpectedPolicy != "" {
 		return identityError(s.Ds.SetCheckedIdentityGroups(req.User, req.UserID, req.GroupIDs, req.ExpectedPolicy))
@@ -128,10 +133,12 @@ func (s *adminSrv) SetUserIdentityGroups(req *web.SetUserIdentityReq) error {
 	}
 	return identityError(s.Ds.SetUserIdentityGroups(req.User, req.UserID, req.GroupIDs))
 }
+
 func (s *adminSrv) ManagedAccess(req *web.ManagedAccessReq) (*web.ManagedAccessResp, error) {
 	info, err := s.Ds.ManagedAccess(req.User, req.UserID)
 	return info, identityError(err)
 }
+
 func (s *adminSrv) ListIdentityLogs(req *web.IdentityLogsReq) (*web.IdentityLogsResp, error) {
 	rows, total, err := s.Ds.ListIdentityLogs((req.Page-1)*req.PageSize, req.PageSize)
 	if err != nil {

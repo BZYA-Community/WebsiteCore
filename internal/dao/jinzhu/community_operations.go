@@ -112,6 +112,7 @@ func checkLabel(tx *gorm.DB, scope, code string) error {
 	}
 	return nil
 }
+
 func checkSubject(tx *gorm.DB, n int) error {
 	if n == 0 {
 		return nil

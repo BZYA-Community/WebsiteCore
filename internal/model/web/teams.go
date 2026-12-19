@@ -25,14 +25,18 @@ type ChangeTeamReq struct {
 }
 
 func (r *TeamReq) Bind(c *gin.Context) error { r.Context = c.Request.Context(); return bindAny(c, r) }
+
 func (r *DirectoryReq) Bind(c *gin.Context) error {
 	r.Context = c.Request.Context()
 	return bindAny(c, r)
 }
+
 func (r *ChangeTeamReq) Bind(c *gin.Context) error {
 	r.Context = c.Request.Context()
 	return bindAny(c, r)
 }
 
-type TeamResp = core.TeamOverview
-type DirectoryResp = core.Directory
+type (
+	TeamResp      = core.TeamOverview
+	DirectoryResp = core.Directory
+)

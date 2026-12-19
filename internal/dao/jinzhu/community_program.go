@@ -15,14 +15,16 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-type communityProgram core.Program
-type programMember struct {
-	ProgramID   int64 `gorm:"primaryKey"`
-	UserID      int64 `gorm:"primaryKey"`
-	JoinedOn    int64
-	AttendedOn  int64
-	ConfirmedBy *int64
-}
+type (
+	communityProgram core.Program
+	programMember    struct {
+		ProgramID   int64 `gorm:"primaryKey"`
+		UserID      int64 `gorm:"primaryKey"`
+		JoinedOn    int64
+		AttendedOn  int64
+		ConfirmedBy *int64
+	}
+)
 
 // Read the grants associated with the current account, including the guest
 // policy, instead of interpreting an avatar label as an authorization rule.
@@ -46,6 +48,7 @@ func communityViewer(db *gorm.DB, actor *ms.User, grant string) (int64, error) {
 	}
 	return 0, nil
 }
+
 func (s *communitySrv) Programs(ctx context.Context, actor *ms.User, q core.ProgramRequest) (*core.ProgramList, error) {
 	db := s.db.WithContext(ctx)
 	uid, err := communityViewer(db, actor, authz.PostView)
@@ -195,6 +198,7 @@ func (s *communitySrv) SaveProgram(ctx context.Context, actor *ms.User, in core.
 func (s *communitySrv) ChangeParticipation(ctx context.Context, actor *ms.User, in core.Participation) (*core.Program, error) {
 	return s.participateAt(ctx, actor, in, time.Now().Unix())
 }
+
 func (s *communitySrv) participateAt(ctx context.Context, actor *ms.User, in core.Participation, now int64) (*core.Program, error) {
 	if in.ProgramID <= 0 {
 		return nil, authz.ErrInvalid

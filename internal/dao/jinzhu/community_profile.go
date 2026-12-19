@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/application/community"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -64,6 +65,7 @@ func (s *communitySrv) SetProfileVisibility(actor *ms.User, p core.ProfileVisibi
 		return tx.Model(&ms.User{}).Where("id = ? AND is_del = 0", fresh.ID).Update("profile_visibility", string(body)).Error
 	})
 }
+
 func readAbout(raw string) (core.About, error) {
 	var a core.About
 	if raw != "" {
@@ -126,22 +128,14 @@ func (s *communitySrv) CommunityProfile(actor *ms.User, uid int64, editing bool)
 		if err := s.db.Model(&readerState{}).Where("user_id=?", uid).Select("coalesce(max(highest_points),0)").Scan(&record).Error; err != nil {
 			return nil, err
 		}
-		for _, threshold := range levelThresholds {
-			if record >= threshold {
-				out.Level++
-			}
-		}
+		out.Level = community.Level(record)
 	}
 	if out.Visibility.ShowStreak {
 		var best int
 		if err := s.db.Model(&dailyCheckin{}).Where("user_id=?", uid).Select("COALESCE(MAX(streak),0)").Scan(&best).Error; err != nil {
 			return nil, err
 		}
-		for _, days := range []int{3, 7, 14, 30, 100, 365} {
-			if best >= days {
-				out.Trophy = days
-			}
-		}
+		out.Trophy = community.Trophy(best)
 	}
 	if out.Visibility.ShowCertificates && conf.CoursesEnabled() {
 		const query = `SELECT id,title,certificate,awarded_on FROM (` + courseResume + `) awards WHERE awarded_on>0 AND certificate<>'' ORDER BY awarded_on DESC`

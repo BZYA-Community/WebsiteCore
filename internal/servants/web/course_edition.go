@@ -31,6 +31,7 @@ func (s *communityPrivSrv) publicImage(url string) (string, error) {
 	}
 	return key, nil
 }
+
 func validExam(q *core.EditionQuiz) error {
 	if q == nil {
 		return nil

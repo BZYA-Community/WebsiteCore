@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/application/community"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
@@ -135,7 +136,7 @@ func checkpointDefinition(in core.CheckpointInput) (*courseCheckpoint, error) {
 	if in.CourseID <= 0 || in.LessonID < 0 || in.Revision < 0 || len(in.Questions) > 30 || in.Threshold < 0 || in.Threshold > 100 {
 		return nil, authz.ErrInvalid
 	}
-	q := &courseCheckpoint{CourseID: in.CourseID, Revision: in.Revision + 1, Points: lessonReward, Certificate: strings.TrimSpace(in.Certificate), Threshold: in.Threshold}
+	q := &courseCheckpoint{CourseID: in.CourseID, Revision: in.Revision + 1, Points: community.LessonReward, Certificate: strings.TrimSpace(in.Certificate), Threshold: in.Threshold}
 	if q.Threshold == 0 {
 		q.Threshold = 100
 	}
@@ -171,7 +172,7 @@ func checkpointDefinition(in core.CheckpointInput) (*courseCheckpoint, error) {
 		}
 		q.LessonID = &in.LessonID
 	} else {
-		q.Points, q.Bonus = quizReward, courseReward
+		q.Points, q.Bonus = community.QuizReward, community.CourseReward
 		if in.Points != nil {
 			q.Points = *in.Points
 		}
@@ -184,6 +185,7 @@ func checkpointDefinition(in core.CheckpointInput) (*courseCheckpoint, error) {
 	}
 	return q, nil
 }
+
 func (s *communitySrv) SaveCheckpoint(ctx context.Context, actor *ms.User, in core.CheckpointInput) (*core.Checkpoint, error) {
 	next, err := checkpointDefinition(in)
 	if err != nil {
@@ -346,10 +348,10 @@ func (s *communitySrv) AnswerCheckpoint(ctx context.Context, actor *ms.User, in 
 			if err := tx.Model(&communityReward{}).Where("user_id=? AND course_id=? AND reason='lesson'", user.ID, course.ID).Count(&count).Error; err != nil {
 				return err
 			}
-			if count >= 15 {
+			if count >= community.LessonLimit {
 				return nil
 			}
-			return credit("lesson", lesson.ID, lesson.Title, lessonReward)
+			return credit("lesson", lesson.ID, lesson.Title, community.LessonReward)
 		}
 		if err := credit("quiz", course.ID, course.Title, q.Points); err != nil {
 			return err

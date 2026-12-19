@@ -251,8 +251,11 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 		from, to int64
 		want     int64
 	}{
-		{"", 100, 200, 2}, {"", 100, 100, 1}, {"second", 100, 200, 1},
-		{"second", 100, 199, 0}, {"", 0, 100, 1},
+		{"", 100, 200, 2},
+		{"", 100, 100, 1},
+		{"second", 100, 200, 1},
+		{"second", 100, 199, 0},
+		{"", 0, 100, 1},
 	} {
 		rows, total, err := (&auditSrv{db: db}).GetUsersByAdminQuery(query.keyword, query.from, query.to, 0, 1)
 		if err != nil || total != query.want || len(rows) > 1 {

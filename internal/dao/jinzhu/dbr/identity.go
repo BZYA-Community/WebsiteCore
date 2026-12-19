@@ -15,8 +15,10 @@ const (
 	adminIdentityGroupKey  = "admin"
 )
 
-var automaticIdentityGroupKeys = []string{guestIdentityGroupKey, memberIdentityGroupKey}
-var reviewAdministrationPermissions = []string{authz.UserManage, authz.IdentityManage, authz.SiteManage}
+var (
+	automaticIdentityGroupKeys      = []string{guestIdentityGroupKey, memberIdentityGroupKey}
+	reviewAdministrationPermissions = []string{authz.UserManage, authz.IdentityManage, authz.SiteManage}
+)
 
 // GroupBadge is a display label, independent of grants, role checks and IDs.
 type GroupBadge struct {

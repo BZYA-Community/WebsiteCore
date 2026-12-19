@@ -7,7 +7,9 @@ type EditProfileReq struct {
 	About      *core.About             `json:"about"`
 	Visibility *core.ProfileVisibility `json:"visibility"`
 }
-type CommunityProfileResp = core.CommunityProfile
-type MyProfileReq struct {
-	BaseInfo `json:"-" form:"-" binding:"-"`
-}
+type (
+	CommunityProfileResp = core.CommunityProfile
+	MyProfileReq         struct {
+		BaseInfo `json:"-" form:"-" binding:"-"`
+	}
+)
