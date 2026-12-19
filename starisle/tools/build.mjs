@@ -69,6 +69,15 @@ const result = await build({
   resolve: {
     alias: [
       { find: /^@websitecore\/account-security$/, replacement: sharedSecurity },
+      {
+        find: /^@websitecore\/github-oauth$/,
+        replacement: resolve(root, '../web/src/api/github-oauth.ts'),
+      },
+      {
+        find: /^@\/api\/oauth$/,
+        replacement: resolve(root, '../web/src/api/oauth.ts'),
+      },
+      { find: /^@\/utils\/account-security$/, replacement: sharedSecurity },
       { find: /^@\/utils\/request$/, replacement: securityTransport },
       {
         find: /^markdown-it$/,
@@ -118,6 +127,7 @@ const notices = [
   ],
   ['Phosphor Icons', read('art/Phosphor-LICENSE')],
   ['Inter', read('art/Inter-LICENSE')],
+  ['qrcode-generator', read('art/QRCode-LICENSE')],
   ...[
     'vue',
     'vue-router',

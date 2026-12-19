@@ -28,6 +28,7 @@ import { sameOriginMedia } from './env';
 
 export type About = Pick<
   Profile,
+  | 'readme'
   | 'status'
   | 'interests'
   | 'skills'
@@ -40,7 +41,7 @@ export type About = Pick<
 > & { bio?: string; cover?: string };
 type Visibility = Pick<
   Profile,
-  'pin' | 'showLinks' | 'showCertificates' | 'showLevel' | 'showStreak'
+  'pin' | 'pins' | 'showLinks' | 'showCertificates' | 'showLevel' | 'showStreak'
 >;
 type Award = Pick<Resume, 'id' | 'title' | 'certificate' | 'awarded_on'>;
 export type Info = {
@@ -179,7 +180,11 @@ export function usePersonPage(
         error.value = t('user.profileNotFound');
         return;
       }
-      if (!profile.value || publicOnly || (!append && tab.value === 'works')) {
+      if (
+        !profile.value ||
+        publicOnly ||
+        (!append && (tab.value === 'works' || tab.value === 'overview'))
+      ) {
         const data = await api<{
           user: PublicUser & { is_following?: boolean };
           profile: Info;
@@ -255,6 +260,7 @@ export function usePersonPage(
     more,
     error,
     load,
+    works,
     portfolio: computed(() => portfolioRows(works.value)),
     posts: computed(() =>
       works.value.filter((c) => c.kind === 'post').map(feedItem),
@@ -358,6 +364,7 @@ async function sendImage(a: Asset, kind: 'avatar' | 'image') {
 function shape(details: About): About {
   const {
     bio,
+    readme,
     status,
     skills,
     interests,
@@ -371,6 +378,7 @@ function shape(details: About): About {
   } = details;
   return {
     bio: bio || '',
+    readme: readme || '',
     status: status || '',
     skills: skills || [],
     interests: interests || [],

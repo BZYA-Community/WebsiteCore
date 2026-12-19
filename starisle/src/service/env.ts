@@ -13,7 +13,20 @@ export function stored(key: string) {
     return '';
   }
 }
+export const githubDraftKey = storagePrefix + 'github.draft';
+export const githubIntentKey = storagePrefix + 'github.intent';
 export const workspaceId = Number(stored(accountKey)) || 0;
+// Only WebsiteCore's numeric GitHub avatar references are valid here.
+export function avatarSource(value: unknown) {
+  if (
+    connected &&
+    typeof value === 'string' &&
+    /^https:\/\/avatars\.githubusercontent\.com\/u\/[1-9]\d{0,18}$/.test(value)
+  )
+    return value;
+  return sameOriginMedia(value);
+}
+
 export function sameOriginMedia(value: unknown) {
   if (
     !connected ||

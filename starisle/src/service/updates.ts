@@ -1,7 +1,7 @@
 import { watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useMessageStreamStore, type Updates } from '../store/messageStream';
-import { api, can, getWallet, readIdentity, signed } from './client';
+import { api, can, getWallet, identity, readIdentity, signed } from './client';
 import { notify, pinia } from '../store';
 import { t } from '../locales';
 
@@ -27,7 +27,12 @@ let running = false,
   fastUntil = 0;
 function schedule(ms: number) {
   window.clearTimeout(timer);
-  if (signed.value && can('post.view') && !document.hidden)
+  if (
+    signed.value &&
+    !identity.value.oauth_phone_pending &&
+    can('post.view') &&
+    !document.hidden
+  )
     timer = window.setTimeout(pull, ms);
 }
 async function pull() {
@@ -35,7 +40,13 @@ async function pull() {
     again = true;
     return;
   }
-  if (!signed.value || !can('post.view') || document.hidden) return;
+  if (
+    !signed.value ||
+    identity.value.oauth_phone_pending ||
+    !can('post.view') ||
+    document.hidden
+  )
+    return;
   running = true;
   const version = generation;
   try {
@@ -73,7 +84,8 @@ export function refreshUpdates() {
 }
 export function startUpdates() {
   watch(
-    () => signed.value && can('post.view'),
+    () =>
+      signed.value && !identity.value.oauth_phone_pending && can('post.view'),
     () => {
       generation++;
       retry = 0;

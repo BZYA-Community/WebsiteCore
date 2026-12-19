@@ -7,11 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
+	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	model "github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
@@ -31,6 +33,8 @@ type passwordRecovery struct {
 
 func registerPasswordRecovery(auth *gin.RouterGroup, security *accountSecurity, ds core.SecurityService) {
 	recovery := passwordRecovery{security: security, data: ds, cache: cache.NewRedisCache(), delivery: make(chan struct{}, 16)}
+	auth.POST("/sms/code", securityHandler(recovery.sendLoginCode))
+	auth.POST("/sms/login", securityHandler(recovery.smsLogin))
 	auth.POST("/password/recovery/code", securityHandler(recovery.sendCode))
 	auth.POST("/password/recovery/verify", securityHandler(recovery.verifyCode))
 	auth.POST("/password/recovery/reset", securityHandler(recovery.reset))
@@ -90,6 +94,14 @@ func (s passwordRecovery) sendCode(c *gin.Context) (any, error) {
 	if c.ShouldBindJSON(&req) != nil {
 		return nil, xerror.InvalidParams
 	}
+	return s.sendChallenge(c, req.recoveryIdentity, req.CaptchaVerifyParam, func(ctx context.Context, ip string) error {
+		return s.data.SendPasswordRecoveryCode(ctx, req.Username, req.Phone, ip)
+	})
+}
+
+// Public SMS entry points share delivery bounds, CAPTCHA and rate limits.
+// The server selects which purpose to issue, never a value in the payload.
+func (s passwordRecovery) sendChallenge(c *gin.Context, identity recoveryIdentity, proof string, deliver func(context.Context, string) error) (any, error) {
 	gate, err := passwordRecoveryGate()
 	if err != nil {
 		return nil, err
@@ -98,10 +110,10 @@ func (s passwordRecovery) sendCode(c *gin.Context) (any, error) {
 	if err := s.limit(ctx, "send-ip", securityIP(c), 16, 5*time.Minute); err != nil {
 		return nil, err
 	}
-	if err := checkWriteCaptcha(ctx, gate, postcaptcha.SMS, req.CaptchaVerifyParam); err != nil {
+	if err := checkWriteCaptcha(ctx, gate, postcaptcha.SMS, proof); err != nil {
 		return nil, err
 	}
-	if err := s.limit(ctx, "send-account", req.limitKey(), 3, 15*time.Minute); err != nil {
+	if err := s.limit(ctx, "send-account", identity.limitKey(), 3, 15*time.Minute); err != nil {
 		return nil, err
 	}
 	select {
@@ -113,9 +125,9 @@ func (s passwordRecovery) sendCode(c *gin.Context) (any, error) {
 			defer func() { <-s.delivery }()
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			if err := s.data.SendPasswordRecoveryCode(ctx, req.Username, req.Phone, ip); err != nil &&
+			if err := deliver(ctx, ip); err != nil &&
 				!errors.Is(err, core.ErrContactRateLimited) && !errors.Is(err, core.ErrContactCode) && !errors.Is(err, core.ErrContactInvalid) {
-				logrus.Warn("could not deliver a password recovery code")
+				logrus.Warn("could not deliver an account verification code")
 			}
 		}()
 		return nil, nil
@@ -142,17 +154,21 @@ func (s passwordRecovery) verifyCode(c *gin.Context) (any, error) {
 	if err := s.limit(ctx, "verify-account", req.limitKey(), 10, 5*time.Minute); err != nil {
 		return nil, err
 	}
-	ticket, err := s.data.VerifyPasswordRecoveryCode(ctx, req.Username, req.Phone, req.Code)
+	grant, err := s.data.VerifyPasswordRecoveryCode(ctx, req.Username, req.Phone, req.Code)
 	if err != nil {
 		return nil, contactError(err)
 	}
-	return gin.H{"ticket": ticket}, nil
+	if grant.TOTPRequired && s.security.config.TOTP == nil {
+		return nil, errSecurityUnavailable
+	}
+	return grant, nil
 }
 
 func (s passwordRecovery) reset(c *gin.Context) (any, error) {
 	var req struct {
 		Ticket   string `json:"ticket" binding:"required,len=26"`
 		Password string `json:"password" binding:"required"`
+		Code     string `json:"code" binding:"max=40"`
 	}
 	if c.ShouldBindJSON(&req) != nil {
 		return nil, xerror.InvalidParams
@@ -167,12 +183,22 @@ func (s passwordRecovery) reset(c *gin.Context) (any, error) {
 	if err := s.limit(ctx, "reset-ip", securityIP(c), 20, 5*time.Minute); err != nil {
 		return nil, err
 	}
+	confirm := func(factor *ms.AccountTOTP) error {
+		if err := s.security.rate(ctx, "proof", strconv.FormatInt(factor.UserID, 10), 8, 5*time.Minute); err != nil {
+			return err
+		}
+		return s.security.matchTOTP(factor, strings.TrimSpace(req.Code))
+	}
 	passwordHash := utils.HashPassword(req.Password)
 	if passwordHash == "" {
 		return nil, xerror.ServerError
 	}
-	userID, err := s.data.ResetRecoveredPassword(ctx, req.Ticket, passwordHash, rand.Text()[:16])
+	userID, err := s.data.ResetRecoveredPassword(ctx, req.Ticket, passwordHash, rand.Text()[:16], confirm)
 	if err != nil {
+		var safe *xerror.Error
+		if errors.As(err, &safe) {
+			return nil, safe
+		}
 		return nil, contactError(err)
 	}
 	_ = s.cache.DelCountLoginErr(ctx, userID)

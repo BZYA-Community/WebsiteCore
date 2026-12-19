@@ -203,3 +203,45 @@ func TestGitHubOAuthBrowserStateAndSingleUseHandoff(t *testing.T) {
 		t.Fatal("same-browser handoff was not consumed atomically")
 	}
 }
+
+// In-process issuer for the opt-in test pipe only. Exercise the actual start,
+// callback and finish routes and never request a token from a network service.
+func smokeGitHub(account *accountSecurity) *accountOAuth {
+	config := &conf.GitHubOAuthConf{
+		Enabled: true, ClientID: "smoke-client", ClientSecret: "smoke-only",
+		CallbackURL: "https://starisle.test" + conf.GitHubOAuthCallbackPath,
+	}
+	client := &http.Client{Transport: githubMockTransport(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.String() {
+		case githubAccessURL:
+			if req.Method == http.MethodPost && req.ParseForm() == nil {
+				form := req.PostForm
+				challenge := sha256.Sum256([]byte(form.Get("code_verifier")))
+				if form.Get("code") == base64.RawURLEncoding.EncodeToString(challenge[:]) &&
+					form.Get("client_id") == config.ClientID && form.Get("client_secret") == config.ClientSecret &&
+					form.Get("redirect_uri") == config.CallbackURL {
+					return githubFixtureResponse(200, `{"access_token":"smoke-issuer-only","token_type":"bearer"}`), nil
+				}
+			}
+		case githubUserURL:
+			if req.Method == http.MethodGet && req.Header.Get("Authorization") == "Bearer smoke-issuer-only" {
+				return githubFixtureResponse(200, `{"id":723456,"login":"github-fixture","name":"星屿同学","bio":"Studying robotics","blog":"https://example.org/robotics","email":"hidden@example.invalid","location":"private-location"}`), nil
+			}
+		}
+		return githubFixtureResponse(http.StatusBadRequest, `{"error":"invalid_grant"}`), nil
+	})}
+	return newAccountOAuth(account, config, client, githubProvider)
+}
+
+func TestGitHubProfileDraft(t *testing.T) {
+	identity := githubIdentity{ID: 4, Login: "octo", Name: "  Public  User ", Bio: "  bio  ", Blog: " https://example.org "}
+	if got := *identity.draft(); got != (githubProfileDraft{GitHub: "octo", Display: "Public User", Bio: "bio", Website: "https://example.org"}) {
+		t.Fatalf("unexpected public details %#v", got)
+	}
+	identity.Blog = "https://127.0.0.1/private"
+	identity.Name = strings.Repeat("界", 13)
+	identity.Bio = "unsafe\u202e"
+	if got := *identity.draft(); got != (githubProfileDraft{GitHub: "octo", Display: "octo"}) {
+		t.Fatalf("invalid draft did not fall back safely %#v", got)
+	}
+}

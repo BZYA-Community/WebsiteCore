@@ -16,6 +16,7 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/accountsecurity"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	model "github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
@@ -133,7 +134,7 @@ func loadPasskeyPrincipal(tx *gorm.DB, user securityUser, initialize bool) (*pas
 func (s *accountSecurity) status(c *gin.Context) (any, error) {
 	uid := currentSecurityUser(c).ID
 	db := s.db.WithContext(c.Request.Context())
-	factor, err := findTOTP(db, uid)
+	factor, err := dbr.FindTOTP(db, uid)
 	if err != nil {
 		return nil, err
 	}

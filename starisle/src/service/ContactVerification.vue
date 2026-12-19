@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { t } from '../locales';
 import { securityStatus } from './account-security';
-import { api, ApiError, identity, problem } from './client';
+import { useCodeCooldown, verificationError } from './verification';
+import { api, identity, problem } from './client';
 import { getSite, withWriteCaptcha } from './write-captcha';
 
 type Account = {
@@ -27,9 +28,8 @@ const loading = ref(false),
 const loadError = ref(''),
   error = ref(''),
   sent = ref('');
-const seconds = ref(0);
+const { seconds, configure, sentCode } = useCodeCooldown();
 const codeField = ref<HTMLInputElement>();
-let timer: number | undefined;
 const busy = computed(() => sending.value || verifying.value);
 const destination = computed(() =>
   phone.value ? address.value.replace(/[\s-]/g, '') : address.value.trim(),
@@ -56,6 +56,7 @@ async function load() {
       api<Account>('user/info', undefined, controller.signal),
     ]);
     if (controller.signal.aborted) return;
+    configure(site.contact_cooldown_seconds);
     if (user.id !== identity.value.user?.id) {
       loadError.value = t('auth.contactReload');
       return;
@@ -84,25 +85,6 @@ async function load() {
     loading.value = false;
   }
 }
-function describe(e: unknown) {
-  if (e instanceof ApiError) {
-    switch (e.code) {
-      case 23001:
-        return t('auth.contactUnavailable');
-      case 23002:
-      case 23204:
-        return t('auth.contactLimited');
-      case 23003:
-        return t('auth.contactInvalidCode');
-      case 23004:
-        return t('auth.contactTaken');
-      case 23008:
-      case 23201:
-        return t('auth.contactCredentials');
-    }
-  }
-  return problem(e);
-}
 async function send() {
   if (!channel.value || busy.value || seconds.value || !valid.value) return;
   sending.value = true;
@@ -120,15 +102,10 @@ async function send() {
     if (controller.signal.aborted) return;
     code.value = '';
     sent.value = data.address;
-    const until = Date.now() + 60000;
-    seconds.value = 60;
-    timer = window.setInterval(() => {
-      seconds.value = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-      if (!seconds.value) window.clearInterval(timer);
-    }, 1000);
+    sentCode();
     codeField.value?.focus();
   } catch (e) {
-    error.value = describe(e);
+    error.value = verificationError(e);
   } finally {
     sending.value = false;
   }
@@ -154,7 +131,7 @@ async function verify() {
     address.value = sent.value = code.value = '';
     emit('verified');
   } catch (e) {
-    error.value = describe(e);
+    error.value = verificationError(e);
   } finally {
     password.value = totp.value = '';
     verifying.value = false;
@@ -163,7 +140,6 @@ async function verify() {
 onMounted(load);
 onBeforeUnmount(() => {
   controller.abort();
-  window.clearInterval(timer);
 });
 </script>
 

@@ -8,7 +8,16 @@ import {
   type Points,
   type Course,
 } from '../store/user';
-import { connected, accountKey, tokenKey, stored, workspaceId } from './env';
+import type { GitHubProfileDraft } from '@websitecore/github-oauth';
+import {
+  connected,
+  accountKey,
+  tokenKey,
+  stored,
+  workspaceId,
+  githubDraftKey,
+  githubIntentKey,
+} from './env';
 
 export type {
   PublicUser,
@@ -73,6 +82,8 @@ export function problem(e: unknown) {
   return t('common.cannotReachCommunityTryAgainLater');
 }
 export function leaveSession() {
+  sessionStorage.removeItem(githubDraftKey);
+  sessionStorage.removeItem(githubIntentKey);
   sessionStorage.removeItem(tokenKey);
   sessionStorage.removeItem(accountKey);
   session.setIdentity({ permissions: [] });
@@ -173,7 +184,12 @@ export function verificationPath(next: string) {
   return '/settings?tab=account&verify=' + encodeURIComponent(next);
 }
 
-export async function enter(token: string, next: string, signup = false) {
+export async function enter(
+  token: string,
+  next: string,
+  signup = false,
+  profile?: GitHubProfileDraft,
+) {
   const info = await api<Identity>('identity', undefined, undefined, token);
   if (!info.user?.id || !token)
     throw new ApiError(t('common.couldNotVerifyYourAccount'), 0, 401);
@@ -185,9 +201,25 @@ export async function enter(token: string, next: string, signup = false) {
     )
       ? next
       : '/home';
+  if (profile && signup) {
+    sessionStorage.setItem(
+      githubDraftKey,
+      JSON.stringify({
+        user: info.user.id,
+        profile,
+        next: path,
+        at: Date.now(),
+        signup: true,
+      }),
+    );
+  }
   // Reload to switch the local draft namespace before mounting an authenticated screen.
   const target =
-    signup && info.needs_contact_verification ? verificationPath(path) : path;
+    info.oauth_phone_pending || (signup && info.needs_contact_verification)
+      ? verificationPath(profile ? '/settings' : path)
+      : profile
+        ? '/settings'
+        : path;
   history.replaceState(null, '', location.pathname + '#' + target);
   location.reload();
 }
@@ -196,7 +228,13 @@ let walletSequence = 0;
 export async function getWallet(
   action?: 'checkin' | 'personalize' | 'unpersonalize' | 'freeze',
 ) {
-  if (!signed.value || !can('post.view') || paying.value) return;
+  if (
+    !signed.value ||
+    identity.value.oauth_phone_pending ||
+    !can('post.view') ||
+    paying.value
+  )
+    return;
   if (action) paying.value = true;
   const sequence = ++walletSequence;
   try {

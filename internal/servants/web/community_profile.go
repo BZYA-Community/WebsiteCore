@@ -42,7 +42,7 @@ func validateAbout(a *core.About) error {
 	for _, v := range []struct {
 		value string
 		limit int
-	}{{a.Bio, 240}, {a.Status, 48}, {a.Learning, 110}, {a.Collaboration, 90}, {a.Language, 60}, {a.Website, 300}, {a.Other, 300}} {
+	}{{a.Bio, 240}, {a.Readme, 6000}, {a.Status, 48}, {a.Learning, 110}, {a.Collaboration, 90}, {a.Language, 60}, {a.Website, 300}, {a.Other, 300}} {
 		if utf8.RuneCountInString(v.value) > v.limit {
 			return xerror.InvalidParams
 		}

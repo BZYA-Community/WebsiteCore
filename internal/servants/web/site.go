@@ -43,6 +43,7 @@ func (s *siteSrv) Profile() (*web.SiteProfileResp, error) {
 		profile.PasskeyAvailable = s.security.config.WebAuthn != nil
 		profile.TOTPAvailable = s.security.config.TOTP != nil
 		profile.PasswordRecoveryAvailable = passwordRecoveryAvailable(gate)
+		profile.SMSLoginAvailable = passwordRecoveryAvailable(gate)
 	}
 	return profile, nil
 }

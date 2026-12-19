@@ -16,6 +16,7 @@ import { computed, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { state, localize } from '../store';
 import { t } from '../locales';
+import ProfileOverview from '../components/ProfileOverview.vue';
 import ProfileHeader from '../components/ProfileHeader.vue';
 import CertificateShelf from '../components/CertificateShelf.vue';
 import { directory } from '../data/people';
@@ -29,6 +30,7 @@ const router = useRouter();
 const tab = computed({
   get: () =>
     [
+      'learning',
       'certificates',
       'works',
       'schedule',
@@ -36,11 +38,15 @@ const tab = computed({
       ...(connected ? ['submissions'] : []),
     ].includes(String(route.query.tab))
       ? String(route.query.tab)
-      : 'learning',
+      : connected
+        ? 'overview'
+        : 'learning',
   set: (id: string) => {
     void router.replace({
       path: '/profile',
-      query: { tab: id === 'learning' ? undefined : id },
+      query: {
+        tab: id === (connected ? 'overview' : 'learning') ? undefined : id,
+      },
     });
   },
 });
@@ -99,6 +105,17 @@ const personal = computed(() =>
       : member.value
         ? portfolioFor(member.value.id)
         : [],
+);
+const pinned = computed(() => {
+  const visibility = remote?.profile?.data.visibility;
+  const paths = visibility?.pins || (visibility?.pin ? [visibility.pin] : []);
+  return paths.flatMap((path) => {
+    const row = personal.value.find((item) => item.path === path);
+    return row ? [row] : [];
+  });
+});
+const unpinned = computed(() =>
+  personal.value.filter((row) => !pinned.value.includes(row)),
 );
 const certificates = computed(() =>
   remote
@@ -161,6 +178,8 @@ const certificates = computed(() =>
           </button>
         </div>
       </ProfileHeader>
+      <ProfileOverview v-if="visitor && remote?.profile" :profile="remote.profile" :works="remote.works"
+        :pins="pinned" :visitor="true" :busy="remote.busy" />
       <section v-if="remote?.teaching.length && visitor" class="member-courses">
         <h2>{{ t('user.coursesTaught') }}</h2>
         <router-link class="profile-item" v-for="c in remote.teaching" :key="c.id" :to="'/learn/' + c.id"
@@ -178,8 +197,8 @@ const certificates = computed(() =>
             <p class="muted">{{ localize(entry.template.issuer) }} · {{ entry.date }}</p>
           </div>
         </div>
-        <h2 class="section-head">{{ t('user.portfolio') }}</h2>
-        <PortfolioGrid v-if="personal.length" :items="personal" />
+        <h2 v-if="unpinned.length || !personal.length" class="section-head">{{ pinned.length ? t('user.otherWorks') : t('user.portfolio') }}</h2>
+        <PortfolioGrid v-if="unpinned.length" :items="unpinned" />
         <p class="muted" v-if="!personal.length">{{ t('user.noPublicWorkYet') }}</p>
         <section v-if="remote?.posts.length" class="public-posts">
           <h2 class="section-head">{{ t('user.posts') }}</h2>
@@ -197,6 +216,7 @@ const certificates = computed(() =>
         <div class="menu-tabs">
           <button
             v-for="(tabLabel, id) of {
+              ...(connected ? { overview: t('user.overview') } : {}),
               learning: t('common.myLearning'),
               certificates: t('user.certificates'),
               works: t('user.portfolio'),
@@ -240,6 +260,8 @@ const certificates = computed(() =>
           >
             <i /><i />
           </div>
+          <ProfileOverview v-else-if="tab === 'overview' && remote?.profile" :profile="remote.profile"
+            :works="remote.works" :pins="pinned" :visitor="false" :busy="remote.busy" />
           <template v-else-if="tab === 'learning'">
             <router-link class="profile-item" v-for="c in lessons" :key="c.id" :to="c.to">
               <Art set="courses" :index="c.cover" />

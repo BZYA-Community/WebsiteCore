@@ -236,7 +236,7 @@ func (s *ircLogin) finishLogin(c *gin.Context) (any, error) {
 		if err := verifyIRCLink(tx, user.ID, account); err != nil {
 			return err
 		}
-		factor, err := findTOTP(tx, user.ID)
+		factor, err := dbr.FindTOTP(tx, user.ID)
 		if err != nil {
 			return err
 		}
@@ -305,7 +305,7 @@ func (s *ircLogin) startLink(c *gin.Context) (any, error) {
 		if err != nil {
 			return err
 		}
-		factor, err := findTOTP(tx, user.ID)
+		factor, err := dbr.FindTOTP(tx, user.ID)
 		if err != nil {
 			return err
 		}

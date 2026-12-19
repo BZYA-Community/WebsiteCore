@@ -19,6 +19,8 @@ export type Profile = {
   website?: string;
   other?: string;
   pin?: string;
+  pins?: string[];
+  readme?: string;
   showLinks?: boolean;
   showStreak?: boolean;
   showCertificates?: boolean;

@@ -18,6 +18,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	model "github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/pkg/app"
@@ -69,13 +70,6 @@ type securityTicket struct {
 type securityProof struct {
 	Password string `json:"password"`
 	Code     string `json:"code"`
-}
-
-type accountTOTP struct {
-	UserID         int64
-	EncryptedSeed  []byte
-	LastStep       int64
-	RecoveryHashes []byte
 }
 
 func newAccountSecurity() *accountSecurity {
@@ -148,20 +142,17 @@ func rotateSecuritySessions(tx *gorm.DB, uid int64) error {
 	return tx.Table("p_user").Where("id = ?", uid).Update("salt", rand.Text()[:16]).Error
 }
 
-func findTOTP(tx *gorm.DB, uid int64) (*accountTOTP, error) {
-	var row accountTOTP
-	err := tx.Table("p_account_totp").Where("user_id = ?", uid).Take(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	return &row, err
-}
-
 // The caller holds the user's database row lock for all factor operations.
-func (s *accountSecurity) verifyTOTP(tx *gorm.DB, factor *accountTOTP, code string) error {
+func (s *accountSecurity) verifyTOTP(tx *gorm.DB, factor *ms.AccountTOTP, code string) error {
 	if factor == nil {
 		return errSecurityInvalid
 	}
+	return factor.Consume(tx, func(current *ms.AccountTOTP) error {
+		return s.matchTOTP(current, code)
+	})
+}
+
+func (s *accountSecurity) matchTOTP(factor *ms.AccountTOTP, code string) error {
 	if s.config.TOTP == nil {
 		return errSecurityUnavailable
 	}
@@ -180,7 +171,8 @@ func (s *accountSecurity) verifyTOTP(tx *gorm.DB, factor *accountTOTP, code stri
 				if err != nil {
 					return err
 				}
-				return tx.Table("p_account_totp").Where("user_id = ?", factor.UserID).Update("recovery_hashes", string(codes)).Error
+				factor.RecoveryHashes = codes
+				return nil
 			}
 		}
 		return errSecurityInvalid
@@ -193,14 +185,15 @@ func (s *accountSecurity) verifyTOTP(tx *gorm.DB, factor *accountTOTP, code stri
 	if !ok {
 		return errSecurityInvalid
 	}
-	return tx.Table("p_account_totp").Where("user_id = ?", factor.UserID).Update("last_step", step).Error
+	factor.LastStep = step
+	return nil
 }
 
 func (s *accountSecurity) confirmPassword(tx *gorm.DB, user securityUser, proof securityProof) error {
 	if !validPassword(user.Password, proof.Password) {
 		return errSecurityInvalid
 	}
-	factor, err := findTOTP(tx, user.ID)
+	factor, err := dbr.FindTOTP(tx, user.ID)
 	if err != nil {
 		return err
 	}
@@ -211,7 +204,7 @@ func (s *accountSecurity) confirmPassword(tx *gorm.DB, user securityUser, proof 
 }
 
 func (s *accountSecurity) afterFirstFactor(ctx context.Context, user *ms.User) (*model.LoginResp, error) {
-	factor, err := findTOTP(s.db.WithContext(ctx), user.ID)
+	factor, err := dbr.FindTOTP(s.db.WithContext(ctx), user.ID)
 	if err != nil {
 		return nil, errSecurityUnavailable
 	}
@@ -306,7 +299,7 @@ func (s *accountSecurity) finishTOTPLogin(c *gin.Context) (any, error) {
 				return err
 			}
 		}
-		factor, err := findTOTP(tx, user.ID)
+		factor, err := dbr.FindTOTP(tx, user.ID)
 		if err != nil {
 			return err
 		}
@@ -348,7 +341,7 @@ func (s *accountSecurity) beginTOTP(c *gin.Context) (any, error) {
 		if !validPassword(user.Password, req.Password) {
 			return errSecurityInvalid
 		}
-		factor, err := findTOTP(tx, user.ID)
+		factor, err := dbr.FindTOTP(tx, user.ID)
 		if err != nil {
 			return err
 		}
@@ -406,7 +399,7 @@ func (s *accountSecurity) finishTOTP(c *gin.Context) (any, error) {
 		if _, err := lockSecurityUser(tx, session.ID, &session.Salt); err != nil {
 			return err
 		}
-		factor, err := findTOTP(tx, session.ID)
+		factor, err := dbr.FindTOTP(tx, session.ID)
 		if err != nil {
 			return err
 		}
@@ -441,7 +434,7 @@ func (s *accountSecurity) disableTOTP(c *gin.Context) (any, error) {
 		if err != nil {
 			return err
 		}
-		factor, err := findTOTP(tx, user.ID)
+		factor, err := dbr.FindTOTP(tx, user.ID)
 		if err != nil {
 			return err
 		}

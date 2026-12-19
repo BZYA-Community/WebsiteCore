@@ -45,18 +45,52 @@ func profilePin(db *gorm.DB, uid int64, pin string) (bool, error) {
 	return false, nil
 }
 
+// A pin is a reference, never a copy of the card. Recheck ownership and
+// publication on read so a withdrawn work cannot survive on a profile.
+func checkedProfilePins(db *gorm.DB, uid int64, v *core.ProfileVisibility, saving bool) error {
+	pins := v.Pins
+	if pins == nil && v.Pin != "" {
+		pins = []string{v.Pin}
+	}
+	if len(pins) > 6 {
+		return authz.ErrInvalid
+	}
+	v.Pin, v.Pins = "", nil
+	seen := make(map[string]bool, len(pins))
+	for _, path := range pins {
+		if path == "" || seen[path] {
+			if saving {
+				return authz.ErrInvalid
+			}
+			continue
+		}
+		seen[path] = true
+		ok, err := profilePin(db, uid, path)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			if saving {
+				return authz.ErrInvalid
+			}
+			continue
+		}
+		if v.Pin == "" {
+			v.Pin = path
+		}
+		v.Pins = append(v.Pins, path)
+	}
+	return nil
+}
+
 func (s *communitySrv) SetProfileVisibility(actor *ms.User, p core.ProfileVisibility) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		fresh, err := lockIdentityPolicy(tx, actor, authz.ProfileEdit)
 		if err != nil {
 			return err
 		}
-		ok, err := profilePin(tx, fresh.ID, p.Pin)
-		if err != nil {
+		if err := checkedProfilePins(tx, fresh.ID, &p, true); err != nil {
 			return err
-		}
-		if !ok {
-			return authz.ErrInvalid
 		}
 		body, err := json.Marshal(p)
 		if err != nil {
@@ -110,12 +144,8 @@ func (s *communitySrv) CommunityProfile(actor *ms.User, uid int64, editing bool)
 			return nil, err
 		}
 	}
-	pinOK, err := profilePin(s.db, uid, out.Visibility.Pin)
-	if err != nil {
+	if err := checkedProfilePins(s.db, uid, &out.Visibility, false); err != nil {
 		return nil, err
-	}
-	if !pinOK {
-		out.Visibility.Pin = ""
 	}
 	if editing {
 		return out, nil

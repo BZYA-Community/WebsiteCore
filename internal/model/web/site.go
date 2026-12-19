@@ -28,8 +28,10 @@ type SiteProfileResp struct {
 	CoursesEnabled               bool                      `json:"courses_enabled"`
 	ProjectsEnabled              bool                      `json:"projects_enabled"`
 	AccountVerifyMode            string                    `json:"account_verify_mode"`
+	ContactCooldownSeconds       int                       `json:"contact_cooldown_seconds,omitempty"`
 	ContactVerificationAvailable bool                      `json:"contact_verification_available"`
 	PhoneVerificationAvailable   bool                      `json:"phone_verification_available"`
+	SMSLoginAvailable            bool                      `json:"sms_login_available"`
 	PasswordRecoveryAvailable    bool                      `json:"password_recovery_available"`
 	EnableTrendsBar              bool                      `json:"enable_trends_bar"`
 	AllowTweetAttachment         bool                      `json:"allow_tweet_attachment"`

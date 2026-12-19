@@ -17,6 +17,7 @@
     "katex": "0.18.5",
     "markdown-it": "14.3.3",
     "pinia": "^3.0.4",
+    "qrcode-generator": "2.0.4",
     "vue": "3.5.43",
     "vue-i18n": "~11.4.29",
     "vue-router": "4.6.4"
@@ -26,8 +27,8 @@
     "@iconify-json/ph": "1.2.2",
     "@intlify/unplugin-vue-i18n": "^11.2.8",
     "@types/markdown-it": "14.2.0",
-    "@vue/compiler-dom": "3.5.43",
     "@vitejs/plugin-vue": "6.0.9",
+    "@vue/compiler-dom": "3.5.43",
     "eslint": "^10.15.0",
     "eslint-plugin-vue": "^10.11.1",
     "globals": "^17.12.0",

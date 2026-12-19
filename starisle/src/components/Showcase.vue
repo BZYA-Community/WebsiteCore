@@ -95,16 +95,14 @@ async function measure() {
   const box = shell.value;
   if (!box) return;
   const height = box.offsetHeight;
-  // On a phone, keep vertical swipes for the page and let taps choose a scene.
+  // Scroll the page natively. Keep tabs usable without pinning if the
+  // whole scene cannot fit below the fixed navigation (e.g. landscape).
+  const compact = window.innerWidth <= 760;
   enabled.value =
     !props.paused &&
     !prefersReducedMotion() &&
-    window.innerWidth >= 700 &&
-    height + 150 < window.innerHeight;
-  box.style.setProperty(
-    '--pin',
-    Math.max(94, Math.round((window.innerHeight - height + 72) / 2)) + 'px',
-  );
+    height + (compact ? 96 : 150) < window.innerHeight;
+  box.style.setProperty('--scene-height', height + 'px');
   if (!enabled.value)
     box
       .querySelector<SVGGElement>('.starfield')
@@ -225,7 +223,8 @@ onBeforeUnmount(() => {
 }
 .guided .showcase-shell {
   position: sticky;
-  top: var(--pin, 95px);
+  /* svh keeps the scene steady when mobile browser controls retract. */
+  top: max(94px, calc((100svh - var(--scene-height) + 72px) / 2));
 }
 @media (prefers-reduced-motion: reduce) {
   .showcase.guided::after {
@@ -300,19 +299,15 @@ onBeforeUnmount(() => {
   grid-area: 1 / 1;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(-10px);
-  transition:
-    opacity 0.16s,
-    transform 0.24s,
-    visibility 0s 0.2s;
+  transform: translateY(8px);
 }
 .feature-view.current {
   opacity: 1;
   visibility: visible;
   transform: none;
   transition:
-    opacity 0.42s 0.12s,
-    transform 0.58s var(--ease-out) 0.09s;
+    opacity 0.32s,
+    transform 0.4s var(--ease-out);
 }
 .feature-view h2 {
   font-size: clamp(34px, 3.8vw, 56px);
@@ -379,6 +374,12 @@ html[lang='en'] .feature-view h2 {
   .showcase {
     width: min(89%, 530px);
     margin-top: 47px;
+  }
+  .guided .showcase-shell {
+    top: max(74px, calc((100svh - var(--scene-height) + 62px) / 2));
+  }
+  .showcase.guided::after {
+    height: clamp(420px, 90svh, 860px);
   }
   .showcase-surface {
     display: flex;

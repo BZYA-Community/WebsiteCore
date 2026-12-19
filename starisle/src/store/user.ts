@@ -8,6 +8,7 @@ export type PublicUser = NonNullable<Parameters<typeof user>[0]>;
 export type Identity = {
   operations?: boolean;
   needs_contact_verification?: boolean;
+  oauth_phone_pending?: boolean;
   user?: PublicUser;
   permissions: string[];
 };

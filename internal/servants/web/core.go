@@ -294,7 +294,8 @@ func (s *coreSrv) SuggestUsers(req *web.SuggestUsersReq) (*web.SuggestUsersResp,
 
 func (s *coreSrv) ChangeNickname(req *web.ChangeNicknameReq) error {
 	user := req.User
-	if user == nil || user.OAuthSignup {
+	// OAuth members may submit a nickname for review after phone verification.
+	if user == nil || user.OAuthPhonePending() {
 		return web.ErrNoPermission
 	}
 	if err := requireVisibleName(req.Nickname); err != nil {

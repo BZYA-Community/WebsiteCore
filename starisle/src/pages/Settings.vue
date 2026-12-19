@@ -12,6 +12,7 @@ import {
   signed,
 } from '../service/client';
 import { usePreferences } from '../service/profile';
+import GitHubAccount from '../service/GitHubAccount.vue';
 import Passkeys from '../service/Passkeys.vue';
 import ContactVerification from '../service/ContactVerification.vue';
 import Access from '../service/Access.vue';
@@ -26,6 +27,7 @@ import { today } from '../data/study';
 import Badge from '../components/Badge.vue';
 import ProfileForm from '../components/ProfileForm.vue';
 import SettingSwitch from '../components/SettingSwitch.vue';
+const hasPassword = ref(true);
 const route = useRoute(),
   router = useRouter();
 const remote = connected ? reactive(usePreferences()) : null;
@@ -69,8 +71,10 @@ async function verified() {
   const next = route.query.verify;
   if (typeof next === 'string') {
     const safe =
-      /^\/(?:home|courses|learn\/\d+(?:\/[\w-]+)?|messages(?:\/\d+)?|write|projects\/new)(?:\?[^#]*)?$/;
-    await router.replace(safe.test(next) ? next : '/home');
+      /^\/(?:home|settings|courses|learn\/\d+(?:\/[\w-]+)?|messages(?:\/\d+)?|write|projects\/new)(?:\?[^#]*)?$/;
+    const target = safe.test(next) ? next : '/home';
+    if (target === '/settings') await remote?.load();
+    await router.replace(target);
   } else await remote?.load();
 }
 const active = computed(() => account.value.profile);
@@ -108,6 +112,32 @@ const reminder = computed({
   get: () => active.value.studyReminder || 0,
   set: (v) => (active.value.studyReminder = v),
 });
+const pins = computed(() => {
+  const value = visible.value;
+  return value.pins || (value.pin ? [value.pin] : []);
+});
+const featured = computed(() =>
+  pins.value.flatMap((path) => {
+    const item = works.value.find((entry) => entry.path === path);
+    return item ? [item] : [];
+  }),
+);
+function changePins(paths: string[]) {
+  if (remote && !remote.saving && paths.length <= 6)
+    void remote.visibility({ pin: paths[0] || '', pins: paths });
+}
+function addPin(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  if (select.value && !pins.value.includes(select.value))
+    changePins([...pins.value, select.value]);
+  select.value = '';
+}
+function movePin(index: number, direction: number) {
+  const order = [...pins.value];
+  const [path] = order.splice(index, 1);
+  order.splice(index + direction, 0, path);
+  changePins(order);
+}
 const pin = computed({
   get: () => visible.value.pin || '',
   set: (v: string) => {
@@ -193,9 +223,34 @@ function logout() {
               t('settingsPage.changesSaveAutomaticallyVisitorsSeeProfileAnd')
             }}
           </p>
-          <label class="field"
+          <div v-if="remote" class="pins-edit">
+            <div class="spread">
+              <strong>{{ t('settingsPage.featuredWork') }}</strong>
+              <span class="muted">{{ pins.length }} / 6</span>
+            </div>
+            <p class="muted">{{ t('settingsPage.pinsHelp') }}</p>
+            <ol v-if="featured.length">
+              <li v-for="(work, index) in featured" :key="work.path">
+                <span class="pin-label">{{ work.label }}</span>
+                <router-link :to="work.path">{{ work.title }}</router-link>
+                <button type="button" class="icon-btn" :aria-label="t('settingsPage.moveUp') + ' ' + work.title"
+                  :disabled="!index || remote.saving" @click="movePin(index, -1)"><Icon name="arrow-up" /></button>
+                <button type="button" class="icon-btn" :aria-label="t('settingsPage.moveDown') + ' ' + work.title"
+                  :disabled="index === featured.length - 1 || remote.saving" @click="movePin(index, 1)"><Icon name="arrow-down" /></button>
+                <button type="button" class="icon-btn" :aria-label="t('settingsPage.removePin') + ' ' + work.title"
+                  :disabled="remote.saving" @click="changePins(pins.filter((path) => path !== work.path))"><Icon name="x" /></button>
+              </li>
+            </ol>
+            <label v-if="pins.length < 6" class="field">
+              <select :aria-label="t('settingsPage.featuredWork')" :disabled="works.length === pins.length || remote.saving" @change="addPin">
+                <option value="">{{ !works.length ? t('settingsPage.publishAProjectOrStoryFirst') : works.length === pins.length ? t('settingsPage.allPinned') : t('settingsPage.addPin') }}</option>
+                <option v-for="x in works.filter((item) => !pins.includes(item.path))" :key="x.path" :value="x.path">{{ x.label }} · {{ x.title }}</option>
+              </select>
+            </label>
+          </div>
+          <label v-else class="field"
             >{{ t('settingsPage.featuredWork') }}
-            <select v-model="pin" :disabled="!works.length || remote?.saving" aria-label="Pinned work">
+            <select v-model="pin" :disabled="!works.length" :aria-label="t('settingsPage.featuredWork')">
               <option value="">
                 {{
                   works.length
@@ -333,9 +388,10 @@ function logout() {
             </button>
           </div>
         </div>
-        <Passkeys v-if="connected" />
+        <GitHubAccount v-if="connected && !identity.oauth_phone_pending" @password="hasPassword = $event" />
+        <Passkeys v-if="connected && hasPassword && !identity.oauth_phone_pending" />
         <div class="setting-row">
-          <Access v-if="connected" :key="String(route.query.access || '')" />
+          <Access v-if="connected && !identity.oauth_phone_pending" :key="String(route.query.access || '')" />
           <h2>{{ t('common.termsAndSafety') }}</h2>
           <p v-if="account.consent" class="muted">
             {{ t('settingsPage.lastAccepted')
@@ -467,4 +523,12 @@ function logout() {
     padding-top: 12px;
   }
 }
+.pins-edit { margin-top: 26px; }
+.pins-edit ol { padding: 0; margin: 12px 0 8px; }
+.pins-edit li { display: flex; gap: 4px; align-items: center; font-size: 14px; border-bottom: 1px solid var(--edge); padding-block: 8px; }
+.pins-edit li a { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 570; }
+.pins-edit li a:hover { color: var(--link); }
+.pins-edit .pin-label { font-size: 12px; color: var(--muted); margin-right: 8px; }
+.pins-edit button:disabled { opacity: .25; }
+.pins-edit .icon-btn { width: 32px; height: 32px; flex-shrink: 0; }
 </style>

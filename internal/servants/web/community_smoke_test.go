@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -153,6 +154,17 @@ courses:
 		cfg = strings.Replace(cfg, "RunMode: release", "RunMode: debug", 1)
 		cfg = strings.Replace(cfg, "mode: email", "mode: "+mode+"\n  dev_skip_code: true", 1)
 	}
+	if os.Getenv("STARISLE_SMOKE_AUTH") == "1" {
+		if os.Getenv("STARISLE_SMOKE_CONTACT") != "phone" {
+			t.Fatal("isolated phone verification required")
+		}
+		// Generated per test, never read a site's authenticator key.
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			t.Fatal(err)
+		}
+		cfg = strings.Replace(cfg, "account_security:", "account_security:\n  totp_encryption_key: "+base64.StdEncoding.EncodeToString(key), 1)
+	}
 	if os.Getenv("STARISLE_SOCIAL_CHECK") == "1" {
 		cfg = strings.Replace(cfg, "publications: auto", "publications: auto\n  conversations: true", 1)
 	}
@@ -243,6 +255,12 @@ func smokeUsers(t *testing.T, db *gorm.DB) {
 		if name == "writer" || name == "reader" || name == "visitor" {
 			user["email"] = ""
 		}
+		if os.Getenv("STARISLE_SMOKE_AUTH") == "1" && (name == "writer" || name == "reader" || name == "member") {
+			// Redis rate limits outlive the temporary PostgreSQL schema. Give
+			// each run distinct factor owners without relaxing those limits.
+			user["id"] = gorm.Expr("'p_user'::regclass::oid::bigint * 100 + ?", i)
+			user["phone"] = fmt.Sprintf("1380000%04d", 101+i)
+		}
 		if err := db.Table("p_user").Create(user).Error; err != nil {
 			t.Fatal("could not seed temporary users")
 		}
@@ -259,8 +277,8 @@ func smokeUsers(t *testing.T, db *gorm.DB) {
  ('smoke_observer','audit.view_all'),('smoke_manager','user.manage')
  ) p(key,permission) ON g.key=p.key;
  INSERT INTO p_user_identity_group(user_id,group_id)
- SELECT u.id,g.id FROM p_user u CROSS JOIN p_identity_group g WHERE u.id BETWEEN 101 AND 111 AND (
- g.key='smoke_read' OR (g.key='smoke_creator' AND u.id=101) OR (g.key='smoke_writer' AND u.id IN (101,109)) OR
+ SELECT u.id,g.id FROM p_user u CROSS JOIN p_identity_group g WHERE (u.id BETWEEN 101 AND 111 OR u.username IN ('writer','reader')) AND (
+ g.key='smoke_read' OR (g.key='smoke_creator' AND u.username='writer') OR (g.key='smoke_writer' AND u.username IN ('writer','authoradmin')) OR
  (g.key='smoke_review' AND u.id IN (104,105,106,111)) OR (g.key='smoke_site' AND u.id=105)
  OR (g.key='smoke_group' AND u.id=106) OR (g.key='smoke_teacher' AND u.id=103)
  OR (g.key='smoke_exempt' AND u.id=109) OR (g.key='smoke_observer' AND u.id=110)
@@ -357,7 +375,14 @@ func TestCommunityBrowserPipe(t *testing.T) {
 	}
 	engine := gin.New()
 	_ = engine.SetTrustedProxies(nil)
-	RouteWeb(engine)
+	if os.Getenv("STARISLE_SMOKE_GITHUB") == "1" {
+		if !conf.ContactVerificationDevBypass() || !conf.PhoneVerificationAvailable() {
+			t.Fatal("GitHub browser fixture requires isolated phone verification")
+		}
+		routeWeb(engine, smokeGitHub)
+	} else {
+		RouteWeb(engine)
+	}
 	localoss.RouteLocalOSS(engine)
 	// Drive the same worker synchronously so that each browser assertion can
 	// observe the pending state and deterministically exercise provider failure.
@@ -372,6 +397,14 @@ func TestCommunityBrowserPipe(t *testing.T) {
 		fmt.Printf("SMOKE %s\n", b)
 	}
 	emit(map[string]any{"ready": true, "review_mode": "fixture"})
+	clientIP := "127.0.0.1:51001"
+	if os.Getenv("STARISLE_SMOKE_AUTH") == "1" {
+		var oid uint32
+		if err := db.Raw("SELECT 'p_user'::regclass::oid").Scan(&oid).Error; err != nil {
+			t.Fatal(err)
+		}
+		clientIP = fmt.Sprintf("127.%d.%d.%d:51001", oid>>16&255, oid>>8&255, oid&255)
+	}
 	reader := bufio.NewScanner(os.Stdin)
 	reader.Buffer(make([]byte, 65536), 20<<20)
 	for reader.Scan() {
@@ -417,13 +450,13 @@ func TestCommunityBrowserPipe(t *testing.T) {
 			}
 			origin := "https://starisle.test"
 			req := httptest.NewRequest(r.Method, origin+r.URL, bytes.NewReader(r.Body))
-			req.RemoteAddr = "127.0.0.1:51001"
+			req.RemoteAddr = clientIP
 			for key, value := range r.Headers {
 				req.Header.Set(key, value)
 			}
 			res := httptest.NewRecorder()
 			engine.ServeHTTP(bufferedSmokeResponse{res}, req)
-			emit(map[string]any{"status": res.Code, "type": res.Header().Get("Content-Type"), "cache": res.Header().Get("Cache-Control"), "range": res.Header().Get("Content-Range"), "accept": res.Header().Get("Accept-Ranges"), "disposition": res.Header().Get("Content-Disposition"), "body": res.Body.Bytes()})
+			emit(map[string]any{"status": res.Code, "location": res.Header().Get("Location"), "cookie": res.Header().Get("Set-Cookie"), "type": res.Header().Get("Content-Type"), "cache": res.Header().Get("Cache-Control"), "range": res.Header().Get("Content-Range"), "accept": res.Header().Get("Accept-Ranges"), "disposition": res.Header().Get("Content-Disposition"), "body": res.Body.Bytes()})
 		default:
 			t.Fatal("unknown test control")
 		}

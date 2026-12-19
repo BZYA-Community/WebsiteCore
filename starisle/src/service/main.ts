@@ -2,6 +2,7 @@ import { startUpdates } from './updates';
 import { siteRouter, mountSite } from '../routes';
 import './service.css';
 import Classroom from './Classroom.vue';
+import Login from '../pages/Login.vue';
 import Post from '../pages/Post.vue';
 import Review from './Review.vue';
 import ReviewDetail from './ReviewDetail.vue';
@@ -25,6 +26,7 @@ import {
 import { notify } from '../store';
 import { t } from '../locales';
 const router = siteRouter(Classroom, [
+  { path: '/github-auth', component: Login },
   {
     path: '/programs/new',
     component: ProgramEditor,
@@ -57,6 +59,12 @@ router.beforeEach(async (to, from) => {
     (from.path !== to.path && signed.value)
   )
     await readIdentity();
+  if (to.path === '/github-auth') return;
+  if (identity.value.oauth_phone_pending && to.path !== '/agreement') {
+    if (to.path !== '/settings' || to.query.tab !== 'account')
+      return verificationPath('/settings');
+    return;
+  }
   if (to.meta.account && !signed.value)
     return { path: '/login', query: { next: to.fullPath } };
   if (
@@ -117,6 +125,7 @@ router.beforeEach(async (to, from) => {
   if (offline.value) notify(t('nav.cannotReachTheCommunityService'));
 });
 router.afterEach((to, from) => {
+  if (identity.value.oauth_phone_pending || to.path === '/github-auth') return;
   if (signed.value && to.path !== from.path) void getWallet();
   if (
     (to.path === '/' ||

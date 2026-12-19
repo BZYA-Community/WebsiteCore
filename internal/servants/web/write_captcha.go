@@ -36,6 +36,7 @@ func checkWriteCaptcha(ctx context.Context, verifier captchaVerifier, action pos
 func registerWriteCaptcha(e *gin.Engine) {
 	e.GET("/v1/write-captcha/login", writeCaptchaScene(postcaptcha.Login))
 	e.GET("/v1/write-captcha/register", writeCaptchaScene(postcaptcha.Register))
+	e.GET("/v1/write-captcha/sms-login", securityHandler(passwordRecoveryScene))
 	e.GET("/v1/write-captcha/recovery", securityHandler(passwordRecoveryScene))
 	router := e.Group("/v1/write-captcha", chain.JWT(), chain.Authorize())
 	router.GET("/post", writeCaptchaScene(postcaptcha.Post))
