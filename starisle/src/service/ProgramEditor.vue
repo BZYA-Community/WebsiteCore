@@ -14,6 +14,7 @@ import MarkdownField from '../components/MarkdownField.vue';
 import ProgramStory from './ProgramStory.vue';
 const route = useRoute(),
   router = useRouter();
+const maxProgramImages = 100;
 const id = route.params.id ? Number(route.params.id) : 0;
 const back = id ? '/programs/' + id : '/programs';
 const key = storagePrefix + 'program.draft.v1.' + me.value.id + '.' + id;
@@ -187,8 +188,8 @@ async function upload(el: HTMLInputElement | undefined, inline = false) {
   const d = draft.value;
   const slots = storySlots(d.description);
   const slot = Math.max(0, ...d.images.map((i) => i.slot)) + 1;
-  if (inline && (slots.size >= 48 || slot > 99999))
-    return fail(t('program.useUpTo48Images'));
+  if (inline && (slots.size >= maxProgramImages || slot > 99999))
+    return fail(t('program.imageLimit', { limit: maxProgramImages }));
   uploading.value = true;
   error.value = '';
   try {
@@ -244,6 +245,8 @@ function validate(p: Program) {
       return t('program.useAnHttpsLink');
     }
   const slots = storySlots(p.description);
+  if (slots.size > maxProgramImages)
+    return t('program.imageLimit', { limit: maxProgramImages });
   if ([...slots].some((slot) => !p.images.some((x) => x.slot === slot)))
     return t('program.referencedImageMissingInsertAgain');
 }

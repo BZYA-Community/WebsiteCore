@@ -120,7 +120,7 @@ const tab = computed<string>(() => {
 const activityFilter = ref('all');
 const mine = computed(() => personal.some((entry) => entry.id === tab.value));
 const tag = computed(() =>
-  tab.value === 'topics' ? String(route.query.topic || '') : '',
+  tab.value === 'topics' ? String(route.query.topic || '').trim() : '',
 );
 const online = connected ? useCommunity(tab, tag, query, activityFilter) : null;
 const stats = computed(() => online?.dashboard.value);

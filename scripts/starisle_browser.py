@@ -18,6 +18,8 @@ STATIC = {
     "/": ("index.html", "text/html; charset=UTF-8"),
     "/app.js": ("app.js", "application/javascript; charset=UTF-8"),
     "/app.css": ("app.css", "text/css; charset=UTF-8"),
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
 }
 
 
@@ -222,6 +224,57 @@ def chromium(b, root, output):
             browser.close()
 
 
+def navigation_check(b, app):
+    b.login("writer")
+    b.call(
+        "writer",
+        "project",
+        {
+            "kind": "paper",
+            "title": "Observation notes",
+            "subject": 3,
+            "intro": "A short experiment",
+            "tags": ["Vision"],
+        },
+    )
+    b.review("approve")
+    page = app.login("reader")
+    page.emulate_media(reduced_motion="no-preference")
+    page.locator(".post-genre button").filter(has_text="Vision").click()
+    expect(page.locator(".topic-panel .active")).to_contain_text("Vision")
+    expect(page.locator("[data-kind=paper]")).to_contain_text("Observation notes")
+    for path, ready in (
+        ("projects", ".works"),
+        ("settings", ".settings"),
+        ("messages", ".mail-shell"),
+    ):
+        page.locator(f'.site-rail nav a[href="#/{path}"]').click()
+        expect(page.locator(ready)).to_be_visible()
+        assert page.locator("#content > .enter").evaluate(
+            "el => getComputedStyle(el).animationName === 'appear' && el.getBoundingClientRect().top === 0"
+        )
+    page.locator(".site-rail .brand").click()
+    expect(page).to_have_url(ORIGIN + "/#/home")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.locator(".mobile .brand")).to_have_attribute("href", "#/home")
+    # At this height the operator's extra entries used to shift by 64px
+    # when the daily check-in moved from the sidebar to the dashboard.
+    operator = app.login("operator")
+    operator.set_viewport_size({"width": 1158, "height": 901})
+    expect(operator.locator(".status-rail .daily-inline")).to_be_visible()
+    nav = operator.locator(".site-rail nav a")
+    positions = "links => links.map(a => a.getBoundingClientRect().top)"
+    initial = nav.evaluate_all(positions)
+    operator.locator('.site-rail nav [href="#/settings"]').click()
+    expect(operator.locator(".rail-bottom .study-streak")).to_be_visible()
+    assert nav.evaluate_all(positions) == initial
+    operator.locator('.site-rail nav [href="#/points"]').click()
+    expect(operator.locator(".wallet")).to_be_visible()
+    expect(operator.locator(".rail-bottom .study-streak")).not_to_be_visible()
+    assert nav.evaluate_all(positions) == initial
+    print("PASS: paper topic link, stable navigation and signed-in home")
+
+
 def passkey_check(app):
     """Enroll and use an ephemeral Chromium authenticator through the real routes."""
     from starisle_auth_browser import enroll_authenticator
@@ -229,26 +282,45 @@ def passkey_check(app):
     p = app.login("member")
     cdp = p.context.new_cdp_session(p)
     cdp.send("WebAuthn.enable")
-    cdp.send(
-        "WebAuthn.addVirtualAuthenticator",
-        {
-            "options": {
-                "protocol": "ctap2",
-                "transport": "internal",
-                "hasResidentKey": True,
-                "hasUserVerification": True,
-                "isUserVerified": True,
-                "automaticPresenceSimulation": True,
-            }
-        },
-    )
+    device = {
+        "options": {
+            "protocol": "ctap2",
+            "transport": "internal",
+            "hasResidentKey": True,
+            "hasUserVerification": True,
+            "isUserVerified": True,
+            "automaticPresenceSimulation": True,
+        }
+    }
+    original = cdp.send("WebAuthn.addVirtualAuthenticator", device)
     app.go(p, "settings?tab=account", ".add-key")
     p.locator(".add-key").click()
     form = p.locator(".passkey-form")
     form.locator("[name=keyLabel]").fill("Browser smoke")
     form.locator("[name=password]").fill(app.b.password)
     form.locator(".primary").click()
-    expect(p.locator(".credentials strong")).to_have_text("Browser smoke")
+    keys = p.locator(".credentials strong")
+    expect(keys).to_have_text("Browser smoke")
+    p.locator(".rename-key").click()
+    form.locator("[name=password]").fill(app.b.password)
+    expect(form.locator(".primary")).to_be_disabled()
+    form.locator("[name=keyLabel]").fill("Laptop")
+    form.locator(".primary").click()
+    expect(keys).to_have_text("Laptop")
+
+    # Cancel the system prompt. The original credential must still sign in.
+    p.evaluate("""() => {
+        navigator.credentials.create = async () => {
+            delete navigator.credentials.create;
+            throw new DOMException('Cancelled', 'NotAllowedError');
+        };
+    }""")
+    p.locator(".replace-key").click()
+    form.locator("[name=password]").fill(app.b.password)
+    form.locator(".primary").click()
+    expect(form.locator("[role=alert]")).to_be_visible()
+    form.locator(".border").click()
+    expect(keys).to_have_text("Laptop")
     p.locator(".settings .logout").click()
 
     requests = []
@@ -266,6 +338,13 @@ def passkey_check(app):
     expect(hint).to_be_visible()
     expect(consent).to_be_focused()
     expect(consent).not_to_be_checked()
+    assert consent.evaluate("""el => {
+        const center = node => {
+            const rect = node.getBoundingClientRect();
+            return rect.top + rect.height / 2;
+        };
+        return Math.abs(center(el) - center(el.labels[0])) <= 1;
+    }""")
     app.shot(p, "passkey-consent")
     consent.check()
     expect(hint).to_have_count(0)
@@ -286,8 +365,31 @@ def passkey_check(app):
     assert not p.evaluate("sessionStorage.getItem('starisle.session.v1')")
     p.locator(".login-form .btn.large").click()
     expect(p.locator(".feed-head")).to_be_visible()
+    # Complete replacement on a different virtual device with the second factor enabled.
+    app.go(p, "settings?tab=account", ".replace-key")
+    cdp.send("WebAuthn.removeVirtualAuthenticator", original)
+    cdp.send("WebAuthn.addVirtualAuthenticator", device)
+    p.locator(".replace-key").click()
+    form.locator("[name=keyLabel]").fill("New device")
+    form.locator("[name=password]").fill(app.b.password)
+    expect(form.locator(".primary")).to_be_disabled()
+    form.locator("[name=code]").fill(backup[1])
+    form.locator(".primary").click()
+    expect(consent).to_be_visible()
+    consent.check()
+    button.click()
+    p.locator("[name=second-factor]").fill(backup[2])
+    p.locator(".login-form .btn.large").click()
+    expect(p.locator(".feed-head")).to_be_visible()
+    app.go(p, "settings?tab=account", ".credentials strong")
+    expect(keys).to_have_text(["New device"])
+    p.locator(".remove-key").click()
+    form.locator("[name=password]").fill(app.b.password)
+    form.locator("[name=code]").fill(backup[3])
+    form.locator(".primary").click()
+    expect(consent).to_be_visible()
     print(
-        "PASS: passkey enrollment, consent gate, passwordless sign-in and second factor"
+        "PASS: passkey rename, cancellation, sign-in, replacement and removal with 2FA"
     )
 
 
@@ -898,6 +1000,11 @@ def program_check(app, reader):
             time.strftime("%Y-%m-%dT%H:%M", stamp)
         )
     form.locator("[name=points]").fill("100")
+    icon = Path(__file__).resolve().parents[1] / "web/public/icons/apple-touch-icon.png"
+    with admin.expect_response("**/v1/attachment") as upload:
+        form.locator(".markdown-field [type=file]").set_input_files(str(icon))
+    photo = upload.value.json()["data"]["content"]
+    expect(form.locator(".inline-image")).to_be_enabled()
     form.locator(".publish-event").click()
     expect(admin.locator(".program-grid .program")).to_contain_text("课程项目展示")
     app.go(reader, "programs", ".program-grid .program")
@@ -913,9 +1020,28 @@ def program_check(app, reader):
     expect(admin.locator("dialog .approved")).to_be_visible()
     app.go(reader, "programs?mine=1", ".program-grid .program")
     expect(reader.locator(".program-grid .program")).to_contain_text("已参加")
-    print(
-        "OK: program authoring, enrollment, schedule, operator-only attendance and wallet"
+
+    # Reuse one harmless local asset in distinct slots. The cover is separate.
+    app.b.login("operator")
+    call = app.b.call
+    item = call("operator", "community/programs")["items"][0]
+    endpoint = "admin/community/program"
+    images = [{"slot": n, "url": photo} for n in range(1, 102)]
+    call("operator", endpoint, dict(item, images=images), denied=True)
+    album = "\n".join(f"![图 {n}](#asset-{n})" for n in range(1, 101))
+    call(
+        "operator",
+        endpoint,
+        dict(item, images=images[:100], cover=photo, description=album),
     )
+    target = f"programs/{item['id']}"
+    app.go(admin, target + "/edit", ".inline-image")
+    form.locator(".markdown-field [type=file]").set_input_files(str(icon))
+    expect(form.locator("[role=alert]")).to_contain_text("100")
+    app.go(reader, target, ".program-gallery")
+    expect(reader.locator(".slide-strip img")).to_have_count(100)
+    expect(reader.locator(".slide-actions span")).to_have_text("1 / 100")
+    print("OK: program authoring, 100 images plus cover, attendance and wallet")
 
 
 def mobile_check(app, p):
@@ -1028,6 +1154,21 @@ def collaboration_check(b, root, output):
         writer.locator(".mail-refresh").click()
         expect(writer.locator(".bubble")).to_have_count(2)
         app.shot(writer, "messages")
+        writer.evaluate("window.contacts = document.querySelector('.mail-list')")
+        composer = writer.locator(".mail-compose textarea")
+        composer.fill("给老师的草稿")
+        other = writer.locator(".open-chat.text-link").first
+        other.click()
+        expect(composer).to_have_value("")
+        expect(writer.locator(".bubble")).to_have_count(0)
+        composer.fill("另一位联系人的草稿")
+        writer.locator(".mail-info .open-chat").first.click()
+        expect(composer).to_have_value("给老师的草稿")
+        expect(writer.locator(".bubble")).to_have_count(2)
+        assert writer.evaluate(
+            "window.contacts === document.querySelector('.mail-list')"
+        )
+        composer.clear()
         writer.set_viewport_size({"width": 390, "height": 844})
         app.shot(writer, "messages-390")
         writer.locator(".mail-back").click()

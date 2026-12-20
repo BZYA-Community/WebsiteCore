@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { state, download, prefersReducedMotion } from '../store';
 import { t } from '../locales';
 import HeroHeading from '../components/HeroHeading.vue';
@@ -8,6 +8,17 @@ import Sky from '../components/Sky.vue';
 import Showcase from '../components/Showcase.vue';
 const paused = ref(false);
 const main = ref<HTMLElement>();
+function finishEntrance() {
+  if (!paused.value) return;
+  // Finish entrance effects even on an early pause. Keep looping animations
+  // mounted at their current frame so resume never hides the heading again.
+  for (const animation of main.value?.getAnimations({ subtree: true }) ?? []) {
+    const end = animation.effect?.getComputedTiming().endTime;
+    if (Number.isFinite(end)) animation.finish();
+  }
+}
+// A language switch mounts new, initially transparent letters.
+watch([paused, () => state.lang], finishEntrance, { flush: 'post' });
 const academy = 'https://www.bza.edu.cn/about/';
 const junior = 'https://www.bza.edu.cn/detail/lcyemfqp268i15vg4n8526g4qaif33hw';
 const winter = 'https://www.bza.edu.cn/detail/x4w2tqlqzghw25r85eazwgcw750a29eo';
@@ -94,7 +105,7 @@ onMounted(() => {
 onBeforeUnmount(() => reveal.disconnect());
 </script>
 <template>
-  <div ref="main" class="landing" :class="{ paused: paused || !state.motion }">
+  <div ref="main" class="landing" :class="{ paused }">
     <div class="night-sky">
       <header class="hero">
         <Sky :paused="paused || !state.motion" />
@@ -239,7 +250,8 @@ onBeforeUnmount(() => reveal.disconnect());
   text-wrap: pretty;
 }
 .landing.enter {
-  animation: appear 0.46s var(--ease-out);
+  /* Paint the sky immediately, even before the first animation frame. */
+  animation: none;
 }
 .night-sky {
   position: relative;
@@ -336,11 +348,6 @@ onBeforeUnmount(() => reveal.disconnect());
 .landing.paused .night-sky *::after,
 .landing.paused .night-sky *::before {
   animation-play-state: paused !important;
-}
-.landing.paused .sky-text > *,
-.landing.paused .sky .orbit i:after,
-.landing.paused .feature-view {
-  animation: none !important;
 }
 .landing .inside {
   width: min(87%, 1150px);
@@ -611,6 +618,10 @@ html[lang='en'] .landing .public-section p {
   }
 }
 @media (max-width: 760px) {
+  .sky-text > *,
+  .landing .sky-text .first-line span {
+    animation: none;
+  }
   .hero {
     padding: 62px 18px 103px;
   }
@@ -723,15 +734,6 @@ html[lang='en'] .landing .public-section p {
   .pause-sky {
     display: none;
   }
-}
-.landing.paused .sky .earth,
-.landing.paused .sky .chart line:not(.gleam),
-.landing.paused .mission:before,
-.landing.paused .mission:after,
-.landing.paused .first-line span,
-.landing.paused .changing-line em {
-  animation: none !important;
-  transition: none !important;
 }
 .landing .sky-text h1 .changing-line em {
   background-size: 125% 100%;

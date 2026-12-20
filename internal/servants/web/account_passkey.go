@@ -152,17 +152,54 @@ func (s *accountSecurity) status(c *gin.Context) (any, error) {
 		"totp_enabled": factor != nil, "passkeys": keys}, nil
 }
 
+func validPasskeyLabel(label string) bool {
+	return label != "" && utf8.RuneCountInString(label) <= 64 && strings.IndexFunc(label, unicode.IsControl) < 0
+}
+
+func parsePasskeyID(value string) ([]byte, error) {
+	if value == "" || len(value) > 2048 {
+		return nil, xerror.InvalidParams
+	}
+	id, err := base64.RawURLEncoding.Strict().DecodeString(value)
+	if err != nil || len(id) == 0 {
+		return nil, xerror.InvalidParams
+	}
+	return id, nil
+}
+
+// Check again under the account lock at finish, since enrollment spans two requests.
+func (p *passkeyPrincipal) canEnroll(replaceID []byte) bool {
+	if len(replaceID) == 0 {
+		return len(p.credentials) < maxAccountPasskeys
+	}
+	for _, key := range p.credentials {
+		if bytes.Equal(key.ID, replaceID) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *accountSecurity) beginPasskey(c *gin.Context) (any, error) {
 	var req struct {
 		securityProof
-		Label string `json:"label"`
+		Label     string `json:"label"`
+		ReplaceID string `json:"replace_id"`
 	}
 	if c.ShouldBindJSON(&req) != nil || req.Password == "" {
 		return nil, xerror.InvalidParams
 	}
 	label := strings.TrimSpace(req.Label)
-	if label == "" || utf8.RuneCountInString(label) > 64 || strings.IndexFunc(label, unicode.IsControl) >= 0 {
+	if !validPasskeyLabel(label) {
 		return nil, xerror.InvalidParams
+	}
+	var replaceID []byte
+	if req.ReplaceID != "" {
+		id, err := parsePasskeyID(req.ReplaceID)
+		if err != nil {
+			return nil, err
+		}
+		replaceID = id
 	}
 	ctx := c.Request.Context()
 	session := currentSecurityUser(c)
@@ -183,7 +220,7 @@ func (s *accountSecurity) beginPasskey(c *gin.Context) (any, error) {
 		if err != nil {
 			return err
 		}
-		if len(principal.credentials) >= maxAccountPasskeys {
+		if !principal.canEnroll(replaceID) {
 			return errSecurityConflict
 		}
 		options, sessionData, err = s.config.WebAuthn.BeginRegistration(principal,
@@ -194,7 +231,7 @@ func (s *accountSecurity) beginPasskey(c *gin.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ticket, err := s.issue(ctx, "enroll-passkey", securityTicket{UID: session.ID, Salt: session.Salt, Session: sessionData, Label: label}, accountsecurity.PasskeyTicketLifetime)
+	ticket, err := s.issue(ctx, "enroll-passkey", securityTicket{UID: session.ID, Salt: session.Salt, Session: sessionData, Label: label, ReplaceID: replaceID}, accountsecurity.PasskeyTicketLifetime)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +270,7 @@ func (s *accountSecurity) finishPasskey(c *gin.Context) (any, error) {
 		if err != nil {
 			return err
 		}
-		if len(principal.credentials) >= maxAccountPasskeys {
+		if !principal.canEnroll(data.ReplaceID) {
 			return errSecurityConflict
 		}
 		cred, err := s.config.WebAuthn.CreateCredential(principal, *data.Session, parsed)
@@ -250,6 +287,11 @@ func (s *accountSecurity) finishPasskey(c *gin.Context) (any, error) {
 		}
 		if result.RowsAffected != 1 {
 			return errSecurityConflict
+		}
+		// Keep the old key until the new one is verified and stored. Failure
+		// to retire the selected key rolls the entire replacement back.
+		if len(data.ReplaceID) > 0 {
+			return retirePasskey(tx, user.ID, data.ReplaceID)
 		}
 		return nil
 	})
@@ -381,17 +423,41 @@ func (s *accountSecurity) finishPasskeyLogin(c *gin.Context) (any, error) {
 	return s.afterFirstFactor(ctx, &ms.User{Model: &ms.Model{ID: user.ID}, Username: user.Username, Salt: user.Salt})
 }
 
+func retirePasskey(tx *gorm.DB, uid int64, id []byte) error {
+	result := tx.Exec("DELETE FROM p_account_passkey WHERE credential_id = decode(?, 'hex') AND user_id = ?", hex.EncodeToString(id), uid)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return errSecurityInvalid
+	}
+	return rotateSecuritySessions(tx, uid)
+}
+
 func (s *accountSecurity) removePasskey(c *gin.Context) (any, error) {
+	return s.editPasskey(c, false)
+}
+
+func (s *accountSecurity) renamePasskey(c *gin.Context) (any, error) {
+	return s.editPasskey(c, true)
+}
+
+func (s *accountSecurity) editPasskey(c *gin.Context, rename bool) (any, error) {
 	var req struct {
 		securityProof
-		ID string `json:"id"`
+		ID    string `json:"id"`
+		Label string `json:"label"`
 	}
-	if c.ShouldBindJSON(&req) != nil || req.Password == "" || len(req.ID) > 2048 {
+	if c.ShouldBindJSON(&req) != nil || req.Password == "" {
 		return nil, xerror.InvalidParams
 	}
-	id, err := base64.RawURLEncoding.Strict().DecodeString(req.ID)
-	if err != nil || len(id) == 0 {
+	label := strings.TrimSpace(req.Label)
+	if rename && !validPasskeyLabel(label) {
 		return nil, xerror.InvalidParams
+	}
+	id, err := parsePasskeyID(req.ID)
+	if err != nil {
+		return nil, err
 	}
 	ctx := c.Request.Context()
 	session := currentSecurityUser(c)
@@ -406,14 +472,17 @@ func (s *accountSecurity) removePasskey(c *gin.Context) (any, error) {
 		if err = s.confirmPassword(tx, user, req.securityProof); err != nil {
 			return err
 		}
-		result := tx.Exec("DELETE FROM p_account_passkey WHERE credential_id = decode(?, 'hex') AND user_id = ?", hex.EncodeToString(id), user.ID)
+		if !rename {
+			return retirePasskey(tx, user.ID, id)
+		}
+		result := tx.Exec("UPDATE p_account_passkey SET label = ? WHERE credential_id = decode(?, 'hex') AND user_id = ?", label, hex.EncodeToString(id), user.ID)
 		if result.Error != nil {
 			return result.Error
 		}
 		if result.RowsAffected != 1 {
 			return errSecurityInvalid
 		}
-		return rotateSecuritySessions(tx, user.ID)
+		return nil
 	})
 	return gin.H{}, err
 }

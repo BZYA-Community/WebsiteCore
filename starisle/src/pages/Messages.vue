@@ -33,11 +33,18 @@ import {
 import Badge from '../components/Badge.vue';
 const route = useRoute(),
   router = useRouter();
-const peerId = Number(route.params.id) || 0;
+const currentTab = computed(() => String(route.query.tab || ''));
+const peerId = computed(() =>
+  currentTab.value === 'invites' ? 0 : Number(route.params.id) || 0,
+);
+const drafts = ref<Record<number, string>>({});
+const body = computed({
+  get: () => drafts.value[peerId.value] ?? '',
+  set: (value: string) => (drafts.value[peerId.value] = value),
+});
 const peer = ref<Person>();
 const contacts = ref<ChatEntry[]>([]),
   people = ref<Person[]>([]),
-  body = ref(''),
   query = ref('');
 const messages = ref<DirectMessage[]>([]),
   log = ref<HTMLElement>(),
@@ -50,7 +57,6 @@ const canSend = ref(false),
   tip = ref(''),
   canLoad = ref(false),
   olderPage = ref(1);
-const currentTab = computed(() => String(route.query.tab || ''));
 const incoming = computed(() =>
   team.value.invitations.filter((i) => i.incoming),
 );
@@ -67,9 +73,13 @@ const suggestions = computed(() =>
 );
 const remaining = computed(() => 500 - Array.from(body.value).length);
 let alive = true,
+  room = 0,
   searching = 0,
   readSeq = 0,
   timer = 0;
+function current(id: number) {
+  return alive && room === id;
+}
 function date(stamp: number) {
   const d = new Date(stamp * 1000);
   const recent = d.toDateString() === new Date().toDateString();
@@ -105,7 +115,7 @@ watch(query, () => {
 async function updateHistory(mode: 'open' | 'more' | 'check' | 'sent') {
   const n = ++readSeq;
   const page = mode === 'more' ? olderPage.value + 1 : 1;
-  const data = await chatHistory(peerId, page);
+  const data = await chatHistory(peerId.value, page);
   if (!alive || n !== readSeq) return;
   const oldHeight = log.value?.scrollHeight || 0;
   const atEnd =
@@ -124,14 +134,15 @@ async function updateHistory(mode: 'open' | 'more' | 'check' | 'sent') {
   if (mode === 'more') olderPage.value = page;
   canLoad.value = next.length < data.total_rows && data.messages.length > 0;
   await nextTick();
-  if (!log.value) return;
+  if (!alive || n !== readSeq || !log.value) return;
   if (mode === 'more')
     log.value.scrollTop += log.value.scrollHeight - oldHeight;
   else if (mode === 'open' || mode === 'sent' || (atEnd && newest))
     log.value.scrollTop = log.value.scrollHeight;
 }
 async function readRoom(mode: 'open' | 'check') {
-  if (!peerId) return;
+  if (!peerId.value) return;
+  const id = room;
   if (!canOpenChat.value) {
     historyIssue.value = t('message.messagingIsUnavailable');
     canSend.value = false;
@@ -142,69 +153,99 @@ async function readRoom(mode: 'open' | 'check') {
   try {
     await updateHistory(mode);
   } catch (e) {
+    if (!current(id)) return;
     historyIssue.value =
       e instanceof ApiError && e.status === 403
         ? t('message.thisConversationIsUnavailableCheckPermissions')
         : problem(e);
     canSend.value = false;
   } finally {
-    opening.value = false;
+    if (current(id)) opening.value = false;
   }
 }
-async function reload(mode: 'open' | 'check' = 'open') {
+async function refreshContacts(id: number) {
+  const list = await chatContacts();
+  if (current(id)) contacts.value = list;
+}
+async function reload(mode: 'open' | 'check' | 'switch' = 'open') {
   if (busy.value || opening.value) return;
-  if (mode === 'open') issue.value = '';
+  const id = room;
+  if (mode !== 'check') issue.value = '';
   try {
-    // History updates read receipts. Refresh the list even if this room fails.
-    await readRoom(mode);
-    if (!alive) return;
-    const jobs: Promise<unknown>[] = [refreshTeam()];
-    if (canOpenChat.value)
-      jobs.push(chatContacts().then((r) => (contacts.value = r)));
+    // History updates read receipts. Keep the directory and its scroll
+    // position while switching rooms, including during a slow history read.
+    await readRoom(mode === 'switch' ? 'open' : mode);
+    if (!current(id)) return;
+    const jobs: Promise<unknown>[] = [];
+    if (mode !== 'switch' || currentTab.value === 'invites')
+      jobs.push(refreshTeam());
+    if (canOpenChat.value) jobs.push(refreshContacts(id));
     if (mode === 'open') jobs.push(directory());
     await Promise.all(jobs);
-    if (mode === 'open' && peerId && log.value) {
-      await nextTick();
-      log.value.scrollTop = log.value.scrollHeight;
-    }
   } catch (e) {
-    issue.value = problem(e);
+    if (current(id)) issue.value = problem(e);
   } finally {
-    loading.value = false;
+    if (current(id)) loading.value = false;
   }
 }
+watch([peerId, currentTab], () => {
+  // Invalidate both successes and failures from a previous visit, even A → B → A.
+  room++;
+  readSeq++;
+  peer.value = undefined;
+  messages.value = [];
+  olderPage.value = 1;
+  canLoad.value = canSend.value = busy.value = opening.value = false;
+  tip.value = historyIssue.value = '';
+  void reload(loading.value ? 'open' : 'switch');
+});
 async function older() {
+  const id = room;
   busy.value = true;
   try {
     await updateHistory('more');
   } catch (e) {
-    issue.value = problem(e);
+    if (current(id)) issue.value = problem(e);
   } finally {
-    busy.value = false;
+    if (current(id)) busy.value = false;
   }
 }
+const sending = ref(new Set<number>());
 async function publish() {
-  const value = body.value.trim();
-  if (!value || !canSend.value || busy.value || remaining.value < 0) return;
+  const id = room;
+  const to = peerId.value;
+  const text = body.value;
+  if (
+    !text.trim() ||
+    !canSend.value ||
+    busy.value ||
+    sending.value.has(to) ||
+    remaining.value < 0
+  )
+    return;
+  sending.value.add(to);
   busy.value = true;
   issue.value = '';
   try {
-    await sendChat(peerId, value);
-    body.value = '';
-    await updateHistory('sent');
-    contacts.value = await chatContacts();
-  } catch (e) {
-    issue.value = problem(e);
-    try {
-      await updateHistory('check');
-    } catch {
-      canSend.value = false;
+    await sendChat(to, text.trim());
+    if (drafts.value[to] === text) delete drafts.value[to];
+    if (!current(id)) {
+      if (alive) void reload('check');
+      return;
     }
+    await updateHistory('sent');
+    if (current(id)) await refreshContacts(id);
+  } catch (e) {
+    if (!current(id)) return;
+    issue.value = problem(e);
+    await readRoom('check');
   } finally {
-    busy.value = false;
+    sending.value.delete(to);
+    if (current(id)) busy.value = false;
   }
 }
 async function decide(inv: Invitation, approve: boolean) {
+  const id = room;
   busy.value = true;
   try {
     await changeTeam(inv.project_id, approve ? 'accept' : 'decline', inv.id);
@@ -212,9 +253,9 @@ async function decide(inv: Invitation, approve: boolean) {
       approve ? t('message.creditAccepted') : t('message.invitationDeclined'),
     );
   } catch (e) {
-    issue.value = problem(e);
+    if (current(id)) issue.value = problem(e);
   } finally {
-    busy.value = false;
+    if (current(id)) busy.value = false;
   }
 }
 watch(unreadMessages, (n) => {
@@ -477,7 +518,7 @@ onBeforeUnmount(() => {
               }}</small>
               <div class="row">
                 <small v-if="body.length">{{ remaining }}</small
-                ><button class="btn primary send" :disabled="!body.trim() || busy || remaining < 0">
+                ><button class="btn primary send" :disabled="!body.trim() || busy || sending.has(peerId) || remaining < 0">
                   <Icon name="paper-plane-right" />{{ t('message.send') }}
                 </button>
               </div>

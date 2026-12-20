@@ -7,7 +7,7 @@ import (
 )
 
 // MaxProgramImages is the number of in-body photographs, excluding the cover.
-const MaxProgramImages = 48
+const MaxProgramImages = 100
 
 type ProgramImage struct {
 	Slot int    `json:"slot"`

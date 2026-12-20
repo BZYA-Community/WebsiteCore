@@ -153,7 +153,7 @@
   "uploadACover": "上传封面",
   "uploading": "正在上传图片…",
   "useAnHttpsLink": "原文链接请使用 HTTPS 地址。",
-  "useUpTo48Images": "正文最多插入 48 张图片。",
+  "imageLimit": "正文最多插入 {limit} 张图片，封面另计。",
   "venueOrOnlinePlatform": "公开地点或线上平台",
   "visitProgramWebsite": "查看活动原文",
   "within24h": "24 小时内",

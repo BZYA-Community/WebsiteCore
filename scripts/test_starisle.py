@@ -386,6 +386,15 @@ def publication_flow(b):
     call("reader", endpoint, denied=True)
     b.review("retry")
     assert call("reader", endpoint)["item"]["tags"] == ["ML"]
+    topics = "community/feed?view=topics&limit=1&tag="
+    # The older paper must be found before the page is sliced. A rejected
+    # project with the same tag must not enter the result, even for an operator.
+    for name in ("reader", "operator"):
+        page = call(name, topics + "vision")
+        assert [row["kind"] for row in page["items"]] == ["paper"]
+        assert not page["has_more"]
+        assert not call(name, topics + "vis")["items"]
+    assert call("reader", topics + "ml")["items"][0]["id"] == result["id"]
     updated = {
         **entry,
         "id": result["id"],
@@ -401,6 +410,8 @@ def publication_flow(b):
     )
     b.review("approve")
     assert call("reader", endpoint)["item"]["body"] == updated["body"]
+    assert not call("reader", topics + "ML")["items"]
+    assert call("reader", topics + "RAG")["items"][0]["kind"] == "article"
     assert (
         call("reader", "community/feed?kind=article")["items"][0]["category"] == "guide"
     )
@@ -1071,6 +1082,7 @@ def main():
             contact_check,
             chromium,
             markdown_check,
+            navigation_check,
             operations_check,
             passkey_check,
             workspace_check,
@@ -1082,6 +1094,8 @@ def main():
         ):
             landing_check(app)
             passkey_check(app)
+        with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
+            navigation_check(b, app)
         with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
             overview_check(b, app)
         with (

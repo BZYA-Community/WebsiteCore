@@ -13,6 +13,7 @@ export {
   type TOTPSetup,
   addPasskey,
   removePasskey,
+  renamePasskey,
   startPasskeyLogin,
   loginWithPasskey,
   finishTwoFactor,

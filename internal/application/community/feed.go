@@ -36,7 +36,10 @@ func ReadFeed(store FeedStore, q core.CommunityQuery, now int64) (*core.Communit
 		q.View = "recommended"
 	}
 	q.Tag = strings.TrimSpace(q.Tag)
-	if (q.Tag != "" && (q.Kind != "article" || utf8.RuneCountInString(q.Tag) > 40)) || q.Limit < 1 || q.Limit > 60 || q.Offset < 0 || q.Offset > 10000 || q.ID < 0 || q.AuthorID < 0 ||
+	if q.Tag != "" && ((q.Kind != "article" && q.View != "topics") || utf8.RuneCountInString(q.Tag) > 40) {
+		return nil, authz.ErrInvalid
+	}
+	if q.Limit < 1 || q.Limit > 60 || q.Offset < 0 || q.Offset > 10000 || q.ID < 0 || q.AuthorID < 0 ||
 		(q.Kind != "" && q.Kind != "work" && !ValidKind(q.Kind)) || (q.ID > 0 && q.Kind == "") {
 		return nil, authz.ErrInvalid
 	}
@@ -45,7 +48,7 @@ func ReadFeed(store FeedStore, q core.CommunityQuery, now int64) (*core.Communit
 		return nil, err
 	}
 	switch q.View {
-	case "recommended", "all":
+	case "recommended", "all", "topics":
 	case "saved", "hidden", "following", "contributed":
 		if uid == 0 {
 			return nil, authz.ErrDenied

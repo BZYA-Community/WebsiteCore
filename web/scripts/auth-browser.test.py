@@ -411,7 +411,7 @@ async def check_irc_link_settings(browser, base):
         await context.close()
 
 
-async def check_password_recovery(browser, base):
+async def check_password_recovery(browser, base, *, two_factor=False):
     context = await browser.new_context(viewport={"width": 320, "height": 780}, locale="zh-CN")
     reset_submitted = asyncio.Event()
     reset_reply = asyncio.Event()
@@ -430,7 +430,10 @@ async def check_password_recovery(browser, base):
         elif path == "/v1/auth/password/recovery/verify":
             proof_requests.append(route.request.post_data_json)
             if route.request.post_data_json == {"username": "fixture", "phone": "13800000000", "code": "123456"}:
-                await api_reply(route, {"ticket": "recovery-proof-fixture"})
+                grant = {"ticket": "recovery-proof-fixture"}
+                if two_factor:
+                    grant["totp_required"] = True
+                await api_reply(route, grant)
             else:
                 await api_reply(route, code=23003, status=400)
         elif path == "/v1/auth/password/recovery/reset":
@@ -463,6 +466,12 @@ async def check_password_recovery(browser, base):
                 await dialog.get_by_role("button", name="返回填写账号信息", exact=True).click()
         await dialog.get_by_label("新密码", exact=True).fill("RecoveryFixture42")
         await dialog.get_by_label("重复密码", exact=True).fill("RecoveryFixture42")
+        factor = dialog.locator('input[autocomplete="one-time-code"]')
+        if two_factor:
+            await expect(dialog.get_by_role("button", name="重置密码", exact=True)).to_be_disabled()
+            await factor.fill(" 345678 ")
+        else:
+            await expect(factor).to_have_count(0)
         await dialog.locator("form").evaluate("form => { form.requestSubmit(); form.requestSubmit(); }")
         await asyncio.wait_for(reset_submitted.wait(), timeout=5)
         await expect(dialog).to_have_attribute("aria-busy", "true")
@@ -471,7 +480,10 @@ async def check_password_recovery(browser, base):
         await expect(dialog.get_by_role("button", name="重置密码", exact=True)).to_have_count(0)
         assert code_requests == [{"username": "fixture", "phone": phone} for phone in ("13800000001", "13800000000")]
         assert proof_requests == [{**request, "code": "123456"} for request in code_requests]
-        assert resets == [{"ticket": "recovery-proof-fixture", "password": "RecoveryFixture42"}]
+        expected = {"ticket": "recovery-proof-fixture", "password": "RecoveryFixture42"}
+        if two_factor:
+            expected["code"] = "345678"
+        assert resets == [expected]
         assert await page.evaluate('localStorage.getItem("PAOPAO_TOKEN")') is None
         print("Password recovery hides account matches until SMS proof, de-duplicates verification, and returns to sign-in.")
     finally:
@@ -727,6 +739,7 @@ async def main():
                     await check_irc_pending(browser, base)
                     await check_irc_link_settings(browser, base)
                     await check_password_recovery(browser, base)
+                    await check_password_recovery(browser, base, two_factor=True)
                     for color_scheme in ("light", "dark"):
                         await check_settings_surfaces(browser, base, color_scheme)
                     await check_settings_surfaces(browser, base, "dark", width=375)

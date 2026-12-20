@@ -79,6 +79,7 @@ export function siteRouter(Classroom: Component, extra: RouteRecordRaw[] = []) {
       { path: '/:unknown(.*)*', redirect: '/' },
     ],
     scrollBehavior(to, from, saved) {
+      if (to.name === 'messages' && from.name === 'messages') return;
       if (saved) return saved;
       if (
         to.path === '/' &&

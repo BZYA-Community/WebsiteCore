@@ -151,7 +151,7 @@ async function reset() {
       data: {
         ticket: ticket.value,
         password: password.value,
-        code: factorCode.value.trim(),
+        ...(twoFactor.value ? { code: factorCode.value.trim() } : {}),
       },
     });
     window.$message.success(t('auth.recovery.resetSuccess'));

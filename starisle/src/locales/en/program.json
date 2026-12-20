@@ -153,7 +153,7 @@
   "uploadACover": "Upload a cover",
   "uploading": "Uploading…",
   "useAnHttpsLink": "Use an HTTPS link.",
-  "useUpTo48Images": "Use up to 48 images.",
+  "imageLimit": "Use up to {limit} images in the body, excluding the cover.",
   "venueOrOnlinePlatform": "Venue or online platform",
   "visitProgramWebsite": "Visit program website",
   "within24h": "Within 24h",

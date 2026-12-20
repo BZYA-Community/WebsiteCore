@@ -64,6 +64,7 @@ type securityTicket struct {
 	IRCAccount string                `json:"irc_account,omitempty"`
 	Session    *webauthn.SessionData `json:"session,omitempty"`
 	Label      string                `json:"label,omitempty"`
+	ReplaceID  []byte                `json:"replace_id,omitempty"`
 	Seed       []byte                `json:"seed,omitempty"`
 }
 
@@ -266,7 +267,8 @@ func registerAccountSecurity(e *gin.Engine, s *accountSecurity, ds core.Security
 		user.POST("/passkey/start", securityHandler(s.beginPasskey))
 		user.POST("/passkey/finish", securityHandler(s.finishPasskey))
 	}
-	// Removing a key is possible after turning off new passkey enrollment.
+	// Existing keys can still be managed when new enrollment is disabled.
+	user.POST("/passkey/rename", securityHandler(s.renamePasskey))
 	user.POST("/passkey/remove", securityHandler(s.removePasskey))
 }
 
