@@ -57,6 +57,13 @@ export const policies = [
         ),
       },
       {
+        heading: w('登录与共用设备', 'Sign-in on shared devices'),
+        body: w(
+          '星屿使用 Cookie 和本地标记在同一浏览器的标签页之间同步登录和退出。勾选「保持登录」后，浏览器可在登录有效期内保留会话。使用共用设备时请取消勾选，用完后主动退出。退出不会删除这台设备上的草稿和笔记。',
+          'Starisle uses a cookie and a local marker to sync sign-in and sign-out across tabs. “Keep me signed in” allows the browser to retain the session until it expires. On a shared device, leave this option unchecked and sign out when done. Signing out preserves drafts and notes on the device.',
+        ),
+      },
+      {
         heading: w('内容审核与跨境使用', 'Review and cross-border use'),
         body: w(
           '提交审核的文字、标签、链接及相关素材可能由第三方 AI 审核服务处理，疑难内容和举报可转交人工审核。请勿提交敏感信息、未经许可的个人资料或受限制的跨境数据。外部网站适用其自己的隐私规则。',

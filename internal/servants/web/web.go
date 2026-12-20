@@ -56,6 +56,7 @@ func routeWeb(e *gin.Engine, github func(*accountSecurity) *accountOAuth) {
 	registerMessageStream(e, _ds)
 	registerWriteCaptcha(e)
 	registerAccountSecurity(e, security, _ds)
+	registerBrowserSession(e)
 	githubAuth := github(security)
 	registerAccountOAuth(e, githubAuth)
 	codebergAuth := newCodebergOAuth(security)

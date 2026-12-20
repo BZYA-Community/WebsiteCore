@@ -9,10 +9,27 @@ import { githubDraftKey, githubIntentKey, stored, workspaceId } from './env';
 export const localGitHub =
   location.hostname === 'localhost' && location.port === '4174';
 type Intent = 'signup' | 'signin' | 'bind';
-type Pending = { mode: Intent; next: string; at: number; user: number };
+type Pending = {
+  mode: Intent;
+  next: string;
+  at: number;
+  user: number;
+  remember: boolean;
+};
 
-export function authorize(url: string, mode: Intent, next: string) {
-  const pending: Pending = { mode, next, at: Date.now(), user: workspaceId };
+export function authorize(
+  url: string,
+  mode: Intent,
+  next: string,
+  remember = false,
+) {
+  const pending: Pending = {
+    mode,
+    next,
+    at: Date.now(),
+    user: workspaceId,
+    remember,
+  };
   sessionStorage.setItem(githubIntentKey, JSON.stringify(pending));
   if (!openGitHubAuthorization(url)) {
     sessionStorage.removeItem(githubIntentKey);

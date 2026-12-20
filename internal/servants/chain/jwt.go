@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/accountsecurity"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/pkg/app"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
@@ -26,11 +27,15 @@ func authenticate(required bool) gin.HandlerFunc {
 			app.NewResponse(c).ToErrorResponse(err)
 			c.Abort()
 		}
-		if !strings.HasPrefix(header, "Bearer ") || len(header) == len("Bearer ") {
+		token, bearer := strings.CutPrefix(header, "Bearer ")
+		if !bearer {
+			token = accountsecurity.BrowserToken(c.Request)
+		}
+		if token == "" {
 			fail(xerror.UnauthorizedTokenError)
 			return
 		}
-		claims, err := app.ParseToken(strings.TrimPrefix(header, "Bearer "))
+		claims, err := app.ParseToken(token)
 		if err != nil {
 			if errors.Is(err, jwt.ErrTokenExpired) {
 				fail(xerror.UnauthorizedTokenTimeout)
@@ -54,6 +59,7 @@ func authenticate(required bool) gin.HandlerFunc {
 		}
 		c.Set("USER", user)
 		c.Set("UID", user.ID)
+		c.Set("JWT_EXPIRY", claims.ExpiresAt.Time)
 		c.Set("USERNAME", user.Username)
 		c.Next()
 	}

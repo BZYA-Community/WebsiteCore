@@ -98,7 +98,9 @@ def github_check(b, app):
     assert page.url.endswith("verify=/settings") or page.url.endswith(
         "verify=%2Fsettings"
     )
-    assert not page.context.cookies(ORIGIN)
+    cookies = page.context.cookies(ORIGIN)
+    assert [c["name"] for c in cookies] == ["__Host-starisle"]
+    assert cookies[0]["httpOnly"] and cookies[0]["secure"]
     expect(panel.locator("[name=password]")).to_have_count(0)
     expect(page.locator(".add-key")).to_have_count(0)
     expect(page.locator(".rail-user small")).to_have_text(

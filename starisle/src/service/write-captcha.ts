@@ -1,7 +1,7 @@
 // Adapted from WebsiteCore web/src/utils/write-captcha.ts. Keep provider proof, challenge
 // expiry and navigation checks in sync with the upstream client. No credential in source.
 import { api } from './client';
-import { stored, tokenKey } from './env';
+import { browserTag } from './env';
 import { notify, en } from '../store';
 import { t } from '../locales';
 import './write-captcha.css';
@@ -213,7 +213,7 @@ function openPopup<T>(
         // Wait before the first trigger, including scenes that validate without a gesture.
         activationTimer = window.setTimeout(() => {
           if (settled) return;
-          if (stored(tokenKey) !== token || window.location.href !== route) {
+          if (browserTag() !== token || window.location.href !== route) {
             cancel();
             return;
           }
@@ -225,7 +225,7 @@ function openPopup<T>(
     const verify = async (proof: string): Promise<VerifyResult> => {
       if (settled || verifying || !armed)
         return { captchaResult: false, bizResult: false };
-      if (stored(tokenKey) !== token || window.location.href !== route) {
+      if (browserTag() !== token || window.location.href !== route) {
         cancel();
         return { captchaResult: false, bizResult: false };
       }
@@ -287,7 +287,7 @@ async function runPopup<T>(
   active = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const token = stored(tokenKey);
+  const token = browserTag();
   const route = window.location.href;
   try {
     const { init, scene, encrypted } = await getWidget();
@@ -295,7 +295,7 @@ async function runPopup<T>(
       unavailable();
       throw new Error('Missing CAPTCHA scene');
     }
-    if (stored(tokenKey) !== token || window.location.href !== route) {
+    if (browserTag() !== token || window.location.href !== route) {
       throw new Error('CAPTCHA cancelled');
     }
     return await openPopup(init, scene, encrypted, submit, token, route);

@@ -146,6 +146,44 @@ def service(contact_mode="", *, github=False, auth=False):
             bridge.close()
 
 
+def browser_session_flow(b):
+    """A completed login can be resumed by the browser without extending it."""
+    origin = "https://starisle.test"
+    headers = {
+        "Authorization": "Bearer " + b.tokens["writer"],
+        "Content-Type": "application/json",
+        "Origin": origin,
+    }
+    result = b.request("/v1/auth/session", "POST", headers, b'{"remember":true}')
+    assert result["status"] == 200 and result["cache"] == "no-store"
+    assert b.tokens["writer"].encode() not in result["body"]
+    assert all(
+        item in result["cookie"]
+        for item in (
+            "__Host-starisle=",
+            "HttpOnly",
+            "Secure",
+            "SameSite=Lax",
+            "Expires=",
+        )
+    )
+    tag = json.loads(result["body"])["data"]["tag"]
+    same_tab = {
+        "Authorization": "Session " + tag,
+        "Cookie": result["cookie"].split(";", 1)[0],
+        "Origin": origin,
+    }
+    identity = b.request("/v1/identity", "GET", same_tab, b"")
+    assert identity["status"] == 200
+    assert (
+        json.loads(identity["body"])["data"]["user"]["id"]
+        == b.call("writer", "identity")["user"]["id"]
+    )
+    logout = b.request("/v1/auth/session/logout", "POST", same_tab, b"")
+    assert logout["status"] == 200 and "Max-Age=0" in logout["cookie"]
+    print("OK: browser login exchange, identity and sign-out")
+
+
 def roles(b):
     call = b.call
     permissions = {}
@@ -1064,6 +1102,7 @@ def main():
     if not args.browser_only:
         with service() as b:
             groups = roles(b)
+            browser_session_flow(b)
             managed_access(b, groups)
             publication_flow(b)
             learning(b)
@@ -1077,6 +1116,7 @@ def main():
         from starisle_landing_browser import landing_check
         from starisle_profile_browser import overview_check
         from starisle_browser import (
+            browser_session_check,
             browser_smoke,
             collaboration_check,
             contact_check,
@@ -1096,6 +1136,8 @@ def main():
             passkey_check(app)
         with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
             navigation_check(b, app)
+        with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
+            browser_session_check(app)
         with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
             overview_check(b, app)
         with (

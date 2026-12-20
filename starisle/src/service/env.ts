@@ -3,8 +3,6 @@
 declare const __STARISLE_SERVICE__: boolean;
 export const connected = __STARISLE_SERVICE__;
 export const storagePrefix = 'starisle.';
-export const tokenKey = storagePrefix + 'session.v1';
-export const accountKey = storagePrefix + 'uid.v1';
 export function stored(key: string) {
   if (!connected) return '';
   try {
@@ -15,7 +13,26 @@ export function stored(key: string) {
 }
 export const githubDraftKey = storagePrefix + 'github.draft';
 export const githubIntentKey = storagePrefix + 'github.intent';
-export const workspaceId = Number(stored(accountKey)) || 0;
+export const browserKey = storagePrefix + 'browser.v1';
+export const signedOut = 'signed-out';
+export const legacyTokenKey = storagePrefix + 'session.v1';
+export const legacyAccountKey = storagePrefix + 'uid.v1';
+
+// Only a non-secret tag is shared between tabs. The actual credential is an
+// HttpOnly cookie. Drafts still live under the immutable account of this page.
+export function browserTag() {
+  if (!connected) return '';
+  try {
+    const tag = localStorage.getItem(browserKey);
+    if (!tag) return '';
+    return /^[1-9]\d*\.[a-zA-Z0-9]+$/.test(tag) ? tag : signedOut;
+  } catch {
+    return '';
+  }
+}
+export const initialTag = browserTag();
+export const workspaceId =
+  Number(initialTag ? initialTag.split('.')[0] : stored(legacyAccountKey)) || 0;
 // Only WebsiteCore's numeric GitHub avatar references are valid here.
 export function avatarSource(value: unknown) {
   if (

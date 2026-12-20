@@ -39,6 +39,7 @@ const username = ref(''),
   code = ref(''),
   ticket = ref(''),
   error = ref('');
+const remember = ref(true);
 const accepted = ref(false),
   guardian = ref(false),
   age = ref(''),
@@ -128,7 +129,7 @@ async function attempt(method: Method = 'form') {
         signup.value ? 'register' : 'login',
         (proof) => startGitHubAuth(intent, proof),
       );
-      authorize(result.url, intent, next);
+      authorize(result.url, intent, next, remember.value);
       return;
     } else if (method === 'passkey') {
       const options = await withWriteCaptcha('login', (proof) =>
@@ -169,6 +170,8 @@ async function attempt(method: Method = 'form') {
       result.token,
       String(route.query.next || '/home'),
       signup.value,
+      undefined,
+      remember.value,
     );
   } catch (e) {
     if (ticket.value) {
@@ -276,18 +279,24 @@ async function attempt(method: Method = 'form') {
         >
       </template>
     </template>
-    <div class="agreement-check">
-      <input
-        id="accepted" ref="agreement" type="checkbox" v-model="accepted" required :disabled="busy"
-        :aria-invalid="showAgreementHint" :aria-describedby="showAgreementHint ? 'agreement-hint' : undefined"
-        @change="showAgreementHint = false"
-      />
-      <div>
-        <label for="accepted">{{ t('auth.iAgreeToThe') }}</label
-        ><button type="button" class="policy-link" @click="policy = true">
-          {{ t('auth.termsAndPrivacyNotice') }}
-        </button>
+    <div class="login-options">
+      <div class="agreement-check">
+        <input
+          id="accepted" ref="agreement" type="checkbox" v-model="accepted" required :disabled="busy"
+          :aria-invalid="showAgreementHint" :aria-describedby="showAgreementHint ? 'agreement-hint' : undefined"
+          @change="showAgreementHint = false"
+        />
+        <div>
+          <label for="accepted">{{ t('auth.iAgreeToThe') }}</label
+          ><button type="button" class="policy-link" @click="policy = true">
+            {{ t('auth.termsAndPrivacyNotice') }}
+          </button>
+        </div>
       </div>
+      <label class="agreement-check remember-option" :title="t('auth.sharedDevice')">
+        <input id="remember" type="checkbox" v-model="remember" :disabled="busy" />
+        <span>{{ t('auth.rememberMe') }}</span>
+      </label>
     </div>
     <p v-if="showAgreementHint" id="agreement-hint" role="alert">{{ githubHint ? t('auth.githubAgreement') : t('auth.acceptBeforePasskey') }}</p>
     <p role="alert" v-if="signup && registration === false">
@@ -394,6 +403,21 @@ async function attempt(method: Method = 'form') {
 .login-form .passkey-login[aria-busy='true'] {
   cursor: progress;
   opacity: 1;
+}
+.login-options {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  margin: 13px 0 10px;
+}
+.login-form .login-options .agreement-check {
+  margin: 0;
+}
+.remember-option {
+  cursor: pointer;
+  white-space: nowrap;
 }
 .agreement-check input[aria-invalid='true'] {
   outline: 2px solid #9d3a2f;

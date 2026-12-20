@@ -10,4 +10,6 @@ import "embed"
 //
 //go:embed service-dist/index.html service-dist/app.js service-dist/app.css service-dist/NOTICES.txt
 //go:embed service-dist/favicon.ico service-dist/apple-touch-icon.png
+//go:embed service-dist/manifest.json service-dist/sw.js service-dist/icon.svg service-dist/logo.png
+//go:embed service-dist/icons/favicon-96x96.png service-dist/icons/web-app-manifest-192x192.png service-dist/icons/web-app-manifest-512x512.png
 var Assets embed.FS
