@@ -99,11 +99,11 @@ router.beforeEach(async (to, from) => {
     notify(t('common.permissionDenied'));
     return '/profile';
   }
-  if (
-    signed.value &&
-    (to.path === '/login' || (!from.matched.length && to.fullPath === '/'))
-  )
-    return '/home';
+  // Typing /#/ in an open tab can change only the hash. Keep landing
+  // section links and the landing footer's back-to-top action in place.
+  const enteringRoot =
+    to.fullPath === '/' && (!from.matched.length || from.path !== '/');
+  if (signed.value && (to.path === '/login' || enteringRoot)) return '/home';
   if (
     to.path === '/courses' &&
     !offline.value &&
