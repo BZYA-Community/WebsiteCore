@@ -100,7 +100,7 @@ func TestCommunityMigrationsRoundTrip(t *testing.T) {
 	assertProjectTags()
 	// The newer modules extend p_project, p_review_task and p_course_lesson.
 	// Follow the real reverse order before exercising those legacy rollbacks.
-	modules := []string{"0054_publication_review", "0055_community", "0056_learning", "0057_project_teams", "0058_publication_categories", "0059_lesson_format", "0060_moderated_profiles", "0061_operations", "0062_lesson_completion", "0063_review_handoff", "0064_community_reports", "0065_course_studio", "0066_program_editor", "0067_review_model", "0068_course_certificates", "0069_group_badges", "0070_review_updates", "0072_interviews", "0073_course_enrollment", "0074_program_galleries"}
+	modules := []string{"0051_contact_verification_purpose", "0052_password_recovery", "0054_publication_review", "0055_community", "0056_learning", "0057_project_teams", "0058_publication_categories", "0059_lesson_format", "0060_moderated_profiles", "0061_operations", "0062_lesson_completion", "0063_review_handoff", "0064_community_reports", "0065_course_studio", "0066_program_editor", "0067_review_model", "0068_course_certificates", "0069_group_badges", "0070_review_updates", "0072_interviews", "0073_course_enrollment", "0074_program_galleries", "0075_sms_login", "0076_program_image_limit"}
 	for i := len(modules) - 1; i >= 0; i-- {
 		run(directory + modules[i] + ".down.sql")
 	}
@@ -120,6 +120,7 @@ func TestCommunityMigrationsRoundTrip(t *testing.T) {
 		run(directory + name + ".up.sql")
 	}
 	assertProjectTags()
+	verifyProgramImageLimit(t, tx, directory)
 	var count int64
 	if err := tx.Raw("SELECT count(*) FROM p_user WHERE username='migration-preserved-user'").Scan(&count).Error; err != nil || count != 1 {
 		t.Fatalf("migration removed existing user: %v", err)
@@ -134,6 +135,40 @@ func TestCommunityMigrationsRoundTrip(t *testing.T) {
 	}
 	if err := tx.Exec("SELECT purpose,verified,mime_type,name,upload_expires_on FROM p_attachment LIMIT 0").Error; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func verifyProgramImageLimit(t *testing.T, tx *gorm.DB, directory string) {
+	t.Helper()
+	const insert = `INSERT INTO p_community_program
+		(title, category, location, description, starts_on, ends_on, points, manager_id, cover, images)
+		SELECT 'album', 'camp', 'online', '', 1, 2, 0, id, 'cover.webp',
+			(SELECT jsonb_agg(jsonb_build_object('slot', n)) FROM generate_series(1,100) n)
+		FROM p_user WHERE username='migration-preserved-user'`
+	if result := tx.Exec(insert); result.Error != nil || result.RowsAffected != 1 {
+		t.Fatalf("100 body photos and a cover: %v", result.Error)
+	}
+	down, err := os.ReadFile(directory + "0076_program_image_limit.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`UPDATE p_community_program SET images=images || '[{"slot":101}]'::jsonb WHERE title='album'`,
+		string(down),
+	} {
+		if err := tx.SavePoint("album_limit").Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Exec(statement).Error; err == nil || !strings.Contains(err.Error(), "p_community_program_images_check") {
+			t.Fatalf("expected album constraint to reject change: %v", err)
+		}
+		if err := tx.RollbackTo("album_limit").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var count int
+	if err := tx.Raw("SELECT jsonb_array_length(images) FROM p_community_program WHERE title='album'").Scan(&count).Error; err != nil || count != 100 {
+		t.Fatalf("failed downgrade changed the album (%d): %v", count, err)
 	}
 }
 

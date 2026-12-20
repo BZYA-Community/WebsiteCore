@@ -16,6 +16,7 @@ function skip() {
 }
 const route = useRoute();
 const drawer = ref(false);
+const streakInPage = computed(() => ['/home', '/points'].includes(route.path));
 const rail = ref<HTMLElement>();
 const indicator = ref<{ opacity: number; transform?: string; height?: string }>(
   { opacity: 0 },
@@ -87,8 +88,11 @@ watch(
       >
     </nav>
     <div class="rail-bottom">
+      <!-- Keep the same space for the links when check-in moves into the page. -->
       <StudyStreak
-        v-if="route.path !== '/home' && route.path !== '/points' && !account.profile.quietStreak"
+        v-if="!account.profile.quietStreak"
+        :class="{ 'reserved-streak': streakInPage }"
+        :inert="streakInPage"
       />
       <button class="language" @click="language" :aria-label="localeLabel">
         <Icon name="globe" />{{ en ? '简体中文' : 'English' }}
@@ -279,6 +283,9 @@ watch(
 }
 .rail-bottom {
   margin-top: auto;
+}
+.rail-bottom .reserved-streak {
+  visibility: hidden;
 }
 .language {
   width: 100%;

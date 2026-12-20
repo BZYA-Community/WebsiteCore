@@ -256,6 +256,7 @@ onBeforeUnmount(() => {
   rotate: 180deg;
 }
 #co-op-list {
+  z-index: 1;
   padding: 8px;
   width: 215px;
   position: absolute;

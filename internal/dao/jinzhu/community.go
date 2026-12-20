@@ -64,9 +64,16 @@ const cardsSQL = `
  SELECT src.* FROM (` + publicItemsSQL + `) src
  WHERE (@kind = '' OR src.kind = @kind OR (@kind = 'work' AND src.kind IN ('project','paper'))) AND (@target = 0 OR src.id = @target)
  AND (@author = 0 OR src.author_id = @author)
- AND (@tag = '' OR CASE WHEN src.kind='article' THEN EXISTS (
-    SELECT 1 FROM jsonb_array_elements_text(coalesce(NULLIF(src.tags::jsonb, 'null'::jsonb),'[]'::jsonb)) AS names(tag)
-    WHERE lower(tag)=lower(@tag)) ELSE false END)
+ AND ((@view <> 'topics' AND @tag = '') OR CASE
+    WHEN src.kind='post' THEN @tag = '' OR EXISTS (
+      SELECT 1 FROM unnest(string_to_array(src.tags,',')) AS names(tag)
+      WHERE lower(btrim(tag))=lower(@tag))
+    WHEN src.kind='article' THEN EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text(coalesce(NULLIF(src.tags::jsonb, 'null'::jsonb),'[]'::jsonb)) AS names(tag)
+      WHERE btrim(tag)<>'' AND (@tag = '' OR lower(btrim(tag))=lower(@tag)))
+    ELSE EXISTS (
+      SELECT 1 FROM $.project_tag pt WHERE pt.project_id=src.id AND pt.is_del=0 AND btrim(pt.name)<>''
+      AND (@tag = '' OR lower(btrim(pt.name))=lower(@tag))) END)
  AND (@view <> 'contributed' OR (src.kind IN ('project','paper') AND
    (src.author_id=@uid OR EXISTS (SELECT 1 FROM $.project_member m WHERE m.project_id=src.id AND m.user_id=@uid AND m.is_del=0))))
  AND (@view <> 'following' OR EXISTS (SELECT 1 FROM $.following fl WHERE fl.user_id=@uid AND fl.follow_id=src.author_id AND fl.is_del=0))

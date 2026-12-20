@@ -2,6 +2,7 @@ package community
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
@@ -106,5 +107,17 @@ func TestStableTiesAndAuthorDiversity(t *testing.T) {
 	got := rank([]*core.CommunityCard{a, b, c}, 10, false, 0)
 	if len(got) != 3 || got[0] != a || got[1] != c || got[2] != b {
 		t.Fatal("tied items must retain SQL order after diversity penalty")
+	}
+}
+
+func TestTopicFilterPrecedesPagination(t *testing.T) {
+	store := &inMemoryFeed{uid: 42}
+	_, err := ReadFeed(store, core.CommunityQuery{View: "topics", Tag: " AI ", Limit: 5, Offset: 25}, 10)
+	if err != nil || store.window != 6 || store.query.Offset != 25 || store.query.Tag != "AI" ||
+		store.query.Kind != "" || store.preferenceReads != 0 {
+		t.Fatalf("expected a chronological page across all publication kinds: %+v, %v", store.query, err)
+	}
+	if _, err := ReadFeed(store, core.CommunityQuery{View: "topics", Tag: strings.Repeat("字", 41)}, 10); !errors.Is(err, authz.ErrInvalid) {
+		t.Fatalf("oversize tag: %v", err)
 	}
 }

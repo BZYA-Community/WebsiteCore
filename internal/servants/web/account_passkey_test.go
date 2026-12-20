@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/accountsecurity"
@@ -164,5 +165,29 @@ func TestDiscoverablePasskeyIgnoresUnusedClientExtensions(t *testing.T) {
 				t.Fatalf("expected rejection at %s, got %v", test.stage, err)
 			}
 		})
+	}
+}
+
+func TestPasskeyEnrollmentLimit(t *testing.T) {
+	p := &passkeyPrincipal{}
+	if !p.canEnroll(nil) || p.canEnroll([]byte{1}) {
+		t.Fatal("an empty account can add a key but cannot replace one")
+	}
+	for i := range maxAccountPasskeys {
+		p.credentials = append(p.credentials, webauthn.Credential{ID: []byte{byte(i)}})
+	}
+	if p.canEnroll(nil) || !p.canEnroll([]byte{0}) || p.canEnroll([]byte{255}) {
+		t.Fatal("at the limit only an existing credential can be replaced")
+	}
+	p.credentials = p.credentials[1:]
+	if p.canEnroll([]byte{0}) {
+		t.Fatal("a replacement cannot complete after the old key has been removed")
+	}
+}
+
+func TestPasskeyLabel(t *testing.T) {
+	if !validPasskeyLabel("笔记本电脑") || validPasskeyLabel("") || validPasskeyLabel("first\nsecond") ||
+		validPasskeyLabel(strings.Repeat("字", 65)) || !validPasskeyLabel(strings.Repeat("字", 64)) {
+		t.Fatal("passkey labels must be printable names of up to 64 characters")
 	}
 }

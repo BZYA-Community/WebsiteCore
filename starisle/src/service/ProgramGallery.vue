@@ -19,6 +19,11 @@ const slides = computed(() => {
 });
 const strip = ref<HTMLDivElement>();
 const current = ref(0);
+const portrait = ref(false);
+function measureSlide(event: Event) {
+  const image = event.currentTarget as HTMLImageElement;
+  portrait.value = image.naturalHeight > image.naturalWidth * 1.5;
+}
 function update() {
   const el = strip.value;
   if (el?.clientWidth)
@@ -38,7 +43,7 @@ function go(offset: number) {
     @keydown.left.prevent="go(-1)"
     @keydown.right.prevent="go(1)"
   >
-    <div ref="strip" class="slide-strip" @scroll.passive="update">
+    <div ref="strip" class="slide-strip" :class="{ portrait }" @scroll.passive="update">
       <a
         v-for="(slide, index) in slides"
         :key="index + '-' + slide.slot"
@@ -52,6 +57,7 @@ function go(offset: number) {
           :alt="slide.alt || t('program.programPhoto') + ' ' + (index + 1)"
           loading="lazy"
           decoding="async"
+          @load="index === 0 && measureSlide($event)"
         />
       </a>
     </div>
@@ -104,6 +110,11 @@ function go(offset: number) {
   scroll-snap-align: start;
   scroll-snap-stop: always;
   cursor: zoom-in;
+}
+.slide-strip.portrait a {
+  /* Give tall posters room to read while keeping the controls on screen. */
+  aspect-ratio: 2/5;
+  max-height: min(72svh, 760px);
 }
 .slide-strip a:focus-visible {
   outline-offset: -3px;

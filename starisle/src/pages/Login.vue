@@ -157,14 +157,16 @@ onBeforeRouteLeave(() => !newRecoveryCodes.value.length);
   align-items: flex-start;
   gap: 9px;
   font-size: 13px;
-  line-height: 1.85;
+  --agreement-line: 1.85em;
+  line-height: var(--agreement-line);
   color: #525f70;
   margin: 13px 0 10px;
 }
 .agreement-check input {
   width: 16px;
   height: 16px;
-  margin: 4px 0 0;
+  font: inherit;
+  margin: calc((var(--agreement-line) - 16px) / 2) 0 0;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -172,6 +174,8 @@ onBeforeRouteLeave(() => !newRecoveryCodes.value.length);
   cursor: pointer;
 }
 .policy-link {
+  line-height: inherit;
+  vertical-align: baseline;
   color: #254f76;
   font-weight: 540;
 }

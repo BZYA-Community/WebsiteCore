@@ -83,6 +83,7 @@ function track() {
     Math.floor(scroll * steps.value.length),
   );
   activate(index);
+  if (props.paused) return;
   const shift = (scroll * steps.value.length - index - 0.5).toFixed(3);
   const stars = shell.value.querySelector<SVGGElement>('.starfield');
   if (stars && stars.style.getPropertyValue('--travel') !== shift)
@@ -99,7 +100,6 @@ async function measure() {
   // whole scene cannot fit below the fixed navigation (e.g. landscape).
   const compact = window.innerWidth <= 760;
   enabled.value =
-    !props.paused &&
     !prefersReducedMotion() &&
     height + (compact ? 96 : 150) < window.innerHeight;
   box.style.setProperty('--scene-height', height + 'px');
@@ -127,6 +127,7 @@ function select(i: number, focus = false) {
   // While pinned, no element changes position. Change the visible panel on
   // click immediately, even if the next scroll tick is several frames away.
   if (
+    props.paused ||
     (window.scrollY >= area.start - 1 &&
       window.scrollY <= area.start + area.span + 1) ||
     Math.abs(active.value - index) > 1

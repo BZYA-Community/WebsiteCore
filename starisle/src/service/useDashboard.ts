@@ -179,6 +179,7 @@ export function useCommunity(
   const feed = useFeed(
     computed(() => (tab.value === 'recommend' ? '' : tab.value)),
     'home',
+    tag,
   );
   const { dashboard, notes, checking, dashboardError, refresh } =
     useDashboard();
@@ -243,12 +244,11 @@ export function useCommunity(
     const q = query.value.trim();
     return cards.filter(
       (i) =>
-        (!tag.value || i.tags.includes(tag.value)) &&
-        (!q ||
-          matches(i, q) ||
-          (i.remote?.author.username || '')
-            .toLowerCase()
-            .includes(q.toLowerCase())),
+        !q ||
+        matches(i, q) ||
+        (i.remote?.author.username || '')
+          .toLowerCase()
+          .includes(q.toLowerCase()),
     );
   });
   // Reactions use the same card object in previews and on the list. Remove

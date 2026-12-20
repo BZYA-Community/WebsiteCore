@@ -9,6 +9,10 @@ import BreakReminder from './components/BreakReminder.vue';
 import PublicHeader from './components/PublicHeader.vue';
 
 const route = useRoute();
+// Only the conversation changes within the inbox. Keep its contacts mounted.
+const viewKey = computed(() =>
+  route.name === 'messages' ? 'messages' : route.path,
+);
 const classroom = computed(() => route.path.startsWith('/learn/'));
 const bare = computed(
   () =>
@@ -26,9 +30,9 @@ const sidebar = computed(
     <Navigation v-if="sidebar" />
     <PublicHeader v-else />
     <main class="app-view" id="content" tabindex="-1">
-      <div class="load-line" :key="route.path" aria-hidden="true" />
+      <div class="load-line" :key="viewKey" aria-hidden="true" />
       <router-view v-slot="{ Component }"
-        ><component :is="Component" :key="route.path" class="enter"
+        ><component :is="Component" :key="viewKey" class="enter"
       /></router-view>
     </main>
   </div>
@@ -83,7 +87,7 @@ const sidebar = computed(
     opacity: 0;
   }
 }
-.enter:is(.works, .columns, .course-catalog, .community, .programs) {
+.workspace .app-view > .enter {
   animation: appear 0.18s ease-out;
 }
 .storage-warning,

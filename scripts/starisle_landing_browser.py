@@ -23,6 +23,17 @@ def landing_check(app):
         ),
     )
     app.go(page, "", ".showcase.guided")
+    stage = page.locator(".showcase")
+    height = stage.evaluate("el => el.offsetHeight")
+    for i in range(8):
+        page.locator(".pause-sky").tap()
+        expect(page.locator(".pause-sky")).to_have_attribute(
+            "aria-pressed", "true" if i % 2 == 0 else "false"
+        )
+        assert stage.evaluate("el => el.offsetHeight") == height
+        assert page.locator(".first-line span").evaluate_all(
+            "spans => spans.every(el => getComputedStyle(el).opacity === '1')"
+        )
     page.evaluate("""() => {
         window.overlap = false;
         window.scenes = [];
@@ -66,6 +77,13 @@ def landing_check(app):
                 )
                 app.shot(page, "landing-" + shape)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    page.locator(".partner-menu > button").click()
+    expect(page.locator("#co-op-list")).to_be_visible()
+    assert page.locator("#co-op-list").evaluate(
+        "el => Number(getComputedStyle(el).zIndex) > 0"
+    )
+    page.keyboard.press("Escape")
     page.set_viewport_size({"width": 844, "height": 390})
     expect(page.locator(".showcase.guided")).to_have_count(0)
     page.locator(".scene-switch button").nth(1).tap()

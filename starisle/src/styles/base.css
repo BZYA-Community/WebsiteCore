@@ -61,6 +61,9 @@ html {
 body {
   background: white;
 }
+html:has(.workspace) {
+  scrollbar-gutter: stable;
+}
 html:has(dialog[open]),
 html:has(.classroom) {
   overflow: hidden;

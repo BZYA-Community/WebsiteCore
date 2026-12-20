@@ -8,6 +8,16 @@ import Sky from '../components/Sky.vue';
 import Showcase from '../components/Showcase.vue';
 const paused = ref(false);
 const main = ref<HTMLElement>();
+function toggleMotion() {
+  paused.value = !paused.value;
+  if (!paused.value) return;
+  // Finish entrance effects even on an early pause. Keep looping animations
+  // mounted at their current frame so resume never hides the heading again.
+  for (const animation of main.value?.getAnimations({ subtree: true }) ?? []) {
+    const end = animation.effect?.getComputedTiming().endTime;
+    if (Number.isFinite(end)) animation.finish();
+  }
+}
 const academy = 'https://www.bza.edu.cn/about/';
 const junior = 'https://www.bza.edu.cn/detail/lcyemfqp268i15vg4n8526g4qaif33hw';
 const winter = 'https://www.bza.edu.cn/detail/x4w2tqlqzghw25r85eazwgcw750a29eo';
@@ -114,7 +124,7 @@ onBeforeUnmount(() => reveal.disconnect());
           class="pause-sky icon-btn"
           :aria-label="paused ? t('landing.playMotion') : t('landing.pauseMotion')"
           :aria-pressed="paused"
-          @click="paused = !paused"
+          @click="toggleMotion"
         >
           <Icon :name="paused ? 'play-fill' : 'pause-fill'" />
         </button>
@@ -336,11 +346,6 @@ onBeforeUnmount(() => reveal.disconnect());
 .landing.paused .night-sky *::after,
 .landing.paused .night-sky *::before {
   animation-play-state: paused !important;
-}
-.landing.paused .sky-text > *,
-.landing.paused .sky .orbit i:after,
-.landing.paused .feature-view {
-  animation: none !important;
 }
 .landing .inside {
   width: min(87%, 1150px);
@@ -723,15 +728,6 @@ html[lang='en'] .landing .public-section p {
   .pause-sky {
     display: none;
   }
-}
-.landing.paused .sky .earth,
-.landing.paused .sky .chart line:not(.gleam),
-.landing.paused .mission:before,
-.landing.paused .mission:after,
-.landing.paused .first-line span,
-.landing.paused .changing-line em {
-  animation: none !important;
-  transition: none !important;
 }
 .landing .sky-text h1 .changing-line em {
   background-size: 125% 100%;

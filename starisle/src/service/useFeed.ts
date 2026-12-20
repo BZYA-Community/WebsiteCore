@@ -5,7 +5,7 @@ import { api, type Card, type Feed, me, problem } from './client';
 export function useFeed(
   selection: ComputedRef<string>,
   section: 'home' | 'columns' | 'projects',
-  articleTag?: ComputedRef<string>,
+  filterTag?: ComputedRef<string>,
 ) {
   const home = section === 'home',
     column = section === 'columns';
@@ -65,9 +65,9 @@ export function useFeed(
         'kind',
         column ? 'article' : ['project', 'paper'].includes(tab) ? tab : 'work',
       );
-    if (column && articleTag?.value) params.set('tag', articleTag.value);
+    if (filterTag?.value) params.set('tag', filterTag.value);
     if (tab === 'mywork') params.set('view', 'contributed');
-    if (tab === 'topics') params.set('kind', 'post');
+    if (tab === 'topics') params.set('view', 'topics');
     if (tab === 'articles') params.set('kind', 'article');
     if (tab === 'mine' || tab === 'articles')
       params.set('author_id', String(me.value.id));
@@ -93,7 +93,7 @@ export function useFeed(
     }
   }
   watch(
-    articleTag ? [selection, articleTag] : selection,
+    filterTag ? [selection, filterTag] : selection,
     () => {
       query.value = '';
       void load();

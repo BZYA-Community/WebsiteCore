@@ -133,13 +133,18 @@ export function finishTwoFactor(ticket: string, code: string): Promise<LoginResu
 const base = '/v1/user/security';
 export function securityStatus(): Promise<SecurityStatus> { return request({ url: base }); }
 
-export async function addPasskey(label: string, proof: Proof) {
-  const { ticket, options } = await request<Proof & { label: string }, Ticket<PublicKeyCredentialCreationOptionsJSON>>({
-    url: `${base}/passkey/start`, method: 'POST', data: { ...proof, label },
+export async function addPasskey(label: string, proof: Proof, replaceID?: string) {
+  const data = replaceID ? { ...proof, label, replace_id: replaceID } : { ...proof, label };
+  const { ticket, options } = await request<typeof data, Ticket<PublicKeyCredentialCreationOptionsJSON>>({
+    url: `${base}/passkey/start`, method: 'POST', data,
   });
   const credential = await collectPasskey(() => navigator.credentials.create({ publicKey: creationOptions(options) }),
     attestationJSON, ['clientDataJSON', 'attestationObject']);
   await request({ url: `${base}/passkey/finish`, method: 'POST', data: { ticket, credential } });
+}
+
+export function renamePasskey(id: string, label: string, proof: Proof) {
+  return request({ url: `${base}/passkey/rename`, method: 'POST', data: { ...proof, id, label } });
 }
 
 export function removePasskey(id: string, proof: Proof) {

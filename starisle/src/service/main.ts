@@ -134,6 +134,7 @@ router.beforeEach(async (to, from) => {
 });
 router.afterEach((to, from) => {
   if (identity.value.oauth_phone_pending || to.path === '/github-auth') return;
+  if (to.name === 'messages' && from.name === 'messages') return;
   if (signed.value && to.path !== from.path) void getWallet();
   if (
     (to.path === '/' ||
