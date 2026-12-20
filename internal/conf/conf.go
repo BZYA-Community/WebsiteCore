@@ -120,6 +120,9 @@ func setupSetting(suite []string, noDefault bool) error {
 		}
 	}
 
+	if IdentityOwnerID() < 0 {
+		return errors.New("Operator.IdentityOwnerID must be zero or a positive account ID")
+	}
 	if err := WebServerSetting.ValidateTrustedProxies(); err != nil {
 		return err
 	}

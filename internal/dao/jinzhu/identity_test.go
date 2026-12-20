@@ -269,11 +269,11 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 	if !anonymous.HasPermission(authz.CourseCatalog) || anonymous.HasPermission(authz.CourseView) {
 		t.Fatal("anonymous catalog/view boundary")
 	}
-	group, err := s.SaveIdentityGroup(operator, &ms.IdentityGroup{Key: "publisher", Name: "Publisher", Permissions: []string{authz.PublishUnreviewed}})
+	group, err := s.SaveIdentityGroup(operator, &ms.IdentityGroup{Key: "publisher", Name: "Publisher", Permissions: []string{authz.PublishUnreviewed}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SaveIdentityGroup(admin, group); !errors.Is(err, authz.ErrDenied) {
+	if _, err := s.SaveIdentityGroup(admin, group, nil); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("admin modified elevated group: %v", err)
 	}
 	if err := s.SetUserIdentityGroups(admin, admin.ID, []int64{adminGroup.ID}); !errors.Is(err, authz.ErrDenied) {
@@ -311,7 +311,7 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	group.Name = "Changed"
-	if _, err := s.SaveIdentityGroup(operator, group); err == nil {
+	if _, err := s.SaveIdentityGroup(operator, group, nil); err == nil {
 		t.Fatal("group save succeeded despite failed audit")
 	}
 	var saved dbr.IdentityGroup
@@ -348,7 +348,7 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	// admin still has a stale in-memory grant: service must recheck in the transaction.
-	if _, err := s.SaveIdentityGroup(admin, &ms.IdentityGroup{Key: "stale", Name: "Stale"}); !errors.Is(err, authz.ErrDenied) {
+	if _, err := s.SaveIdentityGroup(admin, &ms.IdentityGroup{Key: "stale", Name: "Stale"}, nil); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("stale authority accepted: %v", err)
 	}
 	if err := db.Model(member).Updates(map[string]any{"password": "new credential", "salt": "new salt"}).Error; err != nil {

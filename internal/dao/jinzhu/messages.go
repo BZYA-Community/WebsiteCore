@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
@@ -101,13 +102,19 @@ func (s *messageSrv) CreateMessage(msg *ms.Message) (*ms.Message, error) {
 // Keep the legacy notification feed, chat history and unread counts in sync
 // with User.CanChatWith, even after a role change. Apply this before pagination.
 // The short branch avoids looking up participants for ordinary notifications.
-const staffContactSQL = `(u.is_operator OR EXISTS(SELECT 1 FROM $.user_identity_group x JOIN $.identity_group g ON g.id=x.group_id
+func staffContactSQL() string {
+	identity := ""
+	if conf.IdentityOwnerID() == 0 {
+		identity = " OR perm.permission='identity.manage'"
+	}
+	return `(u.is_operator OR EXISTS(SELECT 1 FROM $.user_identity_group x JOIN $.identity_group g ON g.id=x.group_id
    LEFT JOIN $.identity_group_permission perm ON perm.group_id=g.id
-   WHERE x.user_id=u.id AND g.key NOT IN ('guest','member') AND (g.key='admin' OR perm.permission IN ('teacher.contact','course.manage_own','user.manage','identity.manage','site.manage'))))`
+   WHERE x.user_id=u.id AND g.key NOT IN ('guest','member') AND (g.key='admin' OR perm.permission IN ('teacher.contact','course.manage_own','user.manage','site.manage')` + identity + `)))`
+}
 
 func (s *messageSrv) visibleMessages() *gorm.DB {
 	return s.db.Model(&dbr.Message{}).Where(communitySQL(s.db, `is_del=0 AND (type <> 4 OR
-      (SELECT count(*)=2 AND bool_or(`+staffContactSQL+`) FROM $.user u
+      (SELECT count(*)=2 AND bool_or(`+staffContactSQL()+`) FROM $.user u
        WHERE u.id IN (sender_user_id, receiver_user_id) AND u.status=1 AND u.is_del=0
          AND (NOT u.oauth_signup OR u.phone<>'')))`))
 }

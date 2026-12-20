@@ -5,6 +5,8 @@ import (
 
 	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
@@ -36,6 +38,8 @@ func (s *identitySrv) GetIdentity(req *web.IdentityReq) (*web.IdentityResp, erro
 	out := &web.IdentityResp{Operations: true, Permissions: user.PermissionList()}
 	if req.User != nil && req.User.Model != nil && req.User.ID > 0 && publicAccountOpen(req.User) {
 		out.User = req.User.Format()
+		out.IdentityOwner = req.User.IsIdentityOwner()
+		out.CanManageBadges = req.User.CanManageBadges()
 		out.OAuthPhonePending = req.User.OAuthPhonePending()
 		out.NeedsContactVerification = !req.User.IsOperator && !req.User.ContactVerified()
 	}
@@ -70,28 +74,36 @@ func (s *adminSrv) ListIdentityGroups() (*web.IdentityGroupsResp, error) {
 	return &web.IdentityGroupsResp{Groups: groups}, nil
 }
 
-func (s *adminSrv) SaveGroupBadge(req *web.SaveGroupBadgeReq) (*web.IdentityGroupsResp, error) {
-	if req.User == nil || !req.User.IsOperator {
-		return nil, web.ErrNoPermission
-	}
+func requestedBadge(mode string, badge *ms.GroupBadge) (*ms.GroupBadge, error) {
 	var next *ms.GroupBadge
-	switch req.Mode {
+	switch mode {
 	case "custom":
-		if req.Badge == nil || req.Badge.Hidden {
+		if badge == nil || badge.Hidden {
 			return nil, identityError(authz.ErrInvalid)
 		}
-		if err := requireVisibleName(req.Badge.Label); err != nil {
+		if err := requireVisibleName(badge.Label); err != nil {
 			return nil, err
 		}
-		next = req.Badge
+		next = badge
 	case "hidden":
-		if req.Badge == nil {
+		if badge == nil {
 			return nil, identityError(authz.ErrInvalid)
 		}
-		next = &ms.GroupBadge{Priority: req.Badge.Priority, Hidden: true}
+		next = &ms.GroupBadge{Priority: badge.Priority, Hidden: true}
 	case "auto":
 	default:
 		return nil, identityError(authz.ErrInvalid)
+	}
+	return next, nil
+}
+
+func (s *adminSrv) SaveGroupBadge(req *web.SaveGroupBadgeReq) (*web.IdentityGroupsResp, error) {
+	if !req.User.CanManageBadges() {
+		return nil, web.ErrNoPermission
+	}
+	next, err := requestedBadge(req.Mode, req.Badge)
+	if err != nil {
+		return nil, err
 	}
 	group, err := s.Ds.SaveGroupBadge(req.User, req.ID, req.Operator, req.Expected, next)
 	if err != nil {
@@ -107,7 +119,20 @@ func (s *adminSrv) SaveIdentityGroup(req *web.SaveIdentityGroupReq) (*web.Identi
 	if err := validateTextFormatting(req.Description); err != nil {
 		return nil, err
 	}
-	group, err := s.Ds.SaveIdentityGroup(req.User, &ms.IdentityGroup{ID: req.ID, Key: req.Key, Name: req.Name, Description: req.Description, Permissions: req.Permissions})
+	var change *core.GroupBadgeChange
+	if b := req.BadgeChange; b != nil {
+		if !req.User.CanManageBadges() {
+			return nil, web.ErrNoPermission
+		}
+		next, err := requestedBadge(b.Mode, b.Badge)
+		if err != nil {
+			return nil, err
+		}
+		change = &core.GroupBadgeChange{Expected: b.Expected, Next: next}
+	}
+	group, err := s.Ds.SaveIdentityGroup(req.User, &ms.IdentityGroup{
+		ID: req.ID, Key: req.Key, Name: req.Name, Description: req.Description, Permissions: req.Permissions,
+	}, change)
 	if err != nil {
 		return nil, identityError(err)
 	}
@@ -121,6 +146,9 @@ func (s *adminSrv) DeleteIdentityGroup(req *web.DeleteIdentityGroupReq) error {
 func (s *adminSrv) ListIdentityPermissions() (*web.IdentityPermissionsResp, error) {
 	items := make([]web.IdentityPermission, 0)
 	for _, key := range authz.All() {
+		if key == authz.IdentityManage && conf.IdentityOwnerID() != 0 {
+			continue
+		}
 		items = append(items, web.IdentityPermission{Key: key, Name: key})
 	}
 	return &web.IdentityPermissionsResp{Permissions: items}, nil

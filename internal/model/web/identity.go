@@ -12,6 +12,8 @@ type IdentityReq struct {
 	BaseInfo `json:"-" binding:"-"`
 }
 type IdentityResp struct {
+	IdentityOwner            bool             `json:"identity_owner,omitempty"`
+	CanManageBadges          bool             `json:"can_manage_badges,omitempty"`
 	OAuthPhonePending        bool             `json:"oauth_phone_pending,omitempty"`
 	NeedsContactVerification bool             `json:"needs_contact_verification,omitempty"`
 	Operations               bool             `json:"operations"`
@@ -46,13 +48,20 @@ type SaveGroupBadgeReq struct {
 	Expected *ms.GroupBadge `json:"expected"`
 }
 
+type GroupBadgeChangeReq struct {
+	Mode     string         `json:"mode" binding:"required,oneof=custom auto hidden"`
+	Badge    *ms.GroupBadge `json:"badge"`
+	Expected *ms.GroupBadge `json:"expected"`
+}
+
 type SaveIdentityGroupReq struct {
 	BaseInfo    `json:"-" binding:"-"`
-	ID          int64    `json:"id" binding:"min=0"`
-	Key         string   `json:"key" binding:"required,max=64"`
-	Name        string   `json:"name" binding:"required,max=100"`
-	Description string   `json:"description" binding:"max=500"`
-	Permissions []string `json:"permissions" binding:"max=100"`
+	ID          int64                `json:"id" binding:"min=0"`
+	Key         string               `json:"key" binding:"required,max=64"`
+	Name        string               `json:"name" binding:"required,max=100"`
+	Description string               `json:"description" binding:"max=500"`
+	Permissions []string             `json:"permissions" binding:"max=100"`
+	BadgeChange *GroupBadgeChangeReq `json:"badge_change"`
 }
 
 type DeleteIdentityGroupReq struct {

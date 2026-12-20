@@ -54,6 +54,9 @@ func listIdentityGroups(db *gorm.DB) ([]*ms.IdentityGroup, error) {
 		byID[group.ID] = group
 	}
 	for _, row := range rows {
+		if row.Permission == authz.IdentityManage && conf.IdentityOwnerID() != 0 {
+			continue
+		}
 		if group := byID[row.GroupID]; group != nil {
 			group.Permissions = append(group.Permissions, row.Permission)
 		}
@@ -70,6 +73,9 @@ func normalizeIdentityGroup(group *ms.IdentityGroup) error {
 		return authz.ErrInvalid
 	}
 	for _, permission := range group.Permissions {
+		if permission == authz.IdentityManage && conf.IdentityOwnerID() != 0 {
+			return authz.ErrDenied
+		}
 		if !authz.Valid(permission) {
 			return fmt.Errorf("%w: unknown permission %q", authz.ErrInvalid, permission)
 		}
@@ -119,6 +125,9 @@ func actorUnderPolicy(db *gorm.DB, actor *ms.User, permission, policyLock, accou
 }
 
 func mayGrant(actor *ms.User, groups ...*ms.IdentityGroup) bool {
+	if actor.IsIdentityOwner() {
+		return true
+	}
 	for _, group := range groups {
 		if group == nil {
 			continue
@@ -163,11 +172,12 @@ func identityLog(db *gorm.DB, actorID int64, action string, groupID, userID int6
 	}).Error
 }
 
-func (s *identitySrv) SaveIdentityGroup(actor *ms.User, input *ms.IdentityGroup) (*ms.IdentityGroup, error) {
+func (s *identitySrv) SaveIdentityGroup(actor *ms.User, input *ms.IdentityGroup, badge *core.GroupBadgeChange) (*ms.IdentityGroup, error) {
 	if input == nil {
 		return nil, authz.ErrInvalid
 	}
 	group := *input
+	group.BadgeStyle, group.OperatorBadge = nil, nil
 	if err := normalizeIdentityGroup(&group); err != nil {
 		return nil, err
 	}
@@ -206,12 +216,23 @@ func (s *identitySrv) SaveIdentityGroup(actor *ms.User, input *ms.IdentityGroup)
 				return fmt.Errorf("%w: group keys are immutable", authz.ErrInvalid)
 			}
 			group.Builtin = old.Builtin
+			group.BadgeStyle, group.OperatorBadge = old.BadgeStyle, old.OperatorBadge
 		}
 		// Never make every guest/member a trusted adult contact.
 		if (group.Key == "guest" || group.Key == "member") && slices.ContainsFunc(group.Permissions, func(p string) bool {
 			return p == authz.TeacherContact || p == authz.RewardManage || p == authz.TaxonomyManage || p == authz.VerifiedCreator
 		}) {
 			return authz.ErrInvalid
+		}
+		// A delegate may administer other groups without holding their grants.
+		// Never expand their own privileges indirectly via an inherited group.
+		if old != nil && fresh.IsIdentityOwner() && !fresh.IsOperator &&
+			(group.Key == "guest" || group.Key == "member" || slices.ContainsFunc(fresh.Groups, func(g ms.IdentityGroup) bool { return g.ID == old.ID })) {
+			for _, p := range group.Permissions {
+				if !slices.Contains(old.Permissions, p) && !fresh.HasPermission(p) {
+					return authz.ErrDenied
+				}
+			}
 		}
 		if !mayGrant(fresh, old, &group) {
 			return authz.ErrDenied
@@ -224,7 +245,18 @@ func (s *identitySrv) SaveIdentityGroup(actor *ms.User, input *ms.IdentityGroup)
 			Updates(map[string]any{"name": group.Name, "description": group.Description}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("group_id = ?", group.ID).Delete(&dbr.IdentityGroupPermission{}).Error; err != nil {
+		if badge != nil {
+			if err := updateBadgeTx(tx, fresh, &group, false, badge.Expected, badge.Next); err != nil {
+				return err
+			}
+		}
+		replace := tx.Where("group_id = ?", group.ID)
+		if conf.IdentityOwnerID() != 0 {
+			// The legacy grant is inactive and absent from the form. Updating
+			// an unrelated permission must not silently erase it on rollback.
+			replace = replace.Where("permission <> ?", authz.IdentityManage)
+		}
+		if err := replace.Delete(&dbr.IdentityGroupPermission{}).Error; err != nil {
 			return err
 		}
 		for _, permission := range group.Permissions {
@@ -505,7 +537,7 @@ func (s *identitySrv) manageUser(actor *ms.User, userID int64, action string, ch
 			return err
 		}
 		// Operator accounts are configuration-owned and cannot be deleted in the UI.
-		if user.IsOperator && (!fresh.IsOperator || action == "user.delete") {
+		if user.ID == conf.IdentityOwnerID() || (user.IsOperator && (!fresh.IsOperator || action == "user.delete")) {
 			return authz.ErrDenied
 		}
 		if err := change(tx, &user); err != nil {

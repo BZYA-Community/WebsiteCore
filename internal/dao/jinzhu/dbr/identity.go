@@ -61,9 +61,25 @@ type IdentityOperationLog struct {
 	CreatedOn int64  `json:"created_on"`
 }
 
+// The configured owner administers policy without receiving the privileges
+// they delegate. Neither a mutable username nor a group can acquire this role.
+func (u *User) IsIdentityOwner() bool {
+	return u != nil && u.Model != nil && u.ID > 0 && u.ID == conf.IdentityOwnerID() &&
+		u.Status == UserStatusNormal && u.IsDel == 0 && !u.OAuthPhonePending()
+}
+
+func (u *User) CanManageBadges() bool {
+	return u.IsIdentityOwner() || (u != nil && u.IsOperator && u.HasPermission(authz.IdentityManage))
+}
+
 func (u *User) HasPermission(permission string) bool {
 	if u == nil || u.Status != UserStatusNormal || (u.Model != nil && u.IsDel != 0) || !authz.Valid(permission) {
 		return false
+	}
+	// Check before the operator shortcut. Existing memberships cannot grant
+	// this capability when an exclusive owner is configured.
+	if permission == authz.IdentityManage && conf.IdentityOwnerID() != 0 {
+		return u.IsIdentityOwner()
 	}
 	if permission == authz.ContentReview && conf.AIModerationEnabled() {
 		return false
@@ -77,7 +93,7 @@ func (u *User) HasPermission(permission string) bool {
 }
 
 func (u *User) hasReviewAdministration() bool {
-	return slices.ContainsFunc(u.Groups, func(group IdentityGroup) bool { return group.Key == adminIdentityGroupKey }) ||
+	return u.IsIdentityOwner() || slices.ContainsFunc(u.Groups, func(group IdentityGroup) bool { return group.Key == adminIdentityGroupKey }) ||
 		slices.ContainsFunc(reviewAdministrationPermissions, func(permission string) bool {
 			return slices.Contains(u.Permissions, permission)
 		})
@@ -116,7 +132,11 @@ func EligibleReviewers(db *gorm.DB) *gorm.DB {
 		return db.Model(&IdentityGroupPermission{}).Select("group_id").
 			Where("permission = ? AND group_id IN (?)", authz.ContentReview, groups)
 	}
-	adminGrants := db.Model(&IdentityGroupPermission{}).Select("group_id").Where("permission IN ?", reviewAdministrationPermissions)
+	adminPermissions := reviewAdministrationPermissions
+	if conf.IdentityOwnerID() != 0 {
+		adminPermissions = []string{authz.UserManage, authz.SiteManage}
+	}
+	adminGrants := db.Model(&IdentityGroupPermission{}).Select("group_id").Where("permission IN ?", adminPermissions)
 	adminGroups := groups.Where("key = ? OR id IN (?)", adminIdentityGroupKey, adminGrants).Session(&gorm.Session{})
 	assignedAdmins := db.Model(&UserIdentityGroup{}).Select("user_id").
 		Where("group_id IN (?)", adminGroups.Where("key NOT IN ?", automaticIdentityGroupKeys))
@@ -152,7 +172,11 @@ func EligibleReviewers(db *gorm.DB) *gorm.DB {
 		eligibleUsers().Where("EXISTS (?) AND NOT ("+verified+")", guestGrant),
 		memberReviewers,
 	)
-	return db.Table("(?) AS reviewers", candidates).Where("id NOT IN (?)", assignedAdmins)
+	result := db.Table("(?) AS reviewers", candidates).Where("id NOT IN (?)", assignedAdmins)
+	if id := conf.IdentityOwnerID(); id > 0 {
+		result = result.Where("id <> ?", id)
+	}
+	return result
 }
 
 type applicableIdentityGroup struct {
@@ -248,7 +272,7 @@ func LoadUserIdentities(db *gorm.DB, users ...*User) error {
 		}
 		group.Permissions = make([]string, 0, len(policy.Grants))
 		for _, permission := range policy.Grants {
-			if authz.Valid(permission) {
+			if authz.Valid(permission) && !(permission == authz.IdentityManage && conf.IdentityOwnerID() != 0) {
 				group.Permissions = append(group.Permissions, permission)
 			}
 		}
@@ -284,14 +308,11 @@ func (u *User) ContactVerified() bool {
 
 // Only explicit trusted grants qualify. A display name, a project invitation,
 // an audit-only group or a permission accidentally set on all members cannot
-// turn a student into an adult contact. Existing teacher groups manage their
-// own courses. teacher.contact also supports teachers without authoring rights.
+// turn a student into a teacher. The legacy teacher.contact grant now
+// qualifies only for trusted messaging, independently of course authorship.
 func (u *User) IsCommunityTeacher() bool {
 	if u == nil || u.Status != UserStatusNormal || u.IsOperator || u.OAuthPhonePending() || (u.Model != nil && u.IsDel != 0) {
 		return false
-	}
-	if u.HasPermission(authz.TeacherContact) {
-		return true
 	}
 	return slices.ContainsFunc(u.Groups, func(g IdentityGroup) bool {
 		return !slices.Contains(automaticIdentityGroupKeys, g.Key) && g.Key != adminIdentityGroupKey && slices.Contains(g.Permissions, authz.CourseManageOwn)
@@ -344,6 +365,9 @@ func (u *User) CommunityRole() string {
 	}
 	if u.IsCommunityTeacher() {
 		return "teacher"
+	}
+	if u.HasPermission(authz.TeacherContact) {
+		return "contact"
 	}
 	return ""
 }
