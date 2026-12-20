@@ -125,7 +125,7 @@ func (s *communitySrv) MySubmissions(ctx context.Context, actor *ms.User, offset
 	if offset < 0 || offset > 10000 {
 		return nil, authz.ErrInvalid
 	}
-	const query = `SELECT p.id,p.kind,p.title,
+	const query = `SELECT p.id,p.post_id,p.kind,p.title,
  CASE WHEN t.audit_status=2 AND rt.state='cancelled' THEN 3 ELSE t.audit_status END AS audit_status,
  GREATEST(p.created_on,p.modified_on,t.modified_on) AS updated_on,
  t.audit_status=1 AND t.visibility=90 AS has_public,
@@ -137,7 +137,7 @@ func (s *communitySrv) MySubmissions(ctx context.Context, actor *ms.User, offset
  LEFT JOIN $.review_task rt ON rt.kind='post' AND rt.target_id=p.post_id
  WHERE p.creator_id=? AND p.is_del=0 AND ?
  UNION ALL
- SELECT c.id,c.kind,s.title,s.audit_status,GREATEST(s.created_on,COALESCE(rt.completed_on,0)),c.public_submission_id>0 AND NOT c.blocked,
+ SELECT c.id,0 AS post_id,c.kind,s.title,s.audit_status,GREATEST(s.created_on,COALESCE(rt.completed_on,0)),c.public_submission_id>0 AND NOT c.blocked,
  COALESCE(rt.state='pending' AND NOT rt.ai_required,false),
  CASE WHEN s.audit_status=2 OR (s.audit_status=1 AND EXISTS(SELECT 1 FROM $.review_task_event e
    WHERE e.task_id=rt.id AND e.revision=rt.revision AND e.event='approve' AND e.actor_id>0)) THEN s.reason ELSE '' END

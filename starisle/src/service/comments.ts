@@ -78,15 +78,21 @@ export function useConversation(item: Target) {
     controller: AbortController | undefined;
   const onRemoved = (ev: Event) => {
     const { target_id, kind } = (ev as CustomEvent).detail;
-    if (
-      rows.value.some(
+    const removed = rows.value.find(
+      (x) =>
+        x.server &&
+        x.server.id === target_id &&
+        commentType(x.server.kind, x.server.child) === kind,
+    );
+    if (!removed) return;
+    if (item.kind !== 'course') {
+      const count = rows.value.filter(
         (x) =>
-          x.server &&
-          x.server.id === target_id &&
-          commentType(x.server.kind, x.server.child) === kind,
-      )
-    )
-      void load();
+          (x === removed || x.parentId === removed.id) && !x.server?.pending,
+      ).length;
+      item.comments = Math.max(0, item.comments - count);
+    }
+    void load();
   };
   window.addEventListener(reportEvent, onRemoved);
   onBeforeUnmount(() => {
