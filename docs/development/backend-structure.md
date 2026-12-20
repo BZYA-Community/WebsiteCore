@@ -32,7 +32,7 @@ flowchart TD
 | `internal/service` | Shared HTTP engine policy and address-based server composition. The first registration at an address owns the engine and timeout policy; later registrations reuse it. | Route requests, routing errors, cross-origin headers, and shared-address routing. |
 | `internal/transport/httpx` | Binding, authenticated request context, pagination hydration, and response rendering. `New(sentryEnabled)` selects the existing binding behavior. It does not initialize persistence. | Binding and rendering through `Servant`, with and without Sentry. |
 | `internal/application/content` | Content assembly, viewer enrichment, and the shared post read policy. `New(store)` accepts only the persistence operations this module needs. | `Views` methods with an in-memory adapter, including both post representations, roles, following, guests, and failures. |
-| `internal/application/searchindex` | `Put`, `Sync`, and `Delete` hide text projection and full-sync paging and locking. `New(store, writer, lock)` accepts the three internal seams. | Single and full indexing, paging, repeated runs, errors, and cancellation with in-memory adapters. |
+| `internal/application/searchindex` | `Put`, `Sync`, and `Delete` hide text projection, full-sync paging, locking, and the shared search moderation/visibility gate (`Indexable`, `SearchResultAllowed`). `New(store, writer, lock)` accepts the three internal seams. | Single and full indexing, paging, repeated runs, errors, cancellation, and stale-document cleanup with in-memory adapters. |
 | `internal/application/columnindex` | `Sync` and `Search` coordinate public article reconciliation, revision validation, and SQL fallback. `New(store, writer, lock)` accepts adapters selected in `jinzhu.NewDataService`. | In-memory tests for disabled/unavailable search, capped/empty/stale hits, rebuilding, writes, deletion, and recovery. |
 | `internal/servants/base` | Composes these capabilities using the existing production adapters, and schedules search work through the existing event manager. | Compilation of existing handlers and the constraint build tag. |
 | `internal/model/joint` | Owns the shared JSON pagination envelope. Request and response types no longer import application composition to describe pagination. | Existing response conversion and HTTP envelope tests. |
@@ -48,7 +48,13 @@ or following rule is changed by extracting the module.
 page, as before. This is a page-count snapshot, not a transactional database
 snapshot: concurrent modifications can still change which rows are returned.
 The production writer queues writes, so success means writer acceptance rather
-than a guarantee that a remote index is already updated.
+than a guarantee that a remote index is already updated. Before writing eligible
+posts, `Sync` also enumerates non-approved or low-visibility rows and deletes
+their documents so stale pending, rejected, private, or hidden entries do not
+survive a full sync. Upgrading an existing Meili index to filter on
+`audit_status` therefore requires one `SyncSearchIndex` run: legacy documents
+lack the attribute until rewritten, and stale ineligible documents are removed
+by that same pass.
 
 An acquired full-sync lock is released on success, failure, or cancellation.
 Unlike the former loop, projection failures terminate the job instead of retrying

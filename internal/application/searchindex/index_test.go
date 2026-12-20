@@ -12,22 +12,33 @@ import (
 )
 
 type memoryStore struct {
-	posts    []*ms.Post
-	contents []*ms.PostContent
-	err      error
-	mismatch bool
+	posts       []*ms.Post
+	unindexable []*ms.Post
+	contents    []*ms.PostContent
+	err         error
+	mismatch    bool
 }
 
-func (s *memoryStore) ListSyncSearchTweets(limit, offset int) ([]*ms.Post, int64, error) {
-	total := len(s.posts)
+func pagePosts(posts []*ms.Post, limit, offset int) ([]*ms.Post, int64) {
+	total := len(posts)
 	if offset >= total {
-		return nil, int64(total), s.err
+		return nil, int64(total)
 	}
 	end := offset + limit
 	if end > total {
 		end = total
 	}
-	return s.posts[offset:end], int64(total), s.err
+	return posts[offset:end], int64(total)
+}
+
+func (s *memoryStore) ListSyncSearchTweets(limit, offset int) ([]*ms.Post, int64, error) {
+	posts, total := pagePosts(s.posts, limit, offset)
+	return posts, total, s.err
+}
+
+func (s *memoryStore) ListUnindexableSearchTweets(limit, offset int) ([]*ms.Post, int64, error) {
+	posts, total := pagePosts(s.unindexable, limit, offset)
+	return posts, total, s.err
 }
 func (s *memoryStore) MergePosts(posts []*ms.Post) ([]*ms.PostFormated, error) {
 	if s.mismatch {
@@ -239,7 +250,12 @@ func TestSyncDeletesUnindexablePosts(t *testing.T) {
 	pending.AuditStatus = ms.PostAuditPending
 	private := post(3)
 	private.Visibility = ms.PostVisitPrivate
-	store := &memoryStore{posts: []*ms.Post{post(1), pending, private}}
+	// Production's eligible query cannot return pending/private rows; stale
+	// documents are discovered through the separate cleanup enumeration.
+	store := &memoryStore{
+		posts:       []*ms.Post{post(1)},
+		unindexable: []*ms.Post{pending, private},
+	}
 	writer := &memoryWriter{}
 	index := searchindex.New(store, writer, &memoryLock{})
 	if err := index.Sync(context.Background()); err != nil {
@@ -250,6 +266,26 @@ func TestSyncDeletesUnindexablePosts(t *testing.T) {
 	}
 	if !reflect.DeepEqual(writer.deleted, []string{"2", "3"}) {
 		t.Fatalf("sync did not delete unindexable posts: %v", writer.deleted)
+	}
+}
+
+func TestSyncDeletesUnindexablePostsAcrossPages(t *testing.T) {
+	store := &memoryStore{posts: []*ms.Post{post(1)}}
+	for i := int64(2); i <= 1002; i++ {
+		item := post(i)
+		item.AuditStatus = ms.PostAuditPending
+		store.unindexable = append(store.unindexable, item)
+	}
+	writer := &memoryWriter{}
+	index := searchindex.New(store, writer, &memoryLock{})
+	if err := index.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.deleted) != 1001 || writer.deleted[0] != "2" || writer.deleted[1000] != "1002" {
+		t.Fatalf("cleanup missed a page: %d deletions", len(writer.deleted))
+	}
+	if len(writer.docs) != 1 || writer.docs[0].Post.ID != 1 {
+		t.Fatalf("unexpected eligible docs: %+v", writer.docs)
 	}
 }
 

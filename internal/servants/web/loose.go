@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -92,7 +93,7 @@ func (s *looseSrv) Timeline(req *web.TimelineReq) (*web.TimelineResp, error) {
 	// returns a stale document.
 	visible := make([]*ms.PostFormated, 0, len(res.Items))
 	for _, post := range res.Items {
-		if post == nil || post.AuditStatus != ms.PostAuditApproved || !s.CanViewTweet(req.User, post) {
+		if !searchindex.SearchResultAllowed(post) || !s.CanViewTweet(req.User, post) {
 			continue
 		}
 		visible = append(visible, post)

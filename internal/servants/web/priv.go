@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -659,7 +660,7 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 // Match the existing visibility/review cache and search synchronization path.
 var onProjectUpdated = func(s *privSrv, post *ms.Post) {
 	cache.OnExpireIndexTweetEvent(post.UserID)
-	if post.Visibility == ms.PostVisitPrivate || post.AuditStatus != ms.PostAuditApproved {
+	if !searchindex.Indexable(post) {
 		if err := s.DeleteSearchPost(post); err != nil {
 			logrus.WithError(err).Error("remove edited project post from search")
 		}
@@ -1095,7 +1096,7 @@ func (s *privSrv) VisibleTweet(req *web.VisibleTweetReq) (*web.VisibleTweetResp,
 	cache.OnExpireIndexTweetEvent(post.UserID)
 
 	// 搜索索引同步: 仅已过审的非私密帖保留在索引中
-	if post.Visibility == ms.PostVisitPrivate || post.AuditStatus != ms.PostAuditApproved {
+	if !searchindex.Indexable(post) {
 		if err := s.DeleteSearchPost(post); err != nil {
 			logrus.Errorf("s.DeleteSearchPost err: %s", err)
 		}

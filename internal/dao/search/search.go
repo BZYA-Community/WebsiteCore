@@ -63,6 +63,8 @@ func NewMeiliTweetSearchService() (core.TweetSearchService, core.VersionInfo) {
 		// Upgrade indexes created before audit_status became a filterable attribute.
 		if _, err = index.UpdateSettings(settings); err != nil {
 			logrus.Errorf("update meili settings error: %s", err)
+		} else {
+			logrus.Warn("meili settings upgraded with audit_status filter; run SyncSearchIndex to reindex existing posts and remove stale documents")
 		}
 	}
 

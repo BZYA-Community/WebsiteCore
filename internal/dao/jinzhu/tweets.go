@@ -463,6 +463,21 @@ func (s *tweetSrv) ListSyncSearchTweets(limit, offset int) (res []*ms.Post, tota
 	return
 }
 
+func (s *tweetSrv) ListUnindexableSearchTweets(limit, offset int) (res []*ms.Post, total int64, err error) {
+	// 搜索引擎清理待审/拒绝/私密/隐藏等不应保留索引的帖子
+	db := s.db.Model(&dbr.Post{}).Where("audit_status <> ? OR visibility < ?", dbr.PostAuditApproved, cs.TweetVisitFriend)
+	if err = db.Count(&total).Error; err != nil {
+		return
+	}
+	if offset >= 0 && limit > 0 {
+		db = db.Offset(offset).Limit(limit)
+	}
+	if err = db.Find(&res).Error; err != nil {
+		return
+	}
+	return
+}
+
 func (s *tweetSrv) ListFollowingTweets(userId int64, limit, offset int) (res []*ms.Post, total int64, err error) {
 	// 好友功能已移除: 仅按关注关系查询(关注可见=60 公开=90 均满足 visibility>=60)
 	var beFollowIds []int64

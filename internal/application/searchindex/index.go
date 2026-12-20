@@ -15,6 +15,7 @@ import (
 // Store supplies the same eligible posts and enrichment used by existing syncs.
 type Store interface {
 	ListSyncSearchTweets(limit, offset int) ([]*ms.Post, int64, error)
+	ListUnindexableSearchTweets(limit, offset int) ([]*ms.Post, int64, error)
 	MergePosts(posts []*ms.Post) ([]*ms.PostFormated, error)
 	GetPostContentsByIDs(ids []int64) ([]*ms.PostContent, error)
 }
@@ -40,11 +41,21 @@ func New(store Store, writer Writer, lock Lock) *Index {
 	return &Index{store: store, writer: writer, lock: lock}
 }
 
+func approvedAndVisible(audit ms.PostAuditT, visibility ms.PostVisibleT) bool {
+	return audit == ms.PostAuditApproved && visibility >= ms.PostVisitFriend
+}
+
 // Indexable reports whether a post satisfies the moderation and visibility
 // predicate shared by the search index. Private, hidden, pending and rejected
 // posts must never be written to or returned from search.
 func Indexable(post *ms.Post) bool {
-	return post != nil && post.AuditStatus == ms.PostAuditApproved && post.Visibility >= ms.PostVisitFriend
+	return post != nil && approvedAndVisible(post.AuditStatus, post.Visibility)
+}
+
+// SearchResultAllowed reports whether a formatted search hit satisfies the
+// same moderation and visibility predicate before viewer-specific read checks.
+func SearchResultAllowed(post *ms.PostFormated) bool {
+	return post != nil && approvedAndVisible(post.AuditStatus, post.Visibility)
 }
 
 // Sync indexes the snapshot page count reported by the first query. It always
@@ -59,6 +70,9 @@ func (s *Index) Sync(ctx context.Context) error {
 	}
 	defer s.lock.DelPushToSearchJob(context.WithoutCancel(ctx))
 	const pageSize = 1000
+	if err := s.deleteUnindexable(ctx, pageSize); err != nil {
+		return err
+	}
 	var total int64
 	for page := 0; ; page++ {
 		if err := ctx.Err(); err != nil {
@@ -90,6 +104,32 @@ func (s *Index) Sync(ctx context.Context) error {
 			}
 		}
 		if int64(page+1)*pageSize >= total {
+			return nil
+		}
+	}
+}
+
+// deleteUnindexable removes documents for posts that no longer satisfy the
+// moderation/visibility gate. The eligible sync query cannot see those rows.
+func (s *Index) deleteUnindexable(ctx context.Context, pageSize int) error {
+	var total int64
+	for page := 0; ; page++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		posts, count, err := s.store.ListUnindexableSearchTweets(pageSize, page*pageSize)
+		if err != nil {
+			return fmt.Errorf("list unindexable search posts at offset %d: %w", page*pageSize, err)
+		}
+		if page == 0 {
+			total = count
+		}
+		for _, post := range posts {
+			if err := s.Delete(post); err != nil {
+				return err
+			}
+		}
+		if int64(page+1)*int64(pageSize) >= total {
 			return nil
 		}
 	}

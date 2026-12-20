@@ -33,6 +33,7 @@ type TweetService interface {
 	ListIndexNewestTweets(limit, offset int) ([]*ms.Post, int64, error)
 	ListIndexHotsTweets(limit, offset int) ([]*ms.Post, int64, error)
 	ListSyncSearchTweets(limit, offset int) ([]*ms.Post, int64, error)
+	ListUnindexableSearchTweets(limit, offset int) ([]*ms.Post, int64, error)
 }
 
 // TweetManageService 推文管理服务，包括创建/删除/更新推文

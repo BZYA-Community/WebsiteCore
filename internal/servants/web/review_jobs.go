@@ -199,7 +199,7 @@ func (s *auditSrv) afterAIReview(result *core.ReviewDecision, verdict moderation
 				onCommentActionEvent(post.ID, comment.ID, _commentActionAudit)
 			}
 		}
-		s.PushPostToSearch(post)
+		s.syncCommentParentSearch(post)
 		s.notifyCommentAuditResult(task.AuthorID, task.Kind == ms.ReviewReply, post.ID, fmt.Sprintf("#%d", task.TargetID), verdict.Reason, approved)
 	case ms.ReviewCourseQuestion, ms.ReviewCourseAnswer:
 		s.notifyCommentAuditResult(task.AuthorID, task.Kind == ms.ReviewCourseAnswer, 0, fmt.Sprintf("#%d", task.TargetID), verdict.Reason, approved)

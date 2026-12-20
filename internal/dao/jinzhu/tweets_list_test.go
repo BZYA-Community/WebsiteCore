@@ -82,6 +82,7 @@ func TestTweetListTotalsExcludeSoftDeletedPosts(t *testing.T) {
 		{"newest", service.ListIndexNewestTweets, []int64{postWithActiveMetric.ID, postWithDeletedMetric.ID}},
 		{"hot", service.ListIndexHotsTweets, []int64{postWithActiveMetric.ID}},
 		{"search sync", service.ListSyncSearchTweets, []int64{postWithActiveMetric.ID, postWithDeletedMetric.ID, friendPost.ID}},
+		{"search cleanup", service.ListUnindexableSearchTweets, []int64{pendingPost.ID, privatePost.ID}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
