@@ -11,11 +11,11 @@ import (
 func TestBrowserSessionLifetime(t *testing.T) {
 	for _, tc := range []struct {
 		name, origin, cookie, path string
-		secure, remember           bool
+		remember                   bool
 	}{
-		{"session", "https://starisle.test", "__Host-starisle", "/", true, false},
-		{"persistent", "https://starisle.test", "__Host-starisle", "/", true, true},
-		{"localhost", "http://localhost:4174", "starisle-local-4174", "/v1/", false, false},
+		{"session", "https://starisle.test", "__Host-starisle", "/", false},
+		{"persistent", "https://starisle.test", "__Host-starisle", "/", true},
+		{"localhost", "http://localhost:4174", "starisle-local-4174", "/v1/", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			expires := time.Now().Add(time.Hour).Truncate(time.Second)
@@ -29,7 +29,7 @@ func TestBrowserSessionLifetime(t *testing.T) {
 				t.Fatal("expected a public tag and one cookie")
 			}
 			c := cookies[0]
-			if c.Name != tc.cookie || c.Path != tc.path || c.Domain != "" || c.Secure != tc.secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
+			if c.Name != tc.cookie || c.Path != tc.path || c.Domain != "" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
 				t.Fatal("incorrect browser session scope")
 			}
 			if tc.remember && !c.Expires.Equal(expires) || !tc.remember && (!c.Expires.IsZero() || c.MaxAge != 0) {
@@ -56,7 +56,7 @@ func TestBrowserSessionLifetime(t *testing.T) {
 			logout.Header.Set("Authorization", "Session "+tag)
 			EndBrowserSession(w, logout)
 			cleared := w.Result().Cookies()
-			if len(cleared) != 1 || cleared[0].Name != c.Name || cleared[0].Path != tc.path || cleared[0].MaxAge >= 0 {
+			if len(cleared) != 1 || cleared[0].Name != c.Name || cleared[0].Path != tc.path || cleared[0].MaxAge >= 0 || !cleared[0].Secure || !cleared[0].HttpOnly {
 				t.Fatal("logout must expire the original cookie")
 			}
 		})
