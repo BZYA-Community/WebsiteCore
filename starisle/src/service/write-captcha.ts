@@ -107,6 +107,29 @@ function loadSDK(region: string, prefix: string): Promise<Init> {
 
 const unavailable = () => notify(t('auth.verificationIsUnavailable'));
 
+// The provider appends its popup to body. A native modal makes every other
+// body child inert, regardless of z-index. Keep Vue and the draft mounted,
+// and restore only dialogs that still belong to this page on cleanup.
+function suspendDialogs() {
+  const dialogs = Array.from(
+    document.querySelectorAll<HTMLDialogElement>(
+      'dialog[data-app-dialog][open]',
+    ),
+  );
+  const app = document.getElementById('app');
+  const wasInert = app?.inert;
+  if (app) app.inert = true;
+  for (const dialog of [...dialogs].reverse()) dialog.close();
+  return () => {
+    if (app) app.inert = !!wasInert;
+    for (const dialog of dialogs) {
+      if (dialog.isConnected && !dialog.open) dialog.showModal();
+    }
+  };
+}
+
+const cancelled = () => new Error('CAPTCHA cancelled');
+
 function openPopup<T>(
   init: Init,
   scene: string,
@@ -128,8 +151,14 @@ function openPopup<T>(
     cancelButton.type = 'button';
     cancelButton.className = 'write-captcha-cancel';
     cancelButton.textContent = t('auth.cancel');
-    host.append(target, trigger, cancelButton);
+    const loading = document.createElement('div');
+    loading.className = 'write-captcha-loading';
+    loading.setAttribute('role', 'status');
+    loading.textContent = t('auth.loadingVerification');
+    const restore = suspendDialogs();
+    host.append(target, trigger, loading, cancelButton);
     document.body.append(host);
+    cancelButton.focus({ preventScroll: true });
 
     let settled = false;
     let verifying = false;
@@ -149,12 +178,9 @@ function openPopup<T>(
       } catch {
         /* SDK cleanup cannot block form recovery. */
       }
-      if (
-        focused instanceof HTMLElement &&
-        focused.isConnected &&
-        document.activeElement === document.body
-      )
-        focused.focus();
+      restore();
+      if (focused instanceof HTMLElement && focused.isConnected)
+        focused.focus({ preventScroll: true });
     };
     const finish = (complete: () => void) => {
       if (settled) return;
@@ -166,7 +192,7 @@ function openPopup<T>(
       }, 0);
     };
     const cancel = () => {
-      if (!verifying) finish(() => reject(new Error('CAPTCHA cancelled')));
+      if (!verifying) finish(() => reject(cancelled()));
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') cancel();
@@ -217,6 +243,7 @@ function openPopup<T>(
             cancel();
             return;
           }
+          loading.remove();
           armed = true;
           trigger.click();
         }, FIRST_ACTIVATION_DELAY);
@@ -319,7 +346,11 @@ export async function withWriteCaptcha<T>(
   action: Action,
   submit: (proof?: string) => Promise<T>,
 ): Promise<T> {
+  const dialog = document.activeElement?.closest<HTMLDialogElement>(
+    'dialog[data-app-dialog]',
+  );
   const config = (await getSite()).write_captcha;
+  if (dialog && (!dialog.isConnected || !dialog.open)) throw cancelled();
   if (
     !config ||
     (action === 'login' && !config.login_enabled) ||
@@ -347,6 +378,7 @@ export async function withWriteCaptcha<T>(
         throw new Error('Missing encrypted CAPTCHA scene');
       }
     }
+    if (dialog && (!dialog.isConnected || !dialog.open)) throw cancelled();
     return { init, scene: scene || '', encrypted };
   }, submit);
 }
