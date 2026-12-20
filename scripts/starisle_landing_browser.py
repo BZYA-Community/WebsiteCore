@@ -23,6 +23,12 @@ def landing_check(app):
         ),
     )
     app.go(page, "", ".showcase.guided")
+    assert page.locator(".landing").evaluate(
+        "el => getComputedStyle(el).animationName === 'none'"
+    )
+    assert page.locator(".sky-text h1").evaluate(
+        "el => getComputedStyle(el).opacity === '1'"
+    )
     stage = page.locator(".showcase")
     height = stage.evaluate("el => el.offsetHeight")
     for i in range(8):
@@ -34,6 +40,15 @@ def landing_check(app):
         assert page.locator(".first-line span").evaluate_all(
             "spans => spans.every(el => getComputedStyle(el).opacity === '1')"
         )
+    page.set_viewport_size({"width": 1158, "height": 848})
+    page.locator(".pause-sky").click()
+    for language in ("en", "zh-CN"):
+        page.locator(".visitor-actions button.action").click()
+        expect(page.locator("html")).to_have_attribute("lang", language)
+        assert page.locator(".first-line span").evaluate_all(
+            "spans => spans.length > 0 && spans.every(el => getComputedStyle(el).opacity === '1')"
+        )
+    page.locator(".pause-sky").click()
     page.evaluate("""() => {
         window.overlap = false;
         window.scenes = [];

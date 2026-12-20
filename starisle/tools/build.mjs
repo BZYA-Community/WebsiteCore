@@ -153,6 +153,9 @@ write(
     .map(([name, license]) => name + '\n\n' + license.trim() + '\n')
     .join('\n------------------------------\n\n'),
 );
+// Exported from src/brand/brand-mark.vue using the public header colours.
+for (const icon of ['favicon.ico', 'apple-touch-icon.png'])
+  write(join(folder, icon), readFileSync(join(root, 'art', icon)));
 const html = read('index.html').replaceAll('./dist/app.', './app.');
 write(
   folder + '/index.html',

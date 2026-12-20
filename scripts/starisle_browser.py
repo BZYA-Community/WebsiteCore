@@ -18,6 +18,8 @@ STATIC = {
     "/": ("index.html", "text/html; charset=UTF-8"),
     "/app.js": ("app.js", "application/javascript; charset=UTF-8"),
     "/app.css": ("app.css", "text/css; charset=UTF-8"),
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
 }
 
 

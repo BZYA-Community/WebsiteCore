@@ -16,7 +16,7 @@ yarn typecheck
 yarn build
 ```
 
-`service-dist/` 包含 `index.html`、`app.js`、`app.css` 和 `NOTICES.txt`。构建不读取生产数据或凭证。请通过同源的 WebsiteCore 服务打开，保留 `/v1/` 和受保护的媒体路由。仓库不包含本机数据、专用配置、测试课件或构建产物。要将星屿嵌入服务，请在仓库根目录运行 `go build -tags 'embed migration starisle' -o paopao-starisle .`。
+`service-dist/` 包含 `index.html`、`app.js`、`app.css`、`favicon.ico`、`apple-touch-icon.png` 和 `NOTICES.txt`。构建不读取生产数据或凭证。请通过同源的 WebsiteCore 服务打开，保留 `/v1/` 和受保护的媒体路由。仓库不包含本机数据、专用配置、测试课件或构建产物。要将星屿嵌入服务，请在仓库根目录运行 `go build -tags 'embed migration starisle' -o paopao-starisle .`。
 
 ## 账号
 
