@@ -102,7 +102,9 @@ func (l *memoryLock) DelPushToSearchJob(ctx context.Context) error {
 	return nil
 }
 
-func post(id int64) *ms.Post { return &ms.Post{Model: &ms.Model{ID: id}, UserID: 1} }
+func post(id int64) *ms.Post {
+	return &ms.Post{Model: &ms.Model{ID: id}, UserID: 1, AuditStatus: ms.PostAuditApproved, Visibility: ms.PostVisitPublic}
+}
 func TestSingleAndFullSyncHaveIdenticalTextProjection(t *testing.T) {
 	store := &memoryStore{posts: []*ms.Post{post(1)}, contents: []*ms.PostContent{
 		{Model: &ms.Model{ID: 1}, PostID: 1, Content: "title", Type: ms.ContentTypeTitle},
@@ -173,6 +175,81 @@ func TestSyncReturnsFailuresAndReleasesAcquiredLock(t *testing.T) {
 				t.Fatal("failure retained lock")
 			}
 		})
+	}
+}
+
+func TestPutRemovesUnindexablePostsInsteadOfWriting(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		audit      ms.PostAuditT
+		visibility ms.PostVisibleT
+	}{
+		{"pending public", ms.PostAuditPending, ms.PostVisitPublic},
+		{"rejected public", ms.PostAuditRejected, ms.PostVisitPublic},
+		{"approved private", ms.PostAuditApproved, ms.PostVisitPrivate},
+		{"approved hidden", ms.PostAuditApproved, ms.PostVisibleT(40)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := post(42)
+			item.AuditStatus = tc.audit
+			item.Visibility = tc.visibility
+			store := &memoryStore{contents: []*ms.PostContent{
+				{Model: &ms.Model{ID: 1}, PostID: 42, Content: "UNREVIEWED PENDING BODY", Type: ms.ContentTypeText},
+			}}
+			writer := &memoryWriter{}
+			index := searchindex.New(store, writer, nil)
+			if err := index.Put(item); err != nil {
+				t.Fatal(err)
+			}
+			if len(writer.docs) != 0 {
+				t.Fatalf("unindexable post was written: %+v", writer.docs)
+			}
+			if !reflect.DeepEqual(writer.deleted, []string{"42"}) {
+				t.Fatalf("stale document was not removed: %v", writer.deleted)
+			}
+		})
+	}
+}
+
+func TestPutAllowsApprovedVisiblePostsAndIgnoresNil(t *testing.T) {
+	for _, visibility := range []ms.PostVisibleT{ms.PostVisitFriend, ms.PostVisitFollowing, ms.PostVisitPublic} {
+		item := post(7)
+		item.Visibility = visibility
+		store := &memoryStore{contents: []*ms.PostContent{
+			{Model: &ms.Model{ID: 1}, PostID: 7, Content: "visible body", Type: ms.ContentTypeText},
+		}}
+		writer := &memoryWriter{}
+		index := searchindex.New(store, writer, nil)
+		if err := index.Put(item); err != nil {
+			t.Fatal(err)
+		}
+		if len(writer.docs) != 1 || writer.docs[0].Post.ID != 7 || len(writer.deleted) != 0 {
+			t.Fatalf("visibility %d: docs=%+v deleted=%v", visibility, writer.docs, writer.deleted)
+		}
+	}
+	writer := &memoryWriter{}
+	index := searchindex.New(&memoryStore{}, writer, nil)
+	if err := index.Put(nil); err != nil || len(writer.docs) != 0 || len(writer.deleted) != 0 {
+		t.Fatalf("nil put: err=%v docs=%v deleted=%v", err, writer.docs, writer.deleted)
+	}
+}
+
+func TestSyncDeletesUnindexablePosts(t *testing.T) {
+	pending := post(2)
+	pending.AuditStatus = ms.PostAuditPending
+	private := post(3)
+	private.Visibility = ms.PostVisitPrivate
+	store := &memoryStore{posts: []*ms.Post{post(1), pending, private}}
+	writer := &memoryWriter{}
+	index := searchindex.New(store, writer, &memoryLock{})
+	if err := index.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.docs) != 1 || writer.docs[0].Post.ID != 1 {
+		t.Fatalf("sync wrote unindexable posts: %+v", writer.docs)
+	}
+	if !reflect.DeepEqual(writer.deleted, []string{"2", "3"}) {
+		t.Fatalf("sync did not delete unindexable posts: %v", writer.deleted)
 	}
 }
 

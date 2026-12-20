@@ -32,6 +32,7 @@ type postInfo struct {
 	CollectionCount int64             `json:"collection_count"`
 	UpvoteCount     int64             `json:"upvote_count"`
 	Visibility      core.PostVisibleT `json:"visibility"`
+	AuditStatus     ms.PostAuditT     `json:"audit_status"`
 	IsTop           int               `json:"is_top"`
 	IsEssence       int               `json:"is_essence"`
 	IsLock          int               `json:"is_lock"`
@@ -139,23 +140,26 @@ func (s *meiliTweetSearchServant) queryAny(user *ms.User, offset, limit int) (*c
 }
 
 func (s *meiliTweetSearchServant) filterList(user *ms.User) string {
+	approved := fmt.Sprintf("audit_status=%d", ms.PostAuditApproved)
 	if user != nil && !user.HasPermission("post.view") {
-		return "visibility=-1"
+		return fmt.Sprintf("%s AND visibility=-1", approved)
 	}
 	if user == nil {
-		return s.publicFilter
+		return fmt.Sprintf("%s AND %s", approved, s.publicFilter)
 	}
 
 	if user.HasPermission("content.view_private") {
-		return ""
+		return approved
 	}
 
 	// 好友功能已移除: 好友可见与私密同口径(仅作者本人可见)
-	return fmt.Sprintf("%s OR ((visibility=%d OR visibility=%d) AND user_id=%d)", s.publicFilter, core.PostVisitPrivate, core.PostVisitFriend, user.ID)
+	return fmt.Sprintf("%s AND (%s OR ((visibility=%d OR visibility=%d) AND user_id=%d))",
+		approved, s.publicFilter, core.PostVisitPrivate, core.PostVisitFriend, user.ID)
 }
 
 func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*core.QueryResp, error) {
 	posts := make([]*ms.PostFormated, 0, len(resp.Hits))
+	skipped := int64(0)
 	for _, hit := range resp.Hits {
 		raw, err := json.Marshal(hit)
 		if err != nil {
@@ -164,6 +168,13 @@ func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*
 		p := &postInfo{}
 		if err = json.Unmarshal(raw, p); err != nil {
 			return nil, err
+		}
+		// The filtered query normally excludes non-approved documents; also
+		// enforce the moderation predicate on the hit itself so stale or
+		// legacy documents can never be returned.
+		if p.AuditStatus != ms.PostAuditApproved {
+			skipped++
+			continue
 		}
 		tags := make(map[string]int8, len(p.Tags))
 		for _, tag := range p.Tags {
@@ -186,14 +197,16 @@ func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*
 			ModifiedOn:      p.ModifiedOn,
 			IPLoc:           p.IPLoc,
 			Tags:            tags,
-			// 索引仅收录已过审帖子(待审不入索引/过审推入/拒绝移除)，命中结果必然已过审；
-			// 不落库字段，显式置为已过审避免零值0被前端误标为待审核
-			AuditStatus: ms.PostAuditApproved,
+			AuditStatus:     ms.PostAuditApproved,
 		})
+	}
+	total := resp.EstimatedTotalHits - skipped
+	if total < 0 {
+		total = 0
 	}
 	return &core.QueryResp{
 		Items: posts,
-		Total: resp.EstimatedTotalHits,
+		Total: total,
 	}, nil
 }
 
@@ -207,6 +220,7 @@ func (s *meiliTweetSearchServant) toDocs(data []core.TsDocItem) []map[string]any
 			"collection_count":  d.Post.CollectionCount,
 			"upvote_count":      d.Post.UpvoteCount,
 			"visibility":        d.Post.Visibility,
+			"audit_status":      d.Post.AuditStatus,
 			"is_top":            d.Post.IsTop,
 			"is_essence":        d.Post.IsEssence,
 			"content":           d.Content,

@@ -13,35 +13,62 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+func meiliSettings() *meilisearch.Settings {
+	return &meilisearch.Settings{
+		SearchableAttributes: []string{"content", "tags"},
+		SortableAttributes:   []string{"is_top", "latest_replied_on"},
+		FilterableAttributes: []string{"tags", "visibility", "user_id", "audit_status"},
+	}
+}
+
+func hasAttributes(current, expected []string) bool {
+	present := make(map[string]bool, len(current))
+	for _, attribute := range current {
+		present[attribute] = true
+	}
+	for _, attribute := range expected {
+		if !present[attribute] {
+			return false
+		}
+	}
+	return true
+}
+
 func NewMeiliTweetSearchService() (core.TweetSearchService, core.VersionInfo) {
 	s := conf.MeiliSetting
 	client := meilisearch.NewClient(meilisearch.ClientConfig{
 		Host:   s.Endpoint(),
 		APIKey: s.ApiKey,
 	})
+	index := client.Index(s.Index)
+	settings := meiliSettings()
 
-	if _, err := client.Index(s.Index).FetchInfo(); err != nil {
+	if _, err := index.FetchInfo(); err != nil {
 		logrus.Debugf("create meili index because fetch index info error: %v", err)
 		if _, err := client.CreateIndex(&meilisearch.IndexConfig{
 			Uid:        s.Index,
 			PrimaryKey: "id",
 		}); err == nil {
-			settings := meilisearch.Settings{
-				SearchableAttributes: []string{"content", "tags"},
-				SortableAttributes:   []string{"is_top", "latest_replied_on"},
-				FilterableAttributes: []string{"tags", "visibility", "user_id"},
-			}
-			if _, err = client.Index(s.Index).UpdateSettings(&settings); err != nil {
+			if _, err = index.UpdateSettings(settings); err != nil {
 				logrus.Errorf("update meili settings error: %s", err)
 			}
 		} else {
 			logrus.Errorf("create meili index error: %s", err)
 		}
+	} else if current, err := index.GetSettings(); err != nil {
+		logrus.Errorf("get meili settings error: %s", err)
+	} else if !hasAttributes(current.FilterableAttributes, settings.FilterableAttributes) ||
+		!hasAttributes(current.SearchableAttributes, settings.SearchableAttributes) ||
+		!hasAttributes(current.SortableAttributes, settings.SortableAttributes) {
+		// Upgrade indexes created before audit_status became a filterable attribute.
+		if _, err = index.UpdateSettings(settings); err != nil {
+			logrus.Errorf("update meili settings error: %s", err)
+		}
 	}
 
 	mts := &meiliTweetSearchServant{
 		client:       client,
-		index:        client.Index(s.Index),
+		index:        index,
 		publicFilter: fmt.Sprintf("visibility=%d", core.PostVisitPublic),
 		topicSearch:  &sqlTweetSearchServant{db: conf.MustGormDB()},
 	}

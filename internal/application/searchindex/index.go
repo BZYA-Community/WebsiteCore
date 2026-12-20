@@ -40,6 +40,13 @@ func New(store Store, writer Writer, lock Lock) *Index {
 	return &Index{store: store, writer: writer, lock: lock}
 }
 
+// Indexable reports whether a post satisfies the moderation and visibility
+// predicate shared by the search index. Private, hidden, pending and rejected
+// posts must never be written to or returned from search.
+func Indexable(post *ms.Post) bool {
+	return post != nil && post.AuditStatus == ms.PostAuditApproved && post.Visibility >= ms.PostVisitFriend
+}
+
 // Sync indexes the snapshot page count reported by the first query. It always
 // releases an acquired lock, and returns failures without retrying indefinitely.
 // Successful writes mean acceptance by the writer (which may itself be queued).
@@ -72,6 +79,12 @@ func (s *Index) Sync(ctx context.Context) error {
 			return fmt.Errorf("merge search posts: got %d views for %d posts", len(formatted), len(posts))
 		}
 		for i, post := range posts {
+			if !Indexable(post) {
+				if err := s.Delete(post); err != nil {
+					return err
+				}
+				continue
+			}
 			if err := s.write(post, formatted[i].Contents); err != nil {
 				return err
 			}
@@ -82,8 +95,16 @@ func (s *Index) Sync(ctx context.Context) error {
 	}
 }
 
-// Put uses the same text projection as a full sync.
+// Put uses the same text projection as a full sync. A post that is not
+// eligible for search is removed instead of written, so every caller shares
+// the moderation gate.
 func (s *Index) Put(post *ms.Post) error {
+	if post == nil {
+		return nil
+	}
+	if !Indexable(post) {
+		return s.Delete(post)
+	}
 	contents, err := s.store.GetPostContentsByIDs([]int64{post.ID})
 	if err != nil {
 		return fmt.Errorf("get search post contents: %w", err)
