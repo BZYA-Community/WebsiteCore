@@ -21,7 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Bridge:
-    def __init__(self, binary, contact_mode="", github=False, auth=False):
+    def __init__(
+        self, binary, contact_mode="", github=False, auth=False, identity_owner=False
+    ):
         self.password = "Q9" + secrets.token_hex(6)
         timeout = "8m"
         self.proc = subprocess.Popen(
@@ -39,6 +41,7 @@ class Bridge:
                 "STARISLE_SMOKE_CONTACT": contact_mode,
                 "STARISLE_SMOKE_GITHUB": "1" if github else "",
                 "STARISLE_SMOKE_AUTH": "1" if auth else "",
+                "STARISLE_SMOKE_IDENTITY_OWNER": "1" if identity_owner else "",
                 "STARISLE_SMOKE_PASSWORD": self.password,
                 # Never inherit persistence in automated checks.
                 "STARISLE_LOOPBACK": "",
@@ -75,13 +78,13 @@ class Bridge:
         result["body"] = base64.b64decode(result["body"] or "")
         return result
 
-    def call(self, user, path, payload=None, *, denied=False):
+    def call(self, user, path, payload=None, *, denied=False, method=None):
         headers = {"Content-Type": "application/json"}
         if user:
             headers["Authorization"] = "Bearer " + self.tokens[user]
         response = self.request(
             "/v1/" + path,
-            "POST" if payload is not None else "GET",
+            method or ("POST" if payload is not None else "GET"),
             headers,
             json.dumps(payload).encode() if payload is not None else b"",
         )
@@ -129,7 +132,7 @@ class Bridge:
 
 
 @contextmanager
-def service(contact_mode="", *, github=False, auth=False):
+def service(contact_mode="", *, github=False, auth=False, identity_owner=False):
     with tempfile.TemporaryDirectory(prefix="websitecore-smoke-") as tmp:
         binary = os.environ.get("STARISLE_SMOKE_BINARY")
         if not binary:
@@ -139,7 +142,13 @@ def service(contact_mode="", *, github=False, auth=False):
                 cwd=ROOT,
                 check=True,
             )
-        bridge = Bridge(binary, contact_mode, github=github, auth=auth)
+        bridge = Bridge(
+            binary,
+            contact_mode,
+            github=github,
+            auth=auth,
+            identity_owner=identity_owner,
+        )
         try:
             yield bridge
         finally:
@@ -1142,6 +1151,29 @@ def main():
             print(
                 f"PASS: {b.requests} notification requests, {len(app.shots)} page checks"
             )
+
+        from starisle_publishing_browser import (
+            author_delete_check,
+            captcha_modal_check,
+            group_owner_check,
+        )
+
+        with (
+            service(identity_owner=True) as b,
+            chromium(b, args.web_dir, args.artifacts) as app,
+        ):
+            group_owner_check(app)
+            print(
+                f"PASS: {b.requests} exclusive policy requests, {len(app.shots)} page checks"
+            )
+        with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
+            author_delete_check(b, app)
+            print(
+                f"PASS: {b.requests} withdrawal requests, {len(app.shots)} page checks"
+            )
+        with service() as b, chromium(b, args.web_dir, args.artifacts) as app:
+            captcha_modal_check(app)
+            print("PASS: popup visible over the composer, cancel, error and retry")
 
 
 if __name__ == "__main__":
