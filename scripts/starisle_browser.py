@@ -821,8 +821,9 @@ def browser_smoke(b, root, output):
         reader.set_viewport_size({"width": 1158, "height": 901})
         profile_check(app, writer, reader, observer, reviewer)
         manager = app.login("groupadmin")
-        app.go(manager, "members/101", ".profile a[href*='settings?access=']")
-        manager.locator(".profile a[href*='settings?access=']").click()
+        member_link = ".profile a[href*='manage?tab=access&access=101']"
+        app.go(manager, "members/101", member_link)
+        manager.locator(member_link).click()
         expect(manager.locator(".access-info")).to_contain_text("writer")
         expect(manager.locator(".access-info .effective")).to_contain_text("投稿专栏")
         app.shot(manager, "access")

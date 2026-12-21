@@ -23,6 +23,7 @@
   "confirm": "确认处理",
   "confirmApproval": "确认通过",
   "confirmRejection": "确认拒绝并发送建议",
+  "deleteOwnWarning": "确定删除你发布的内容吗？下方的回复也会一并删除，此操作无法撤销。",
   "confirmRemoval": "确认删除",
   "confirmThatYouHaveReviewedEntireSubmission": "确认已核对本次提交的全部内容。",
   "content": "内容",

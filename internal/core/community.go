@@ -83,6 +83,7 @@ type CommunityPointLine struct {
 }
 
 type SubmissionSummary struct {
+	PostID      int64  `json:"post_id,omitempty"`
 	Manual      bool   `json:"manual,omitempty"`
 	Feedback    string `json:"feedback,omitempty"`
 	ID          int64  `json:"id"`

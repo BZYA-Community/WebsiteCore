@@ -146,7 +146,7 @@ async function follow() {
             </button>
             <ItemLike v-if="discussion" :item="discussion" />
             <ItemShare v-if="discussion" :item="discussion" />
-<ReportActions v-if="remote?.record.value" :kind="remote.record.value.kind" :target="remote.record.value.id" :author="remote.record.value.author_id" back="/projects"/>
+<ReportActions v-if="remote?.record.value" :kind="remote.record.value.kind" :target="remote.record.value.id" :post-id="remote.record.value.post_id" :author="remote.record.value.author_id" back="/projects"/>
           </div>
         </div>
         <RichText v-if="item.body" :body="item.body" :assets="item.assets" />

@@ -54,6 +54,7 @@ export type Info = {
 };
 export type PublicProfile = { person: Person; handle: string; data: Info };
 type Submission = {
+  post_id?: number;
   manual?: boolean;
   feedback?: string;
   id: number;

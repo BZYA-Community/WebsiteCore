@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ReportActions from '../service/ReportActions.vue';
+import { commentType } from '../service/reporting';
 import { computed, ref } from 'vue';
 import { blocked, feedback } from '../service/feedback';
 import ItemShare from './ItemShare.vue';
@@ -17,7 +18,11 @@ import manifest from '../data/assets.json';
 import { memberPath } from '../data/profile';
 import Badge from './Badge.vue';
 const props = defineProps<{ item: FeedItem; dated?: boolean }>();
-const emit = defineEmits<{ open: [comments: boolean]; tag: [name: string] }>();
+const emit = defineEmits<{
+  open: [comments: boolean];
+  tag: [name: string];
+  removed: [];
+}>();
 const related = computed(
   () =>
     props.item.linked ||
@@ -87,6 +92,10 @@ const text = computed(() => {
   return { title: '', body: full };
 });
 const removed = ref(false);
+function onRemoved() {
+  removed.value = true;
+  emit('removed');
+}
 const topic = computed(() => props.item.tags[0] || '');
 const label = computed(() => text.value.title || text.value.body.slice(0, 70));
 const isResource = computed(() =>
@@ -100,7 +109,16 @@ const isResource = computed(() =>
         <div class="post-genre">
           <span :class="{ returned: item.ownerCopy.audit_status === 2 }"
             ><Icon :name="item.ownerCopy.audit_status === 0 ? 'clock' : 'info'" />{{ item.label }}</span
-          ><time>{{ date }}</time>
+          ><div class="row">
+            <time>{{ date }}</time>
+            <ReportActions
+              kind="post"
+              :target="item.ownerCopy.id"
+              :author="item.person.id"
+              compact
+              @removed="onRemoved"
+            />
+          </div>
         </div>
         <p>{{ item.body || t('common.post') }}</p>
         <small class="muted">{{
@@ -123,7 +141,17 @@ const isResource = computed(() =>
                   ? t('home.repliedTo') + item.activity.replyTo
                   : t('home.myComment')
             }}</span
-          ><time>{{ date }}</time>
+          ><div class="row">
+            <time>{{ date }}</time>
+            <ReportActions
+              v-if="item.response"
+              :kind="commentType(item.response.kind, item.response.reply)"
+              :target="item.response.comment_id"
+              :author="item.person.id"
+              compact
+              @removed="onRemoved"
+            />
+          </div>
         </div>
         <button class="post-text" @click="emit('open', true)">
           <span class="clamp">{{ item.body }}</span>
@@ -212,7 +240,7 @@ const isResource = computed(() =>
           <Icon v-else name="arrow-up-right" />
         </div>
         <div v-if="options && item.remote" class="post-options">
-<ReportActions :kind="item.remote.kind" :target="item.remote.id" :author="item.remote.author_id" @removed="removed=true" />
+<ReportActions :kind="item.remote.kind" :target="item.remote.id" :post-id="item.remote.post_id" :author="item.remote.author_id" @removed="onRemoved" />
           <button
             class="reaction card-save"
             :aria-pressed="item.remote.saved"
@@ -381,6 +409,10 @@ const isResource = computed(() =>
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 8px;
+}
+.activity-card .post-genre > .row {
+  margin-left: auto;
+  gap: 5px;
 }
 .post-genre time {
   margin-left: auto;

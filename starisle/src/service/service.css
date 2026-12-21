@@ -69,21 +69,6 @@
   gap: 8px;
   align-items: center;
 }
-.core-panel {
-  padding: 24px 0;
-  border-top: 1px solid var(--edge);
-}
-.core-panel h2 {
-  font-size: 17px;
-  margin-bottom: 8px;
-}
-.core-panel summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.core-panel summary + * {
-  margin-top: 16px;
-}
 .feed-utility a:hover {
   color: var(--link);
   text-decoration: underline;

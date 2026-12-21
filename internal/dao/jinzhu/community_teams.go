@@ -301,7 +301,7 @@ func (s *communitySrv) FindCollaborators(ctx context.Context, actor *ms.User, sc
 		where += " AND lower(u.username)=lower(?)"
 		args = append(args, query)
 	} else {
-		where += " AND " + staffContactSQL
+		where += " AND " + staffContactSQL()
 		if query != "" {
 			where += " AND (strpos(lower(u.username),lower(?))>0 OR strpos(lower(u.nickname),lower(?))>0)"
 			args = append(args, query, query)

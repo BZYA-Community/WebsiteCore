@@ -68,7 +68,7 @@ watchPostEffect(() => {
     <header class="page-head">
       <h1>{{ t('common.manage') }}</h1>
       <router-link class="row managed-identity" to="/settings?tab=account"
-        ><Icon name="shield-check" />{{ identity.user?.is_operator ? t('identity.operator') : me.name
+        ><Icon name="shield-check" />{{ identity.identity_owner ? t('identity.accessOwner') : identity.user?.is_operator ? t('identity.operator') : me.name
         }}<Icon name="caret-right"
       /></router-link>
     </header>
@@ -126,7 +126,7 @@ watchPostEffect(() => {
       </div>
       <LabelManager v-else-if="tab === 'labels'" />
       <PolicyGroups v-else-if="tab === 'groups'" />
-      <Access v-else-if="tab === 'access'" />
+      <Access v-else-if="tab === 'access'" :key="[route.query.group, route.query.access].join(':')" />
       <RewardCatalog v-else-if="tab === 'rewards'" manage />
     </div>
   </section>

@@ -214,6 +214,7 @@ ai_moderation:
 ops_sql:
   dsn: ""
 Operator:
+  IdentityOwnerID: 0              # 非零时仅指定账号管理权限组、成员授权和身份标，运维账号独立配置
   Username: kiana                 # 运维账号名
   Password: ""                    # 运维账号密码(6-16位)，账号不存在时创建；已存在且与配置不一致时重置
 

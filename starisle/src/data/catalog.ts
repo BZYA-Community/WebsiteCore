@@ -12,7 +12,7 @@ export type BadgeStyle = {
   hidden?: boolean;
 };
 export type Person = {
-  contactRole?: 'admin' | 'teacher';
+  contactRole?: 'admin' | 'teacher' | 'contact';
   id: number;
   badge: string;
   name: string;
@@ -128,7 +128,7 @@ type RawPerson = {
   badge?: string;
   badge_style?: BadgeStyle;
   identity?: string;
-  community_role?: 'admin' | 'teacher';
+  community_role?: 'admin' | 'teacher' | 'contact';
   is_admin?: boolean;
   is_operator?: boolean;
   is_teacher?: boolean;

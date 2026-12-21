@@ -1,6 +1,11 @@
 package conf
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/spf13/viper"
+)
 
 func TestProjectsEnabled(t *testing.T) {
 	previous := ProjectSetting
@@ -129,5 +134,25 @@ func TestAccountVerificationDevSkipCode(t *testing.T) {
 	AppSetting = nil
 	if ContactVerificationDevBypass() || VerificationAvailable() {
 		t.Fatal("bypass active without a run mode")
+	}
+}
+
+func TestIdentityOwnerConfiguration(t *testing.T) {
+	previous := OperatorSetting
+	t.Cleanup(func() { OperatorSetting = previous })
+	OperatorSetting = nil
+	if IdentityOwnerID() != 0 {
+		t.Fatal("missing configuration must preserve the legacy policy")
+	}
+	v := viper.New()
+	v.SetConfigType("yaml")
+	if err := v.ReadConfig(strings.NewReader("Operator:\n  Username: operator\n  IdentityOwnerID: 104\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.UnmarshalKey("Operator", &OperatorSetting); err != nil {
+		t.Fatal(err)
+	}
+	if IdentityOwnerID() != 104 || OperatorSetting.Username != "operator" {
+		t.Fatal("failed to parse a policy owner separately from the operator")
 	}
 }

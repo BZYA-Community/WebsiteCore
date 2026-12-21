@@ -390,8 +390,8 @@ function logout() {
         </div>
         <GitHubAccount v-if="connected && !identity.oauth_phone_pending" @password="hasPassword = $event" />
         <Passkeys v-if="connected && hasPassword && !identity.oauth_phone_pending" />
+        <Access v-if="connected && !identity.oauth_phone_pending" class="setting-row" :key="String(route.query.access || '')" />
         <div class="setting-row">
-          <Access v-if="connected && !identity.oauth_phone_pending" :key="String(route.query.access || '')" />
           <h2>{{ t('common.termsAndSafety') }}</h2>
           <p v-if="account.consent" class="muted">
             {{ t('settingsPage.lastAccepted')

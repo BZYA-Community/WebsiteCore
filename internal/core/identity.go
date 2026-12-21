@@ -15,11 +15,18 @@ type ManagedAccess struct {
 	Editable      bool                `json:"editable"`
 }
 
+// GroupBadgeChange is optional. A nil Next restores the role default.
+// The expected value guards against concurrent edits in the badge-only form.
+type GroupBadgeChange struct {
+	Expected *ms.GroupBadge
+	Next     *ms.GroupBadge
+}
+
 type IdentityService interface {
 	LoadUserIdentities(users ...*ms.User) error
 	ListIdentityGroups() ([]*ms.IdentityGroup, error)
 	SaveGroupBadge(actor *ms.User, target int64, operator bool, expected, badge *ms.GroupBadge) (*ms.IdentityGroup, error)
-	SaveIdentityGroup(actor *ms.User, group *ms.IdentityGroup) (*ms.IdentityGroup, error)
+	SaveIdentityGroup(actor *ms.User, group *ms.IdentityGroup, badge *GroupBadgeChange) (*ms.IdentityGroup, error)
 	DeleteIdentityGroup(actor *ms.User, id int64) error
 	SetUserIdentityGroups(actor *ms.User, userID int64, groupIDs []int64) error
 	SetUsersIdentityGroups(actor *ms.User, userIDs, groupIDs []int64) error

@@ -6,6 +6,8 @@ import { useWorkspaceStore } from './workspace';
 
 export type PublicUser = NonNullable<Parameters<typeof user>[0]>;
 export type Identity = {
+  identity_owner?: boolean;
+  can_manage_badges?: boolean;
   operations?: boolean;
   needs_contact_verification?: boolean;
   oauth_phone_pending?: boolean;

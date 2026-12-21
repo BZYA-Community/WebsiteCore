@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReportActions from '../service/ReportActions.vue';
 import { allowedPeer, chatPath } from '../data/collaboration';
 import { connected } from '../service/env';
 import { canOpenChat } from '../data/collaboration';
@@ -143,7 +144,7 @@ const certificates = computed(() =>
       <router-link
         v-else-if="remote && (can('identity.manage') || can('user.manage'))"
         class="text-link"
-        :to="'/settings?access=' + route.params.id"
+        :to="'/manage?tab=access&access=' + route.params.id"
         ><Icon name="shield-check" />{{ t('user.inspectAccess') }}</router-link
       >
       <router-link v-else to="/home" class="text-link"
@@ -339,6 +340,7 @@ const certificates = computed(() =>
                   >{{ t('user.publicVersion') }} <Icon name="arrow-up-right"
                 /></router-link>
               </div>
+              <div class="row">
               <span
                 class="core-kind"
                 :class="{ approved: s.audit_status === 1, returned: s.audit_status === 2 }"
@@ -351,6 +353,14 @@ const certificates = computed(() =>
                   ][s.audit_status]
                 }}</span
               >
+              <ReportActions
+                :kind="s.kind"
+                :target="s.id"
+                :post-id="s.post_id"
+                :author="me.id"
+                @removed="remote.load()"
+              />
+              </div>
             </div>
             <div v-if="!remote.busy && !remote.submissions.length" class="core-empty">
               {{ t('user.noSubmissions') }}

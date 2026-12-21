@@ -242,8 +242,18 @@ type AuditConf struct {
 // OperatorConf 默认运维账号配置: 账号不存在时按配置创建，
 // 存在时密码以配置为准(不一致则重置)；该段缺省或留空则不干预
 type OperatorConf struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	// Optional immutable account ID. When set, group and badge administration
+	// belongs exclusively to this account, independently of site operations.
+	IdentityOwnerID int64  `json:"identity_owner_id"`
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+}
+
+func IdentityOwnerID() int64 {
+	if OperatorSetting == nil {
+		return 0
+	}
+	return OperatorSetting.IdentityOwnerID
 }
 
 type WebProfileConf struct {
