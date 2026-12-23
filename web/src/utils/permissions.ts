@@ -4,6 +4,8 @@ export interface PermissionSubject {
 }
 
 export function hasPermission(subject: PermissionSubject, permission: string): boolean {
+  // The effective list can reserve group administration for a separate account.
+  if (permission === 'identity.manage' && subject.permissions) return subject.permissions.includes(permission);
   return subject.is_operator === true || subject.permissions?.includes(permission) === true;
 }
 

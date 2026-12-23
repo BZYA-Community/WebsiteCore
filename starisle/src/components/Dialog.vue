@@ -8,7 +8,7 @@ onMounted(() => box.value?.showModal());
 onBeforeUnmount(() => box.value?.close());
 </script>
 <template>
-  <dialog ref="box" :aria-label="title" @cancel.prevent="emit('close')" @click.self="emit('close')">
+  <dialog ref="box" data-app-dialog :aria-label="title" @cancel.prevent="emit('close')" @click.self="emit('close')">
     <div class="dialog-body">
       <header class="spread">
         <h2>{{ title }}</h2>

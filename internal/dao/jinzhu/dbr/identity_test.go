@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 )
 
 func TestUserPermissionsFailClosed(t *testing.T) {
@@ -40,5 +41,33 @@ func TestUserPermissionsFailClosed(t *testing.T) {
 	}
 	if len(u.PermissionList()) != len(authz.All()) {
 		t.Fatal("operator must resolve the known catalog")
+	}
+}
+
+func TestExclusiveIdentityOwner(t *testing.T) {
+	previous := conf.OperatorSetting
+	t.Cleanup(func() { conf.OperatorSetting = previous })
+	op := &User{Model: &Model{ID: 42}, Status: UserStatusNormal, IsOperator: true}
+	delegate := &User{Model: &Model{ID: 43}, Status: UserStatusNormal, Permissions: []string{authz.IdentityManage}}
+	owner := &User{Model: &Model{ID: 44}, Status: UserStatusNormal}
+	conf.OperatorSetting = &conf.OperatorConf{}
+	if !op.CanManageBadges() || !delegate.HasPermission(authz.IdentityManage) || delegate.CanManageBadges() {
+		t.Fatal("unconfigured mode should preserve the existing delegation policy")
+	}
+	conf.OperatorSetting.IdentityOwnerID = owner.ID
+	if !op.HasPermission(authz.SiteManage) || owner.HasPermission(authz.SiteManage) || owner.HasPermission(authz.UserManage) {
+		t.Fatal("policy ownership must stay independent of site and account administration")
+	}
+	if !owner.CanManageBadges() || !owner.HasPermission(authz.IdentityManage) {
+		t.Fatal("configured owner cannot manage policy")
+	}
+	for _, u := range []*User{nil, op, delegate,
+		{Model: &Model{ID: owner.ID}, Status: UserStatusClosed},
+		{Model: &Model{ID: owner.ID, IsDel: 1}, Status: UserStatusNormal},
+		{Model: &Model{ID: owner.ID}, Status: UserStatusNormal, OAuthSignup: true},
+	} {
+		if u.IsIdentityOwner() || u.CanManageBadges() || u.HasPermission(authz.IdentityManage) {
+			t.Fatal("non-owner or inactive account granted policy rights")
+		}
 	}
 }

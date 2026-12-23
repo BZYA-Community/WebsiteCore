@@ -77,6 +77,8 @@ export class ApiError extends Error {
 }
 export function problem(e: unknown) {
   if (e instanceof ApiError) return e.message;
+  if (e instanceof Error && e.message === 'CAPTCHA cancelled')
+    return t('auth.verificationCancelled');
   if (e instanceof Error && e.name === 'AbortError')
     return t('common.requestTimedOutTryAgain');
   return t('common.cannotReachCommunityTryAgainLater');

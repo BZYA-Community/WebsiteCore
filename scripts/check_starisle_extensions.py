@@ -506,6 +506,254 @@ def custom_badges(b):
     )
 
 
+def exclusive_owner(b):
+    """The policy owner delegates permissions without inheriting them or site operations."""
+    call = b.call
+    owner = (
+        "teacher"  # This fixture sets the configured ID to 103, independently of roles.
+    )
+    groups = "admin/identity/groups"
+    access = "admin/identity/access?user_id="
+    assign = "admin/user/identity"
+    badge = "admin/identity/badge"
+    others = (
+        "operator",
+        "groupadmin",
+        "admin",
+        "memberadmin",
+        "siteadmin",
+        "reader",
+        "reviewer",
+    )
+    for name in (owner, "visitor", *others):
+        b.login(name)
+    me = call(owner, "identity")
+    assert me["identity_owner"] and me["can_manage_badges"]
+    assert "identity.manage" in me["permissions"]
+    assert not {"user.manage", "site.manage", "content.review"} & set(me["permissions"])
+    assert "site.manage" in call("operator", "identity")["permissions"]
+    assert not call("operator", access + "102")["editable"]
+    for target in ("103", "107"):
+        assert not call(owner, access + target)["editable"]
+        call(owner, assign, dict(user_id=int(target), group_ids=[]), denied=True)
+    call("operator", "admin/user/status", dict(id=103, status=2), denied=True)
+    call(owner, "admin/user/status", dict(id=102, status=2), denied=True)
+    call(owner, "admin/site/status", denied=True)
+    before = {g["key"]: g for g in call(owner, groups)["groups"]}
+    assert "identity.manage" not in before["smoke_group"]["permissions"]
+    assert not any(
+        p["key"] == "identity.manage"
+        for p in call(owner, "admin/identity/permissions")["permissions"]
+    )
+    style = dict(label="超级审核员", color="#1376ca", priority=92)
+    change = dict(mode="custom", badge=style)
+    new = dict(
+        key="super_reviewer",
+        name="审核组",
+        permissions=["content.review", "audit.view_all"],
+        badge_change=change,
+    )
+    for name in others:
+        who = call(name, "identity")
+        assert "identity.manage" not in who["permissions"]
+        assert not who.get("can_manage_badges") and not who.get("identity_owner")
+        call(name, groups, new, denied=True)
+        call(
+            name,
+            badge,
+            dict(
+                id=before["admin"]["id"],
+                operator=True,
+                expected=before["admin"].get("operator_badge"),
+                **change,
+            ),
+            denied=True,
+        )
+        call(name, assign, dict(user_id=102, group_ids=[]), denied=True)
+        call(name, assign, dict(user_ids=[102, 113], group_ids=[]), denied=True)
+
+    # Disallow self-promotion through automatic and inherited groups.
+    for key in ("member", "guest", "smoke_teacher"):
+        g = before[key]
+        call(
+            owner,
+            groups,
+            dict(
+                id=g["id"],
+                key=key,
+                name=g["name"],
+                permissions=g["permissions"] + ["site.manage"],
+            ),
+            denied=True,
+        )
+    call(owner, groups, dict(new, permissions=["identity.manage"]), denied=True)
+    invalid = dict(change, badge=dict(style, color="invalid"))
+    call(owner, groups, dict(new, badge_change=invalid), denied=True)
+    # Invalid styles roll back the entire group. A stale badge also rolls back a rename.
+    group = call(owner, groups, new)["groups"][0]
+    assert group["badge_style"]["color"] == "#1376CA"
+    call(owner, groups, dict(new, id=group["id"], name="stale"), denied=True)
+    for name in ("operator", "groupadmin"):
+        call(name, groups + "?id=" + str(group["id"]), method="DELETE", denied=True)
+    reader = call(owner, access + "102")
+    assert (
+        next(g for g in reader["groups"] if g["id"] == group["id"])["name"]
+        == new["name"]
+    )
+    assignment = dict(
+        user_id=102,
+        group_ids=reader["group_ids"] + [group["id"]],
+        expected_policy=reader["revision"],
+    )
+    call(owner, assign, assignment)
+    call(owner, assign, assignment, denied=True)
+    assigned = call("reader", "identity")
+    assert assigned["user"]["badge_style"] == group["badge_style"]
+    assert (
+        "content.review" in assigned["permissions"]
+        and "identity.manage" not in assigned["permissions"]
+    )
+    call(
+        owner,
+        badge,
+        dict(
+            id=before["admin"]["id"],
+            operator=True,
+            expected=before["admin"].get("operator_badge"),
+            **change,
+        ),
+    )
+    assert call("operator", "identity")["user"]["badge_style"] == group["badge_style"]
+
+    # Trusted contacts neither acquire teacher status nor automatically initiate/reply.
+    contact = dict(key="liaison", name="联络人", permissions=["teacher.contact"])
+    gid = call(owner, groups, contact)["groups"][0]["id"]
+    call(owner, assign, dict(user_id=113, group_ids=[gid]))
+    info = call("visitor", "identity")
+    assert info["user"]["community_role"] == "contact"
+    assert not {"message.initiate", "message.reply", "course.manage_own"} & set(
+        info["permissions"]
+    )
+    chat = "user/chat/send"
+    msg = dict(user_id=102, content="交流")
+    call("visitor", chat, msg, denied=True)
+    call("reader", chat, dict(user_id=113, content="请教一个问题"))
+    call("visitor", chat, msg, denied=True)
+    call(
+        owner,
+        groups,
+        dict(contact, id=gid, permissions=["teacher.contact", "message.reply"]),
+    )
+    call("visitor", chat, msg)
+    call("visitor", chat, dict(user_id=101, content="不能主动发送"), denied=True)
+    print(
+        "PASS: exclusive group owner, operations, atomic badges, assignments and trusted contacts"
+    )
+
+
+def author_content(b):
+    for name in ("writer", "reader", "operator"):
+        b.login(name)
+
+    def approved(name, url, payload):
+        data = b.call(name, url, payload)
+        b.review("approve")
+        return data
+
+    def text(content):
+        return {"contents": [{"content": content, "type": 2, "sort": 1}], "users": []}
+
+    post = approved(
+        "writer", "post", dict(text("一起做个实验，欢迎讨论"), tags=[], visibility=0)
+    )["id"]
+    comment = approved(
+        "reader", "post/comment", dict(text("训练集应该怎么划分？"), post_id=post)
+    )["id"]
+    reply = approved(
+        "writer",
+        "post/comment/reply",
+        dict(comment_id=comment, at_user_id=102, content="按时间进行分组。"),
+    )["id"]
+    article = approved(
+        "writer",
+        "column/submit",
+        dict(
+            kind="article",
+            title="训练日志",
+            category="note",
+            body="## 第一次实验\n我们比较了三组结果。",
+            tags=["ML"],
+        ),
+    )["item"]["id"]
+    column = approved(
+        "reader",
+        "column/comment",
+        dict(
+            text("这些数据是如何获取的？"), column_id=article, parent_id=0, at_user_id=0
+        ),
+    )["item"]["id"]
+    child = approved(
+        "writer",
+        "column/comment",
+        dict(
+            column_id=article,
+            parent_id=column,
+            at_user_id=102,
+            content="选用了几份公开数据。",
+        ),
+    )["item"]["id"]
+    for name in ("reader", "writer"):
+        b.call(name, "course/library", dict(action="enroll", course_id=901))
+    question = approved(
+        "reader", "course/comment", dict(text("课程需要什么先修知识？"), course_id=901)
+    )["id"]
+    answer = approved(
+        "writer",
+        "course/comment/reply",
+        dict(comment_id=question, at_user_id=102, content="可以先了解一下 Python。"),
+    )["id"]
+    for kind in ("paper", "project"):
+        approved(
+            "writer",
+            "project",
+            dict(
+                kind=kind,
+                title="实验结果对比 " + kind,
+                subject=3,
+                intro="比较三类训练方案对结果的影响",
+                tags=["ML"],
+            ),
+        )
+    return post, comment, reply, article, column, child, question, answer
+
+
+def author_deletion(b):
+    post, comment, reply, article, column, child, question, answer = author_content(b)
+    for name, path, target in [
+        ("reader", "post", post),
+        ("writer", "post/comment", comment),
+        ("reader", "post/comment/reply", reply),
+        ("reader", "column/action", article),
+        ("writer", "column/comment/action", column),
+        ("reader", "column/comment/action", child),
+        ("writer", "course/comment", question),
+        ("reader", "course/comment/reply", answer),
+    ]:
+        for actor in (name, None):
+            if path.startswith("column/"):
+                b.call(actor, path, dict(id=target, action="delete"), denied=True)
+            else:
+                b.call(actor, path, dict(id=target), method="DELETE", denied=True)
+    # Losing interaction privileges must not strand a user's own published comment.
+    b.call("operator", "admin/user/identity", dict(user_id=102, group_ids=[]))
+    assert "community.interact" not in b.call("reader", "identity")["permissions"]
+    b.call("reader", "post/comment", dict(id=comment), method="DELETE")
+    b.call("writer", "column/action", dict(id=article, action="delete"))
+    print(
+        "PASS: anonymous and non-owner deletes rejected, author can still withdraw after revocation"
+    )
+
+
 def main():
     os.environ["STARISLE_SOCIAL_CHECK"] = "1"
     with service() as b:
@@ -514,6 +762,10 @@ def main():
         events(b)
         custom_badges(b)
         print("Checks passed", b.requests)
+    with service(identity_owner=True) as b:
+        exclusive_owner(b)
+    with service() as b:
+        author_deletion(b)
 
 
 if __name__ == "__main__":

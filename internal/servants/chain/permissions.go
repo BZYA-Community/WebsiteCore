@@ -76,7 +76,12 @@ var routeRules = func() map[string]routeRule {
 	add(authz.ImageHostUpload, true, "POST /v1/image-host")
 	add(authz.CommunityInteract, true, "POST /v1/project/follow", "POST /v1/project/unfollow", "POST /v1/post/star", "POST /v1/post/collection", "POST /v1/tweet/comment/thumbsup", "POST /v1/tweet/comment/thumbsdown", "POST /v1/tweet/reply/thumbsup", "POST /v1/tweet/reply/thumbsdown", "POST /v1/topic/follow", "POST /v1/topic/unfollow", "POST /v1/user/follow", "POST /v1/user/unfollow")
 	add(authz.ContentManage, true, "POST /v1/post/stick", "POST /v1/post/highlight", "POST /v1/topic/stick", "POST /v1/topic/pin")
-	for _, path := range []string{"DELETE /v1/post", "DELETE /v1/post/comment", "DELETE /v1/post/comment/reply", "POST /v1/post/lock", "POST /v1/post/comment/highlight"} {
+	// Authors may remove their own content even after losing the ability to
+	// interact. Each handler checks the owner or content.manage on the object.
+	for _, path := range []string{"DELETE /v1/post", "DELETE /v1/post/comment", "DELETE /v1/post/comment/reply"} {
+		rules[path] = routeRule{Login: true}
+	}
+	for _, path := range []string{"POST /v1/post/lock", "POST /v1/post/comment/highlight"} {
 		rules[path] = routeRule{Any: []string{authz.CommunityInteract, authz.ContentManage}, Login: true}
 	}
 	add(authz.CourseCatalog, false, "GET /v1/course/groups", "GET /v1/course/list")
@@ -85,7 +90,7 @@ var routeRules = func() map[string]routeRule {
 		rules[path] = routeRule{All: []string{authz.CourseView, authz.CommentCreate}, Login: true}
 	}
 	for _, path := range []string{"DELETE /v1/course/comment", "DELETE /v1/course/comment/reply"} {
-		rules[path] = routeRule{All: []string{authz.CourseView}, Any: []string{authz.CommunityInteract, authz.ContentManage}, Login: true}
+		rules[path] = routeRule{All: []string{authz.CourseView}, Login: true}
 	}
 	add(authz.CourseManage, true, "POST /v1/admin/course/group", "POST /v1/admin/course/group/update", "POST /v1/admin/course/group/delete")
 	for _, path := range []string{"GET /v1/admin/course/edition", "POST /v1/admin/course/edition", "POST /v1/admin/course", "POST /v1/admin/course/update", "POST /v1/admin/course/delete", "POST /v1/admin/course/lesson", "POST /v1/admin/course/lesson/update", "POST /v1/admin/course/lesson/delete"} {

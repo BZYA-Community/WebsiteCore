@@ -83,6 +83,7 @@ ai_moderation:
 ops_sql:
   dsn: ""                        # Separate PostgreSQL login limited to application tables.
 Operator:
+  IdentityOwnerID: 0              # 非零时只有指定用户 ID 能管理权限组、成员授权和身份标。0 沿用原权限规则
   Username: kiana                 # 运维账号名
   Password: ""                    # 运维账号密码(6-16位)，账号不存在时创建；已存在且与配置不一致时重置
 

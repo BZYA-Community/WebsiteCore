@@ -148,6 +148,10 @@ projects:
 courses:
   enabled: true
 `
+	if os.Getenv("STARISLE_SMOKE_IDENTITY_OWNER") == "1" {
+		// The synthetic teacher is distinct from both operator and groupadmin.
+		cfg += "Operator:\n  IdentityOwnerID: 103\n"
+	}
 	// Only this isolated test process can opt into the existing development
 	// delivery stub. No SMS or email leaves the browser smoke.
 	if mode := os.Getenv("STARISLE_SMOKE_CONTACT"); mode == "phone" || mode == "email" {

@@ -1,7 +1,7 @@
 {
   "accept": "接受邀请",
   "acceptingMakesNameAndRolePublicOn": "接受后，名字和角色会公开显示在作品页。",
-  "askTeacherAboutProjectOrContactAdministrator": "可以向老师请教项目问题，也可以联系管理员。",
+  "askTeacherAboutProjectOrContactAdministrator": "可以向授课老师请教问题，也可以联系管理员或其他可信联系人。",
   "back": "返回私聊",
   "backToList": "返回列表",
   "cannotSendAtThisTime": "暂时不能发送",
@@ -13,7 +13,7 @@
   "creditInvitations": "署名邀请",
   "decline": "拒绝",
   "earlierMessages": "更早的消息",
-  "findStaff": "搜索老师或管理员",
+  "findStaff": "搜索可信联系人",
   "greeting": "打个招呼",
   "invitationDeclined": "已拒绝邀请",
   "invitations": "署名邀请",
@@ -32,8 +32,8 @@
   "reviewInvitations": "查看署名邀请",
   "searchContacts": "查找联系人",
   "send": "发送",
-  "studentsCanOnlyMessageTeachersAndAdmins": "同学之间不能私聊。",
-  "teachersAdmins": "老师与管理员",
+  "studentsCanOnlyMessageTeachersAndAdmins": "普通成员只能向授课老师、管理员和可信私信联系人发起私信。",
+  "teachersAdmins": "可信联系人",
   "thisConversationIsUnavailableCheckPermissions": "当前无法打开这段私聊。请检查对方身份和你的权限。",
   "waitReplyBeforeSendingAnotherMessage": "首次只能发一条消息，等对方回复后可以继续。",
   "writeAMessage": "写一条消息…"

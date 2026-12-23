@@ -74,7 +74,7 @@ const date = computed(() =>
         }}</span
         ><span v-if="entry.server?.pending" class="author-flag">{{ t('common.inReview') }}</span
         ><time :datetime="new Date(entry.created).toISOString()">{{ date }}</time>
-<ReportActions v-if="entry.server&&!entry.server.pending" :kind="commentType(entry.server.kind,entry.server.child)" :target="entry.server.id" :author="entry.person.id"/>
+        <ReportActions v-if="entry.server" :pending="entry.server.pending" :kind="commentType(entry.server.kind,entry.server.child)" :target="entry.server.id" :author="entry.person.id"/>
       </div>
       <p ref="body" :class="{ limited: !expanded }">
         <PersonLink v-if="entry.replyToId" :id="entry.replyToId">@{{ entry.replyTo }}</PersonLink

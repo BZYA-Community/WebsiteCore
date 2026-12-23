@@ -1,4 +1,5 @@
 import { t } from '../locales';
+import { api } from './client';
 export const reasons = () => ({
   harassment: t('adminAudit.harassmentOrBullying'),
   privacy: t('adminAudit.privacyOrContactSolicitation'),
@@ -34,3 +35,34 @@ export function commentType(kind: string, reply: boolean) {
         : 'comment';
 }
 export const reportEvent = 'starisle:moderated';
+
+// Authorship is checked again by each resource handler. Projects and papers
+// use their backing post ID, not the independent project catalog ID.
+export function deleteOwn(kind: string, id: number, postId?: number) {
+  switch (kind) {
+    case 'article':
+      return api('column/action', { id, action: 'delete' });
+    case 'column_comment':
+      return api('column/comment/action', { id, action: 'delete' });
+    case 'paper':
+    case 'project':
+      if (!postId) throw new Error('Missing post ID');
+      return api('post', { id: postId }, undefined, undefined, 'DELETE');
+    case 'post':
+      return api('post', { id }, undefined, undefined, 'DELETE');
+    case 'comment':
+    case 'reply':
+    case 'course_question':
+    case 'course_answer': {
+      const paths = {
+        comment: 'post/comment',
+        reply: 'post/comment/reply',
+        course_question: 'course/comment',
+        course_answer: 'course/comment/reply',
+      };
+      return api(paths[kind], { id }, undefined, undefined, 'DELETE');
+    }
+    default:
+      throw new Error('Unsupported resource');
+  }
+}

@@ -247,7 +247,9 @@ function open(item: FeedItem, focus: boolean) {
   if (item.response && item.url) {
     router.push({
       path: item.url,
-      query: { comment: String(item.response.comment_id) },
+      query: {
+        comment: (item.response.reply ? 'r-' : 'c-') + item.response.comment_id,
+      },
     });
     return;
   }
@@ -419,6 +421,7 @@ onMounted(() => {
                 :dated="tab === 'mine'"
                 @open="open(item, $event)"
                 @tag="byTopic"
+                @removed="online?.refresh()"
               />
             </Masonry>
             <div v-else-if="!online?.busy.value && !online?.error.value" class="empty">

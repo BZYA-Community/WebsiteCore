@@ -19,7 +19,7 @@ export const labels = computed<Record<string, string>>(() => ({
   'identity.manage': t('identity.manageGroups'),
   'course.catalog': t('identity.courseCatalog'),
   'course.view': t('identity.takeCourses'),
-  'teacher.contact': t('identity.teacherIdentityAndContact'),
+  'teacher.contact': t('identity.trustedContact'),
   'course.manage_own': t('identity.manageOwnCourses'),
   'course.manage': t('identity.manageAllCourses'),
   'course.upload': t('identity.uploadCourseMaterial'),
@@ -31,6 +31,67 @@ export const labels = computed<Record<string, string>>(() => ({
   'taxonomy.manage': t('identity.categoriesAndTags'),
   'creator.verified': t('identity.verifiedCreator'),
   'profile.edit': t('identity.editProfile'),
+}));
+
+// Keep any unfamiliar grants visible in the final section.
+export function permissionSections(keys: string[]) {
+  const sections = [
+    {
+      title: t('identity.communityGrants'),
+      keys: [
+        'post.view',
+        'post.create',
+        'comment.create',
+        'column.publish',
+        'content.upload',
+        'image_host.upload',
+        'profile.edit',
+        'community.interact',
+        'creator.verified',
+      ],
+    },
+    {
+      title: t('identity.courseGrants'),
+      keys: [
+        'course.catalog',
+        'course.view',
+        'course.manage',
+        'course.manage_own',
+        'course.upload',
+      ],
+    },
+    {
+      title: t('identity.messageGrants'),
+      keys: ['message.initiate', 'message.reply', 'teacher.contact'],
+    },
+    {
+      title: t('identity.reviewGrants'),
+      keys: [
+        'content.review',
+        'audit.view_all',
+        'content.manage',
+        'content.view_private',
+        'content.publish_unreviewed',
+      ],
+    },
+    { title: t('identity.adminGrants'), keys: [] as string[] },
+  ];
+  const remaining = new Set(keys);
+  return sections
+    .map(({ title, keys: group }) => ({
+      title,
+      keys: group.length
+        ? group.filter((key) => remaining.delete(key))
+        : [...remaining],
+    }))
+    .filter((s) => s.keys.length);
+}
+export const permissionHints = computed<Record<string, string>>(() => ({
+  'message.initiate': t('identity.initiateHelp'),
+  'message.reply': t('identity.replyHelp'),
+  'teacher.contact': t('identity.trustedContactHelp'),
+  'content.review': t('identity.reviewHelp'),
+  'audit.view_all': t('identity.viewAllHelp'),
 }));
 
 export const supportsOps = computed(

@@ -23,6 +23,7 @@
   "confirm": "Confirm",
   "confirmApproval": "Approve",
   "confirmRejection": "Reject with feedback",
+  "deleteOwnWarning": "This will delete your content and any replies under it. This action cannot be undone.",
   "confirmRemoval": "Confirm removal",
   "confirmThatYouHaveReviewedEntireSubmission": "Confirm that you have reviewed the entire submission.",
   "content": "Content",
