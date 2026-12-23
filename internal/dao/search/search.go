@@ -13,25 +13,34 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+var requiredFilterableAttributes = []string{"tags", "visibility", "user_id", "audit_status"}
+
 func meiliSettings() *meilisearch.Settings {
 	return &meilisearch.Settings{
 		SearchableAttributes: []string{"content", "tags"},
 		SortableAttributes:   []string{"is_top", "latest_replied_on"},
-		FilterableAttributes: []string{"tags", "visibility", "user_id", "audit_status"},
+		FilterableAttributes: append([]string(nil), requiredFilterableAttributes...),
 	}
 }
 
-func hasAttributes(current, expected []string) bool {
+// mergeFilterableAttributes adds missing required filterable attributes while
+// preserving existing/custom entries so upgrades never replace unrelated
+// searchable or sortable settings.
+func mergeFilterableAttributes(current []string) ([]string, bool) {
 	present := make(map[string]bool, len(current))
+	merged := append([]string(nil), current...)
 	for _, attribute := range current {
 		present[attribute] = true
 	}
-	for _, attribute := range expected {
+	changed := false
+	for _, attribute := range requiredFilterableAttributes {
 		if !present[attribute] {
-			return false
+			merged = append(merged, attribute)
+			present[attribute] = true
+			changed = true
 		}
 	}
-	return true
+	return merged, changed
 }
 
 func NewMeiliTweetSearchService() (core.TweetSearchService, core.VersionInfo) {
@@ -57,14 +66,13 @@ func NewMeiliTweetSearchService() (core.TweetSearchService, core.VersionInfo) {
 		}
 	} else if current, err := index.GetSettings(); err != nil {
 		logrus.Errorf("get meili settings error: %s", err)
-	} else if !hasAttributes(current.FilterableAttributes, settings.FilterableAttributes) ||
-		!hasAttributes(current.SearchableAttributes, settings.SearchableAttributes) ||
-		!hasAttributes(current.SortableAttributes, settings.SortableAttributes) {
-		// Upgrade indexes created before audit_status became a filterable attribute.
-		if _, err = index.UpdateSettings(settings); err != nil {
+	} else if filterable, changed := mergeFilterableAttributes(current.FilterableAttributes); changed {
+		// Upgrade only filterable attributes added after the index was created;
+		// keep operator-customized searchable/sortable settings untouched.
+		if _, err = index.UpdateSettings(&meilisearch.Settings{FilterableAttributes: filterable}); err != nil {
 			logrus.Errorf("update meili settings error: %s", err)
 		} else {
-			logrus.Warn("meili settings upgraded with audit_status filter; run SyncSearchIndex to reindex existing posts and remove stale documents")
+			logrus.Warn("meili filter settings upgraded; run SyncSearchIndex to reindex existing posts and remove stale documents")
 		}
 	}
 

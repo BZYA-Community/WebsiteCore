@@ -69,10 +69,11 @@ func (s *memoryStore) GetPostContentsByIDs(ids []int64) ([]*ms.PostContent, erro
 }
 
 type memoryWriter struct {
-	docs       []core.TsDocItem
-	deleted    []string
-	err        error
-	afterWrite func()
+	docs        []core.TsDocItem
+	deleted     []string
+	deleteCalls [][]string
+	err         error
+	afterWrite  func()
 }
 
 func (s *memoryWriter) AddDocuments(docs []core.TsDocItem, _ ...string) (bool, error) {
@@ -86,6 +87,7 @@ func (s *memoryWriter) AddDocuments(docs []core.TsDocItem, _ ...string) (bool, e
 	return true, nil
 }
 func (s *memoryWriter) DeleteDocuments(ids []string) error {
+	s.deleteCalls = append(s.deleteCalls, append([]string(nil), ids...))
 	s.deleted = append(s.deleted, ids...)
 	return s.err
 }
@@ -198,7 +200,9 @@ func TestPutRemovesUnindexablePostsInsteadOfWriting(t *testing.T) {
 		{"pending public", ms.PostAuditPending, ms.PostVisitPublic},
 		{"rejected public", ms.PostAuditRejected, ms.PostVisitPublic},
 		{"approved private", ms.PostAuditApproved, ms.PostVisitPrivate},
+		{"approved friend", ms.PostAuditApproved, ms.PostVisitFriend},
 		{"approved hidden", ms.PostAuditApproved, ms.PostVisibleT(40)},
+		{"approved reserved", ms.PostAuditApproved, ms.PostVisibleT(70)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			item := post(42)
@@ -222,8 +226,8 @@ func TestPutRemovesUnindexablePostsInsteadOfWriting(t *testing.T) {
 	}
 }
 
-func TestPutAllowsApprovedVisiblePostsAndIgnoresNil(t *testing.T) {
-	for _, visibility := range []ms.PostVisibleT{ms.PostVisitFriend, ms.PostVisitFollowing, ms.PostVisitPublic} {
+func TestPutAllowsApprovedSearchablePostsAndIgnoresNil(t *testing.T) {
+	for _, visibility := range []ms.PostVisibleT{ms.PostVisitFollowing, ms.PostVisitPublic} {
 		item := post(7)
 		item.Visibility = visibility
 		store := &memoryStore{contents: []*ms.PostContent{
@@ -242,6 +246,44 @@ func TestPutAllowsApprovedVisiblePostsAndIgnoresNil(t *testing.T) {
 	index := searchindex.New(&memoryStore{}, writer, nil)
 	if err := index.Put(nil); err != nil || len(writer.docs) != 0 || len(writer.deleted) != 0 {
 		t.Fatalf("nil put: err=%v docs=%v deleted=%v", err, writer.docs, writer.deleted)
+	}
+	if err := index.Delete(nil); err != nil || len(writer.deleted) != 0 || len(writer.deleteCalls) != 0 {
+		t.Fatalf("nil delete: err=%v deleted=%v calls=%v", err, writer.deleted, writer.deleteCalls)
+	}
+}
+
+func TestSearchAllowlistEnumeratesExactVisibilities(t *testing.T) {
+	if got := searchindex.SearchableVisibilities(); !reflect.DeepEqual(got, []ms.PostVisibleT{ms.PostVisitFollowing, ms.PostVisitPublic}) {
+		t.Fatalf("searchable visibilities = %v", got)
+	}
+	for _, tc := range []struct {
+		name       string
+		audit      ms.PostAuditT
+		visibility ms.PostVisibleT
+		want       bool
+	}{
+		{"approved public", ms.PostAuditApproved, ms.PostVisitPublic, true},
+		{"approved following", ms.PostAuditApproved, ms.PostVisitFollowing, true},
+		{"approved friend", ms.PostAuditApproved, ms.PostVisitFriend, false},
+		{"approved private", ms.PostAuditApproved, ms.PostVisitPrivate, false},
+		{"approved hidden", ms.PostAuditApproved, ms.PostVisibleT(40), false},
+		{"approved reserved", ms.PostAuditApproved, ms.PostVisibleT(70), false},
+		{"pending public", ms.PostAuditPending, ms.PostVisitPublic, false},
+		{"rejected public", ms.PostAuditRejected, ms.PostVisitPublic, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			post := post(9)
+			post.AuditStatus, post.Visibility = tc.audit, tc.visibility
+			if got := searchindex.Indexable(post); got != tc.want {
+				t.Fatalf("Indexable() = %v, want %v", got, tc.want)
+			}
+			if got := searchindex.SearchResultAllowed(post.Format()); got != tc.want {
+				t.Fatalf("SearchResultAllowed() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if searchindex.Indexable(nil) || searchindex.SearchResultAllowed(nil) {
+		t.Fatal("nil post is searchable")
 	}
 }
 
@@ -267,6 +309,9 @@ func TestSyncDeletesUnindexablePosts(t *testing.T) {
 	if !reflect.DeepEqual(writer.deleted, []string{"2", "3"}) {
 		t.Fatalf("sync did not delete unindexable posts: %v", writer.deleted)
 	}
+	if !reflect.DeepEqual(writer.deleteCalls, [][]string{{"2", "3"}}) {
+		t.Fatalf("sync did not batch unindexable deletes: %v", writer.deleteCalls)
+	}
 }
 
 func TestSyncDeletesUnindexablePostsAcrossPages(t *testing.T) {
@@ -283,6 +328,9 @@ func TestSyncDeletesUnindexablePostsAcrossPages(t *testing.T) {
 	}
 	if len(writer.deleted) != 1001 || writer.deleted[0] != "2" || writer.deleted[1000] != "1002" {
 		t.Fatalf("cleanup missed a page: %d deletions", len(writer.deleted))
+	}
+	if len(writer.deleteCalls) != 2 || len(writer.deleteCalls[0]) != 1000 || !reflect.DeepEqual(writer.deleteCalls[1], []string{"1002"}) {
+		t.Fatalf("cleanup did not batch one delete call per page: sizes=%d", len(writer.deleteCalls))
 	}
 	if len(writer.docs) != 1 || writer.docs[0].Post.ID != 1 {
 		t.Fatalf("unexpected eligible docs: %+v", writer.docs)

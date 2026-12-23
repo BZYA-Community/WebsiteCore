@@ -13,6 +13,11 @@ import (
 )
 
 // Store supplies the same eligible posts and enrichment used by existing syncs.
+// ListSyncSearchTweets and ListUnindexableSearchTweets must partition every
+// persisted post row by Indexable: the eligible query returns only non-deleted
+// rows for which Indexable is true, while the cleanup query returns every other
+// persisted row, including soft-deleted rows. A row must never appear in both
+// queries; Sync writes every eligible row and deletes every cleanup row.
 type Store interface {
 	ListSyncSearchTweets(limit, offset int) ([]*ms.Post, int64, error)
 	ListUnindexableSearchTweets(limit, offset int) ([]*ms.Post, int64, error)
@@ -41,21 +46,42 @@ func New(store Store, writer Writer, lock Lock) *Index {
 	return &Index{store: store, writer: writer, lock: lock}
 }
 
-func approvedAndVisible(audit ms.PostAuditT, visibility ms.PostVisibleT) bool {
-	return audit == ms.PostAuditApproved && visibility >= ms.PostVisitFriend
+var searchableVisibilities = [...]ms.PostVisibleT{ms.PostVisitFollowing, ms.PostVisitPublic}
+
+// SearchableVisibilities returns the exact post visibility allowlist shared by
+// search indexing, cleanup queries, and result checks. Friend follows the
+// legacy private policy; reserved values are never searchable.
+func SearchableVisibilities() []ms.PostVisibleT {
+	result := make([]ms.PostVisibleT, len(searchableVisibilities))
+	copy(result, searchableVisibilities[:])
+	return result
+}
+
+// SearchableVisibility reports whether visibility is eligible for search.
+func SearchableVisibility(visibility ms.PostVisibleT) bool {
+	for _, allowed := range searchableVisibilities {
+		if visibility == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+func approvedForSearch(audit ms.PostAuditT, visibility ms.PostVisibleT) bool {
+	return audit == ms.PostAuditApproved && SearchableVisibility(visibility)
 }
 
 // Indexable reports whether a post satisfies the moderation and visibility
-// predicate shared by the search index. Private, hidden, pending and rejected
-// posts must never be written to or returned from search.
+// allowlist shared by the search index. Private, friend, reserved, hidden,
+// pending, and rejected posts must never be written to or returned from search.
 func Indexable(post *ms.Post) bool {
-	return post != nil && approvedAndVisible(post.AuditStatus, post.Visibility)
+	return post != nil && approvedForSearch(post.AuditStatus, post.Visibility)
 }
 
 // SearchResultAllowed reports whether a formatted search hit satisfies the
-// same moderation and visibility predicate before viewer-specific read checks.
+// same moderation and visibility allowlist before viewer-specific read checks.
 func SearchResultAllowed(post *ms.PostFormated) bool {
-	return post != nil && approvedAndVisible(post.AuditStatus, post.Visibility)
+	return post != nil && approvedForSearch(post.AuditStatus, post.Visibility)
 }
 
 // Sync indexes the snapshot page count reported by the first query. It always
@@ -93,12 +119,6 @@ func (s *Index) Sync(ctx context.Context) error {
 			return fmt.Errorf("merge search posts: got %d views for %d posts", len(formatted), len(posts))
 		}
 		for i, post := range posts {
-			if !Indexable(post) {
-				if err := s.Delete(post); err != nil {
-					return err
-				}
-				continue
-			}
 			if err := s.write(post, formatted[i].Contents); err != nil {
 				return err
 			}
@@ -124,10 +144,8 @@ func (s *Index) deleteUnindexable(ctx context.Context, pageSize int) error {
 		if page == 0 {
 			total = count
 		}
-		for _, post := range posts {
-			if err := s.Delete(post); err != nil {
-				return err
-			}
+		if err := s.deletePosts(posts); err != nil {
+			return fmt.Errorf("delete unindexable search posts at offset %d: %w", page*pageSize, err)
 		}
 		if int64(page+1)*int64(pageSize) >= total {
 			return nil
@@ -157,7 +175,23 @@ func (s *Index) Put(post *ms.Post) error {
 }
 
 func (s *Index) Delete(post *ms.Post) error {
+	if post == nil {
+		return nil
+	}
 	return s.writer.DeleteDocuments([]string{strconv.FormatInt(post.ID, 10)})
+}
+
+func (s *Index) deletePosts(posts []*ms.Post) error {
+	identifiers := make([]string, 0, len(posts))
+	for _, post := range posts {
+		if post != nil {
+			identifiers = append(identifiers, strconv.FormatInt(post.ID, 10))
+		}
+	}
+	if len(identifiers) == 0 {
+		return nil
+	}
+	return s.writer.DeleteDocuments(identifiers)
 }
 
 func (s *Index) write(post *ms.Post, contents []*ms.PostContentFormated) error {

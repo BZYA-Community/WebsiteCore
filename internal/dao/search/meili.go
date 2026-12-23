@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/pkg/json"
@@ -139,22 +140,34 @@ func (s *meiliTweetSearchServant) queryAny(user *ms.User, offset, limit int) (*c
 	return s.postsFrom(resp)
 }
 
+func meiliVisibilityFilter() string {
+	visibilities := searchindex.SearchableVisibilities()
+	parts := make([]string, 0, len(visibilities))
+	for _, visibility := range visibilities {
+		parts = append(parts, fmt.Sprintf("visibility=%d", visibility))
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return "(" + strings.Join(parts, " OR ") + ")"
+}
+
 func (s *meiliTweetSearchServant) filterList(user *ms.User) string {
 	approved := fmt.Sprintf("audit_status=%d", ms.PostAuditApproved)
+	searchable := meiliVisibilityFilter()
 	if user != nil && !user.HasPermission("post.view") {
-		return fmt.Sprintf("%s AND visibility=-1", approved)
+		return fmt.Sprintf("%s AND %s AND visibility=-1", approved, searchable)
 	}
 	if user == nil {
-		return fmt.Sprintf("%s AND %s", approved, s.publicFilter)
+		return fmt.Sprintf("%s AND %s AND %s", approved, searchable, s.publicFilter)
 	}
 
 	if user.HasPermission("content.view_private") {
-		return approved
+		return fmt.Sprintf("%s AND %s", approved, searchable)
 	}
 
 	// 好友功能已移除: 好友可见与私密同口径(仅作者本人可见)
-	return fmt.Sprintf("%s AND (%s OR ((visibility=%d OR visibility=%d) AND user_id=%d))",
-		approved, s.publicFilter, core.PostVisitPrivate, core.PostVisitFriend, user.ID)
+	return fmt.Sprintf("%s AND %s AND %s", approved, searchable, s.publicFilter)
 }
 
 func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*core.QueryResp, error) {
@@ -169,20 +182,7 @@ func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*
 		if err = json.Unmarshal(raw, p); err != nil {
 			return nil, err
 		}
-		// The filtered query normally excludes non-approved documents; also
-		// enforce the moderation predicate on the hit itself so stale or
-		// legacy documents can never be returned.
-		if p.AuditStatus != ms.PostAuditApproved {
-			skipped++
-			continue
-		}
-		tags := make(map[string]int8, len(p.Tags))
-		for _, tag := range p.Tags {
-			if tag != "" {
-				tags[tag] = 1
-			}
-		}
-		posts = append(posts, &ms.PostFormated{
+		item := &ms.PostFormated{
 			ID:              p.ID,
 			UserID:          p.UserID,
 			CommentCount:    p.CommentCount,
@@ -196,9 +196,23 @@ func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*
 			CreatedOn:       p.CreatedOn,
 			ModifiedOn:      p.ModifiedOn,
 			IPLoc:           p.IPLoc,
-			Tags:            tags,
-			AuditStatus:     ms.PostAuditApproved,
-		})
+			AuditStatus:     p.AuditStatus,
+		}
+		// The filtered query normally excludes ineligible documents; also
+		// apply the shared allowlist to each hit so stale or legacy documents
+		// can never be returned.
+		if !searchindex.SearchResultAllowed(item) {
+			skipped++
+			continue
+		}
+		tags := make(map[string]int8, len(p.Tags))
+		for _, tag := range p.Tags {
+			if tag != "" {
+				tags[tag] = 1
+			}
+		}
+		item.Tags = tags
+		posts = append(posts, item)
 	}
 	total := resp.EstimatedTotalHits - skipped
 	if total < 0 {

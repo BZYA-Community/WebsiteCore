@@ -13,7 +13,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/textcontent"
 
 	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
-	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
@@ -87,11 +86,7 @@ func (s *auditSrv) AuditPostAction(req *web.AdminAuditPostReq) error {
 	if err != nil {
 		return web.ErrGetPostFailed
 	}
-	if req.Action == "approve" {
-		s.PushPostToSearch(post)
-	} else if err := s.DeleteSearchPost(post); err != nil {
-		logrus.WithError(err).Error("remove rejected post from search")
-	}
+	s.PushPostToSearch(post)
 	cache.OnExpireIndexTweetEvent(post.UserID)
 	s.notifyAuditResult(post, req.Action == "approve", req.Reason)
 	return nil
@@ -333,24 +328,9 @@ func (s *auditSrv) AuditCommentAction(req *web.AdminAuditCommentReq) error {
 		s.notifyCommentAuditResult(reply.UserID, true, post.ID, auditBriefText(reply.Content), req.Reason, approved)
 		onCommentActionEvent(post.ID, comment.ID, _commentActionAudit)
 	}
-	s.syncCommentParentSearch(post)
+	// Put owns the search gate; an ineligible parent removes its stale document.
+	s.PushPostToSearch(post)
 	return nil
-}
-
-// syncCommentParentSearch refreshes the parent post's search document after a
-// comment or reply decision. Only approved, non-private posts belong in the
-// index; a pending or hidden parent must remove any stale document instead.
-func (s *auditSrv) syncCommentParentSearch(post *ms.Post) {
-	if post == nil {
-		return
-	}
-	if searchindex.Indexable(post) {
-		s.PushPostToSearch(post)
-		return
-	}
-	if err := s.DeleteSearchPost(post); err != nil {
-		logrus.WithError(err).Error("remove unapproved post from search")
-	}
 }
 
 func (s *auditSrv) notifyCommentApproved(post *ms.Post, comment *ms.Comment) {

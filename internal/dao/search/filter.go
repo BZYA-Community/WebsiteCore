@@ -5,6 +5,7 @@
 package search
 
 import (
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 )
@@ -20,7 +21,7 @@ func (s *tweetSearchFilter) filterResp(user *ms.User, resp *core.QueryResp) {
 	canViewPrivate := user != nil && user.HasPermission("content.view_private")
 	items := make([]*ms.PostFormated, 0, len(resp.Items))
 	for _, item := range resp.Items {
-		if item == nil || item.AuditStatus != ms.PostAuditApproved {
+		if !searchindex.SearchResultAllowed(item) {
 			continue
 		}
 		// Only explicit private-content access bypasses visibility filtering.

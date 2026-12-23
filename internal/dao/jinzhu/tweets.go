@@ -7,6 +7,7 @@ package jinzhu
 import (
 	"fmt"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -449,8 +450,9 @@ func (s *tweetSrv) ListIndexHotsTweets(limit, offset int) (res []*ms.Post, total
 }
 
 func (s *tweetSrv) ListSyncSearchTweets(limit, offset int) (res []*ms.Post, total int64, err error) {
-	// 搜索引擎仅同步已过审的帖子
-	db := s.db.Model(&dbr.Post{}).Where("visibility >= ? AND audit_status = ?", cs.TweetVisitFriend, dbr.PostAuditApproved)
+	// 搜索引擎仅同步已过审且可见性在搜索白名单内的帖子
+	db := s.db.Model(&dbr.Post{}).
+		Where("audit_status = ? AND visibility IN ?", dbr.PostAuditApproved, searchindex.SearchableVisibilities())
 	if err = db.Count(&total).Error; err != nil {
 		return
 	}
@@ -464,8 +466,10 @@ func (s *tweetSrv) ListSyncSearchTweets(limit, offset int) (res []*ms.Post, tota
 }
 
 func (s *tweetSrv) ListUnindexableSearchTweets(limit, offset int) (res []*ms.Post, total int64, err error) {
-	// 搜索引擎清理待审/拒绝/私密/隐藏等不应保留索引的帖子
-	db := s.db.Model(&dbr.Post{}).Where("audit_status <> ? OR visibility < ?", dbr.PostAuditApproved, cs.TweetVisitFriend)
+	// 搜索引擎清理待审/拒绝、非搜索白名单可见性、保留值以及已删除等不应保留索引的帖子
+	db := s.db.Unscoped().Model(&dbr.Post{}).
+		Where("is_del <> 0 OR audit_status <> ? OR visibility NOT IN ?",
+			dbr.PostAuditApproved, searchindex.SearchableVisibilities())
 	if err = db.Count(&total).Error; err != nil {
 		return
 	}
