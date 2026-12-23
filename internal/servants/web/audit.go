@@ -86,11 +86,7 @@ func (s *auditSrv) AuditPostAction(req *web.AdminAuditPostReq) error {
 	if err != nil {
 		return web.ErrGetPostFailed
 	}
-	if req.Action == "approve" {
-		s.PushPostToSearch(post)
-	} else if err := s.DeleteSearchPost(post); err != nil {
-		logrus.WithError(err).Error("remove rejected post from search")
-	}
+	s.PushPostToSearch(post)
 	cache.OnExpireIndexTweetEvent(post.UserID)
 	s.notifyAuditResult(post, req.Action == "approve", req.Reason)
 	return nil
@@ -332,6 +328,7 @@ func (s *auditSrv) AuditCommentAction(req *web.AdminAuditCommentReq) error {
 		s.notifyCommentAuditResult(reply.UserID, true, post.ID, auditBriefText(reply.Content), req.Reason, approved)
 		onCommentActionEvent(post.ID, comment.ID, _commentActionAudit)
 	}
+	// Put owns the search gate; an ineligible parent removes its stale document.
 	s.PushPostToSearch(post)
 	return nil
 }

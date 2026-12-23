@@ -7,6 +7,7 @@ package search
 import (
 	"strings"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
@@ -69,20 +70,17 @@ func (s *sqlTweetSearchServant) Search(user *ms.User, q *core.QueryReq, offset, 
 	return resp, nil
 }
 
-// baseQuery 基础查询: 仅已过审帖子 + 按用户身份做可见性过滤（与 meili filterList 同口径）
+// baseQuery 基础查询: 仅已过审且可见性在搜索白名单内的帖子 + 按用户身份做可见性过滤
 func (s *sqlTweetSearchServant) baseQuery(user *ms.User) *gorm.DB {
-	db := s.db.Model(&dbr.Post{}).Where("audit_status = ?", dbr.PostAuditApproved)
+	db := s.db.Model(&dbr.Post{}).
+		Where("audit_status = ? AND visibility IN ?", dbr.PostAuditApproved, searchindex.SearchableVisibilities())
 	switch {
 	case user != nil && !user.HasPermission("post.view"):
 		db = db.Where("1 = 0")
 	case user != nil && user.HasPermission("content.view_private"):
 		// Private-content access is independent of identity names.
-	case user == nil:
-		db = db.Where("visibility = ?", core.PostVisitPublic)
 	default:
-		// 好友功能已移除: 好友可见与私密同口径(仅作者本人可见)
-		db = db.Where("visibility = ? OR ((visibility = ? OR visibility = ?) AND user_id = ?)",
-			core.PostVisitPublic, core.PostVisitPrivate, core.PostVisitFriend, user.ID)
+		db = db.Where("visibility = ?", core.PostVisitPublic)
 	}
 	return db
 }
@@ -124,8 +122,6 @@ func (s *sqlTweetSearchServant) queryPosts(db *gorm.DB, offset, limit int) (*cor
 	items := make([]*ms.PostFormated, 0, len(posts))
 	for _, p := range posts {
 		item := p.Format()
-		// 与 meili 实现同口径: 查询已限定过审帖子
-		item.AuditStatus = ms.PostAuditApproved
 		items = append(items, item)
 	}
 	return &core.QueryResp{

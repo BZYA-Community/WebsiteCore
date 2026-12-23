@@ -659,13 +659,7 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 // Match the existing visibility/review cache and search synchronization path.
 var onProjectUpdated = func(s *privSrv, post *ms.Post) {
 	cache.OnExpireIndexTweetEvent(post.UserID)
-	if post.Visibility == ms.PostVisitPrivate || post.AuditStatus != ms.PostAuditApproved {
-		if err := s.DeleteSearchPost(post); err != nil {
-			logrus.WithError(err).Error("remove edited project post from search")
-		}
-	} else {
-		s.PushPostToSearch(post)
-	}
+	s.PushPostToSearch(post)
 }
 
 func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*ms.ProjectImage, tags []*ms.ProjectTag, storage core.ObjectStorageService) *web.CreateProjectResp {
@@ -1094,14 +1088,8 @@ func (s *privSrv) VisibleTweet(req *web.VisibleTweetReq) (*web.VisibleTweetResp,
 	}
 	cache.OnExpireIndexTweetEvent(post.UserID)
 
-	// 搜索索引同步: 仅已过审的非私密帖保留在索引中
-	if post.Visibility == ms.PostVisitPrivate || post.AuditStatus != ms.PostAuditApproved {
-		if err := s.DeleteSearchPost(post); err != nil {
-			logrus.Errorf("s.DeleteSearchPost err: %s", err)
-		}
-	} else {
-		s.PushPostToSearch(post)
-	}
+	// 搜索索引同步: Put 统一处理已过审且可见性在搜索白名单内的帖子。
+	s.PushPostToSearch(post)
 
 	return &web.VisibleTweetResp{
 		Visibility: req.Visibility,

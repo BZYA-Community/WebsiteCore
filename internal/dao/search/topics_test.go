@@ -22,7 +22,7 @@ func TestMeiliKeywordSearchReturnsPostTags(t *testing.T) {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"hits":[{"id":1,"visibility":90,"tags":["项目","Mixed Case",""]},{"id":2,"visibility":90}],"estimatedTotalHits":2}`))
+		_, _ = w.Write([]byte(`{"hits":[{"id":1,"visibility":90,"audit_status":1,"tags":["项目","Mixed Case",""]},{"id":2,"visibility":90,"audit_status":1}],"estimatedTotalHits":2}`))
 	}))
 	defer server.Close()
 	client := meilisearch.NewClient(meilisearch.ClientConfig{Host: server.URL})
