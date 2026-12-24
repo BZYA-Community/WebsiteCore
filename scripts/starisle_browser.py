@@ -18,7 +18,20 @@ STATIC = {
     "/": ("index.html", "text/html; charset=UTF-8"),
     "/app.js": ("app.js", "application/javascript; charset=UTF-8"),
     "/app.css": ("app.css", "text/css; charset=UTF-8"),
+    "/manifest.json": ("manifest.json", "application/manifest+json"),
+    "/sw.js": ("sw.js", "text/javascript"),
     "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/logo.png": ("logo.png", "image/png"),
+    "/icons/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    **{
+        f"/icons/{name}.png": (f"icons/{name}.png", "image/png")
+        for name in (
+            "favicon-96x96",
+            "web-app-manifest-192x192",
+            "web-app-manifest-512x512",
+        )
+    },
     "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
 }
 
@@ -72,12 +85,21 @@ class BrowserApp:
             route.abort()
             return
         target = url.path + (("?" + url.query) if url.query else "")
-        # Forward the browser's actual JWT and content type, never inject a test identity.
+        # Forward browser credentials unchanged, never inject a test identity.
         headers = {
             k: v
-            for k, v in req.headers.items()
+            for k, v in req.all_headers().items()
             if k.lower()
-            in ("authorization", "content-type", "accept", "origin", "referer", "range")
+            in (
+                "authorization",
+                "cookie",
+                "content-type",
+                "accept",
+                "origin",
+                "referer",
+                "range",
+                "sec-fetch-site",
+            )
         }
         res = self.b.request(target, req.method, headers, req.post_data_buffer or b"")
         if res["status"] >= 400:
@@ -92,6 +114,7 @@ class BrowserApp:
             content_type=res["type"],
             headers={
                 "cache-control": res["cache"] or "no-store",
+                **({"set-cookie": res["cookie"]} if res.get("cookie") else {}),
                 **({"content-range": res["range"]} if res.get("range") else {}),
                 **({"accept-ranges": res["accept"]} if res.get("accept") else {}),
             },
@@ -222,6 +245,83 @@ def chromium(b, root, output):
             raise
         finally:
             browser.close()
+
+
+def browser_session_check(app):
+    """Independent tabs share login, logout and account changes, never drafts."""
+    first = app.page()
+    app.go(first, "login", ".login-form")
+    context = first.context
+    second = context.new_page()
+    second.set_default_timeout(6000)
+    app.go(second, "login", ".login-form")
+    expect(first.locator("#remember")).to_be_checked()
+    expect(first.locator("#accepted")).not_to_be_checked()
+
+    def submit(page, name, remember):
+        page.locator("[name=username]").fill(name)
+        page.locator("[name=password]").fill(app.b.password)
+        page.locator("#remember").set_checked(remember)
+        page.locator("#accepted").check()
+        page.locator(".login-form .btn.large").click()
+        for tab in (first, second):
+            expect(tab.locator(".rail-user strong").first).to_contain_text(name)
+            assert tab.evaluate("""() => {
+                const key = 'starisle.session.v1'
+                return !localStorage.getItem(key) && !sessionStorage.getItem(key) &&
+                   !document.cookie.includes('starisle') &&
+                   !!localStorage.getItem('starisle.browser.v1')
+            }""")
+        cookies = context.cookies(ORIGIN)
+        assert len(cookies) == 1
+        cookie = cookies[0]
+        assert cookie["name"] == "__Host-starisle" and cookie["httpOnly"]
+        assert cookie["secure"] and cookie["sameSite"] == "Lax"
+        assert (cookie["expires"] > 0) == remember
+
+    submit(first, "writer", True)
+    first.reload()
+    expect(first.locator(".status-rail")).to_be_visible()
+    app.go(first, "write", ".write-title")
+    first.locator(".write-title").fill("writer-only draft")
+    first.locator(".write-body").fill("draft body")
+    first.wait_for_function(
+        """() => Object.entries(localStorage).some(([k,v]) =>
+            k.startsWith('starisle.workspace.') && v.includes('writer-only draft'))"""
+    )
+    fresh = context.new_page()
+    fresh.goto(ORIGIN + "/")
+    expect(fresh.locator(".rail-user strong").first).to_contain_text("writer")
+    expect(fresh).to_have_url(ORIGIN + "/#/home")
+    # Re-entering a bookmarked /#/ can notify the router without a reload.
+    app.go(fresh, "profile", ".profile-header")
+    fresh.goto(ORIGIN + "/#/")
+    expect(fresh).to_have_url(ORIGIN + "/#/home")
+    expect(fresh.locator(".status-rail")).to_be_visible()
+    app.go(fresh, "#academies", ".landing #academies")
+    fresh.locator(".footer-line a[href$='#/']").click()
+    expect(fresh).to_have_url(ORIGIN + "/#/")
+    expect(fresh.locator(".landing .hero")).to_be_visible()
+    fresh.close()
+    app.go(second, "settings?tab=account", ".settings .logout")
+    second.locator(".settings .logout").click()
+    for tab in (first, second):
+        expect(tab.locator(".login-form")).to_be_visible()
+    assert not context.cookies(ORIGIN)
+    submit(second, "reader", False)
+    expect(first.locator(".write-title")).to_have_count(0)
+    app.go(first, "home", ".status-rail")
+    expect(first.locator(".rail-user strong").first).to_contain_text("reader")
+    app.go(first, "settings?tab=account", ".settings .logout")
+    first.locator(".settings .logout").click()
+    for tab in (first, second):
+        expect(tab.locator(".login-form")).to_be_visible()
+    submit(first, "writer", False)
+    app.go(first, "write", ".write-title")
+    expect(first.locator(".write-title")).to_have_value("writer-only draft")
+    second.close()
+    first.close()
+    print("PASS: same-browser login, new tab, reopen URL, logout and draft isolation")
 
 
 def navigation_check(b, app):
@@ -407,7 +507,7 @@ def contact_check(b, app, mode):
     p.locator(".login-form [name=password]").fill(b.password)
     if phone:
         p.locator(".login-form select").select_option("teen")
-        expect(p.locator(".login-form [type=checkbox]")).to_have_count(2)
+        expect(p.locator(".login-form [type=checkbox]:not(#remember)")).to_have_count(2)
         p.locator(".login-form [type=checkbox]").first.check()
     p.locator("#accepted").check()
     p.locator(".login-form .btn.large").click()
@@ -535,7 +635,7 @@ def workspace_check(app):
     p = app.login("writer")
     title = "保留这份草稿"
     markdown = "## 研究记录\n\n<b>文本</b> 与 $x^2$"
-    uid = p.evaluate("sessionStorage.getItem('starisle.uid.v1')")
+    uid = p.evaluate("localStorage.getItem('starisle.browser.v1').split('.')[0]")
     assert uid and int(uid) > 0
     key = f"starisle.workspace.v1.{uid}"
     legacy = {

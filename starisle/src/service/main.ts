@@ -1,4 +1,5 @@
 import { startUpdates } from './updates';
+import { watchBrowserSession } from './browser-session';
 import { siteRouter, mountSite } from '../routes';
 import './service.css';
 import Classroom from './Classroom.vue';
@@ -98,7 +99,11 @@ router.beforeEach(async (to, from) => {
     notify(t('common.permissionDenied'));
     return '/profile';
   }
-  if (to.path === '/login' && signed.value) return '/home';
+  // Typing /#/ in an open tab can change only the hash. Keep landing
+  // section links and the landing footer's back-to-top action in place.
+  const enteringRoot =
+    to.fullPath === '/' && (!from.matched.length || from.path !== '/');
+  if (signed.value && (to.path === '/login' || enteringRoot)) return '/home';
   if (
     to.path === '/courses' &&
     !offline.value &&
@@ -145,5 +150,16 @@ router.afterEach((to, from) => {
   )
     void getCourses().catch((e) => notify(problem(e)));
 });
+watchBrowserSession();
 startUpdates();
 void mountSite(router);
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    // Refresh a legacy registration. A new install needs no background
+    // worker: Starisle is online-only and never caches private API data.
+    void navigator.serviceWorker
+      .getRegistration('/')
+      .then((registration) => registration?.update())
+      .catch(() => undefined);
+  });
+}

@@ -9,15 +9,15 @@ import {
   type Course,
 } from '../store/user';
 import type { GitHubProfileDraft } from '@websitecore/github-oauth';
+import { connected, workspaceId, githubDraftKey } from './env';
 import {
-  connected,
-  accountKey,
-  tokenKey,
-  stored,
-  workspaceId,
-  githubDraftKey,
-  githubIntentKey,
-} from './env';
+  authorization,
+  currentTag,
+  legacyToken,
+  publishTag,
+  synchronize,
+  endBrowserSession,
+} from './browser-session';
 
 export type {
   PublicUser,
@@ -84,10 +84,7 @@ export function problem(e: unknown) {
   return t('common.cannotReachCommunityTryAgainLater');
 }
 export function leaveSession() {
-  sessionStorage.removeItem(githubDraftKey);
-  sessionStorage.removeItem(githubIntentKey);
-  sessionStorage.removeItem(tokenKey);
-  sessionStorage.removeItem(accountKey);
+  endBrowserSession();
   session.setIdentity({ permissions: [] });
 }
 export function signOut() {
@@ -99,7 +96,7 @@ export async function api<T>(
   path: string,
   body?: object,
   signal?: AbortSignal,
-  token = stored(tokenKey),
+  auth = authorization(),
   method?: 'DELETE',
 ): Promise<T> {
   if (
@@ -110,7 +107,9 @@ export async function api<T>(
     throw new Error('Service URL required');
   const form = body instanceof FormData;
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (token) headers.Authorization = 'Bearer ' + token;
+  const startingTag = currentTag();
+  if (synchronize()) throw new DOMException('Session changed', 'AbortError');
+  if (auth) headers.Authorization = auth;
   if (body && !form) headers['Content-Type'] = 'application/json';
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -130,11 +129,13 @@ export async function api<T>(
       signal: controller.signal,
     });
     const payload = await res.json();
+    if (startingTag !== currentTag() || synchronize())
+      throw new DOMException('Session changed', 'AbortError');
     if (!res.ok || payload.code !== 0) {
       if (
         res.status === 401 &&
-        token &&
-        token === stored(tokenKey) &&
+        auth &&
+        auth === authorization() &&
         path !== 'identity' &&
         !path.startsWith('auth/')
       ) {
@@ -154,7 +155,7 @@ export async function api<T>(
       throw new ApiError(msg, Number(payload.code), res.status);
     }
     if (
-      token &&
+      auth &&
       ((body &&
         /^(?:admin\/audit|admin\/community\/report|community\/report|user\/(?:chat|avatar|nickname)|community\/profile|post|column|project|course\/comment)(?:[/?]|$)/.test(
           path,
@@ -168,17 +169,53 @@ export async function api<T>(
     signal?.removeEventListener('abort', abort);
   }
 }
+async function startSession(token: string, remember: boolean) {
+  const { tag } = await api<{ tag: string }>(
+    'auth/session',
+    { remember },
+    undefined,
+    'Bearer ' + token,
+  );
+  // Check that the browser accepted the cookie before publishing the tag.
+  try {
+    const info = await api<Identity>(
+      'identity',
+      undefined,
+      undefined,
+      'Session ' + tag,
+    );
+    if (!info.user?.id || !tag.startsWith(info.user.id + '.'))
+      throw new ApiError(t('common.couldNotVerifyYourAccount'), 0, 400);
+    publishTag(tag);
+    return { ...info, user: info.user };
+  } catch (e) {
+    if (
+      (e instanceof ApiError && e.status === 401) ||
+      (e instanceof DOMException &&
+        ['SecurityError', 'QuotaExceededError'].includes(e.name))
+    )
+      throw new ApiError(t('auth.sessionStorageRequired'), 0, 401);
+    throw e;
+  }
+}
 export async function readIdentity() {
   try {
-    const info = await api<Identity>('identity');
+    // Old per-tab credentials become browser-session cookies only.
+    const legacy = legacyToken();
+    const info = legacy
+      ? await startSession(legacy, false)
+      : await api<Identity>('identity');
     if (info.user?.id && info.user.id !== workspaceId) {
       leaveSession();
       return;
     }
-    if (!info.user?.id && workspaceId) leaveSession();
+    if (!info.user?.id && authorization()) leaveSession();
     session.setIdentity(info);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) leaveSession();
+    if (e instanceof ApiError && e.status === 401) {
+      leaveSession();
+      return;
+    }
     session.setIdentity({ permissions: [] }, true);
   }
 }
@@ -191,12 +228,9 @@ export async function enter(
   next: string,
   signup = false,
   profile?: GitHubProfileDraft,
+  remember = false,
 ) {
-  const info = await api<Identity>('identity', undefined, undefined, token);
-  if (!info.user?.id || !token)
-    throw new ApiError(t('common.couldNotVerifyYourAccount'), 0, 401);
-  sessionStorage.setItem(tokenKey, token);
-  sessionStorage.setItem(accountKey, String(info.user.id));
+  const info = await startSession(token, remember);
   const path =
     /^\/(?:home|messages|posts|courses|studio|learn|projects|write|columns|programs|profile|settings|members|points|review|manage)(?:[/?]|$)/.test(
       next,

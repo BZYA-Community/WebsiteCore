@@ -2,6 +2,12 @@
 
 The optional [Starisle client](../starisle/) uses WebsiteCore's same-origin `/v1` API. The existing `web` application, its GitHub OAuth registration and callbacks, and the default embedded build stay in place. The Starisle binary embeds the client at build time and uses the same server-side permission checks. No alternate sign-in host is provided.
 
+## Browser sessions and installation
+
+Serve the frontend and `/v1` at the same HTTPS origin and preserve the original Host, Origin, Authorization and Cookie headers. The Starisle client exchanges the result of a completed login at `POST /v1/auth/session`. A host-only HttpOnly cookie and a matching per-login tag are both required. The JWT's original expiry and password-change checks still apply. Sharing a login does not share GitHub callback state between tabs. Sign-out clears the browser session at `POST /v1/auth/session/logout`. Existing Bearer clients require no changes.
+
+Keep `/manifest.json` and `/sw.js` at stable root URLs. The previous worker can update without intercepting requests. Revalidate HTML, the manifest and the legacy icon paths on deployment. The build adds a content version to icon references. Check the installed application separately from an ordinary browser tab, since device launchers can update later.
+
 ## Build from a clean checkout
 
 Use Node 22.12 or newer. Use the same Corepack-managed Yarn version as `web/`. The result lives in `starisle/service-dist`. This target needs only its own locked dependencies and the adjacent repository source. Keep its input JSON stubs empty. The offline file preview and test records are excluded from this build.

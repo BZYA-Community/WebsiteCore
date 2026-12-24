@@ -40,7 +40,7 @@ async function finish() {
       const result = await finishTwoFactor(ticket.value, code.value.trim());
       if (!result.token)
         throw new ApiError(t('auth.githubExpired'), 23301, 401);
-      await enter(result.token, intent.next);
+      await enter(result.token, intent.next, false, undefined, intent.remember);
       return;
     }
     const result = await finishGitHubAuth();
@@ -76,6 +76,7 @@ async function finish() {
       intent.next,
       signup,
       signup ? result.profile : undefined,
+      intent.remember,
     );
   } catch (e) {
     error.value = ticket.value ? secondFactorError(e) : githubError(e);

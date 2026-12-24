@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import {
@@ -153,10 +154,42 @@ write(
     .map(([name, license]) => name + '\n\n' + license.trim() + '\n')
     .join('\n------------------------------\n\n'),
 );
-// Exported from src/brand/brand-mark.vue using the public header colours.
-for (const icon of ['favicon.ico', 'apple-touch-icon.png'])
-  write(join(folder, icon), readFileSync(join(root, 'art', icon)));
-const html = read('index.html').replaceAll('./dist/app.', './app.');
+// Keep the previous install URLs reachable. Only the artwork URLs change on
+// a new design, so already installed clients can still find their manifest.
+mkdirSync(join(output, 'icons'), { recursive: true });
+const icons = [
+  'favicon.ico',
+  'apple-touch-icon.png',
+  'icon.svg',
+  'logo.png',
+  'icons/favicon-96x96.png',
+  'icons/web-app-manifest-192x192.png',
+  'icons/web-app-manifest-512x512.png',
+];
+const versions = new Map();
+for (const icon of icons) {
+  const bytes = readFileSync(join(root, 'art', icon));
+  versions.set(
+    icon,
+    createHash('sha256').update(bytes).digest('hex').slice(0, 12),
+  );
+  write(join(folder, icon), bytes);
+}
+const versioned = (url) => {
+  const version = versions.get(url.replace(/^\.?\//, ''));
+  if (!version) throw new Error('Missing Starisle icon ' + url);
+  return url + '?v=' + version;
+};
+const manifest = JSON.parse(read('manifest.json'));
+for (const icon of manifest.icons) icon.src = versioned(icon.src);
+write(join(folder, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+write(join(folder, 'sw.js'), read('sw.js'));
+const html = read('index.html')
+  .replaceAll('./dist/app.', './app.')
+  .replace(
+    /href="(\.\/(?:favicon.ico|apple-touch-icon.png|icon.svg))"/g,
+    (_, url) => `href="${versioned(url)}"`,
+  );
 write(
   folder + '/index.html',
   html.replace('content="local"', 'content="service"'),

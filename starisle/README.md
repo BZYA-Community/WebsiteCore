@@ -16,10 +16,14 @@ yarn typecheck
 yarn build
 ```
 
-`service-dist/` 包含 `index.html`、`app.js`、`app.css`、`favicon.ico`、`apple-touch-icon.png` 和 `NOTICES.txt`。构建不读取生产数据或凭证。请通过同源的 WebsiteCore 服务打开，保留 `/v1/` 和受保护的媒体路由。仓库不包含本机数据、专用配置、测试课件或构建产物。要将星屿嵌入服务，请在仓库根目录运行 `go build -tags 'embed migration starisle' -o paopao-starisle .`。
+`service-dist/` 包含页面、脚本、样式、`manifest.json`、`sw.js`、站点与安装图标及 `NOTICES.txt`。构建不读取生产数据或凭证。请通过同源的 WebsiteCore 服务打开，保留 `/v1/` 和受保护的媒体路由。仓库不包含本机数据、专用配置、测试课件或构建产物。要将星屿嵌入服务，请在仓库根目录运行 `go build -tags 'embed migration starisle' -o paopao-starisle .`。
+
+部署时保留根路径的 `/manifest.json` 和 `/sw.js`。浏览器会重新验证这些文件，图标引用带有内容版本号。旧版安装应用使用的 `/logo.png` 和 `/icons/` 下的图标也由服务提供。服务工作线程不拦截页面、接口或媒体请求。
 
 ## 账号
 
+- 同一浏览器的同源标签页共享登录状态和退出操作。勾选「保持登录」后，浏览器可保存登录至原凭证到期。共用电脑建议取消勾选，使用后主动退出。
+- 完成登录及所需的二次验证后，客户端通过 `POST /v1/auth/session` 换取 HttpOnly Cookie。服务端还会核对页面的会话标记，防止切换账号后旧页面向新账号提交表单。浏览器本地存储只保留非凭证标记和按用户隔离的工作区。其他客户端仍可使用 Bearer 登录。
 - 通行密钥直接复用 [WebsiteCore 的 WebAuthn 客户端](../web/src/utils/account-security.ts)。本目录只适配 HTTP、登录表单和账号设置。更换密钥时，先在其他设备或密码管理器上完成验证，成功后旧密钥失效，所有会话退出。重命名只改变站内显示名称。
 - 正式站点需要配置自己的 WebAuthn 站点来源和 RP ID。通过本机测试无法验证生产域名的凭证。
 - GitHub 登录与注册复用 [WebsiteCore 的 OAuth 客户端](../web/src/api/github-oauth.ts) 和现有回调。构建无需凭证。服务端开通 GitHub OAuth 后显示入口，新用户仍需验证手机号。用户可在设置中选择采用公开资料、同步头像或解除绑定。
