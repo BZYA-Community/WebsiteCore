@@ -18,7 +18,6 @@ type DaoServant struct {
 	*content.Views
 	Index *searchindex.Index
 
-	Dsa   core.WebDataServantA
 	Ds    core.DataService
 	Ts    core.TweetSearchService
 	Redis core.RedisCache
@@ -33,7 +32,6 @@ func NewDaoServant() *DaoServant {
 	return &DaoServant{
 		BaseServant: NewBaseServant(),
 		Redis:       redis,
-		Dsa:         dao.WebDataServantA(),
 		Ds:          ds,
 		Views:       content.New(ds),
 		Ts:          ts,

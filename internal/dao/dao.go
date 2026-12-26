@@ -16,10 +16,9 @@ import (
 )
 
 var (
-	ts     core.TweetSearchService
-	ds     core.DataService
-	oss    core.ObjectStorageService
-	webDsa core.WebDataServantA
+	ts  core.TweetSearchService
+	ds  core.DataService
+	oss core.ObjectStorageService
 
 	_onceInitial sync.Once
 )
@@ -27,11 +26,6 @@ var (
 func DataService() core.DataService {
 	lazyInitial()
 	return ds
-}
-
-func WebDataServantA() core.WebDataServantA {
-	lazyInitial()
-	return webDsa
 }
 
 func ObjectStorageService() core.ObjectStorageService {
@@ -54,11 +48,9 @@ func lazyInitial() {
 }
 
 func initDsX() {
-	var dsVer, dsaVer core.VersionInfo
+	var dsVer core.VersionInfo
 	ds, dsVer = jinzhu.NewDataService()
-	webDsa, dsaVer = jinzhu.NewWebDataServantA()
 	logrus.Infof("use %s as core.DataService with version %s", dsVer.Name(), dsVer.Version())
-	logrus.Infof("use %s as core.ServantA with version %s", dsaVer.Name(), dsaVer.Version())
 }
 
 func initOSS() {

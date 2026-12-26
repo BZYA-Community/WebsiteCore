@@ -409,11 +409,6 @@ func canManageCourse(user *ms.User, teacherID int64) bool {
 		(user.ID == teacherID && user.HasPermission("course.manage_own")))
 }
 
-func canUploadCourse(user *ms.User) bool {
-	return user != nil && user.HasPermission("course.upload") &&
-		(user.HasPermission("course.manage") || user.HasPermission("course.manage_own"))
-}
-
 func (s *courseAdminSrv) CreateCourseGroup(req *web.CourseGroupReq) (*web.CourseGroupResp, error) {
 	if req.User == nil || !req.User.HasPermission("course.manage") {
 		return nil, web.ErrNoPermission

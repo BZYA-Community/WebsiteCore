@@ -163,8 +163,8 @@ The `Features` section controls which capability bundles are enabled:
 
 ```yaml
 Features:
-  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
-  Develop: ["Base", "Postgres", "BigCacheIndex", "Meili", "Sms", "AliOSS", "LoggerOtlp", "OSS:Retention"]
+  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "LoggerFile"]
+  Develop: ["Base", "Postgres", "Meili", "Sms", "AliOSS", "LoggerOtlp", "OSS:Retention"]
   Demo: ["Base", "Postgres", "Option", "Meili", "Sms", "LocalOSS", "LoggerFile", "Migration"]
   Slim: ["Base", "Postgres", "LocalOSS", "LoggerFile", "OSS:TempDir"]
 ```

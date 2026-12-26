@@ -53,13 +53,6 @@ type dataSrv struct {
 	core.AttachmentCheckService
 }
 
-type webDataSrvA struct {
-	core.TopicServantA
-	core.TweetServantA
-	core.TweetManageServantA
-	core.TweetHelpServantA
-}
-
 func NewDataService() (core.DataService, core.VersionInfo) {
 	lazyInitial()
 	db := conf.MustGormDB()
@@ -104,32 +97,12 @@ func NewDataService() (core.DataService, core.VersionInfo) {
 	return cache.NewCacheDataService(ds), ds
 }
 
-func NewWebDataServantA() (core.WebDataServantA, core.VersionInfo) {
-	lazyInitial()
-	db := conf.MustGormDB()
-	ds := &webDataSrvA{
-		TopicServantA:       newTopicServantA(db),
-		TweetServantA:       newTweetServantA(db),
-		TweetManageServantA: newTweetManageServantA(db),
-		TweetHelpServantA:   newTweetHelpServantA(db),
-	}
-	return ds, ds
-}
-
 func (s *dataSrv) Name() string {
 	return "Gorm"
 }
 
 func (s *dataSrv) Version() *semver.Version {
 	return semver.MustParse("v0.2.0")
-}
-
-func (s *webDataSrvA) Name() string {
-	return "Gorm"
-}
-
-func (s *webDataSrvA) Version() *semver.Version {
-	return semver.MustParse("v0.1.0")
 }
 
 // lazyInitial do some package lazy initialize for performance

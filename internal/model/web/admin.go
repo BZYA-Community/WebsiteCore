@@ -132,32 +132,6 @@ type AdminUserDeleteReq struct {
 	ID       int64 `json:"id" form:"id" binding:"required"`
 }
 
-// AdminUserRoleLogsReq 用户管理·角色变更记录
-type AdminUserRoleLogsReq struct {
-	BaseInfo `form:"-" binding:"-"`
-	Page     int `form:"-" binding:"-"`
-	PageSize int `form:"-" binding:"-"`
-}
-
-func (r *AdminUserRoleLogsReq) SetPageInfo(page, pageSize int) {
-	r.Page, r.PageSize = page, pageSize
-}
-
-// AdminUserRoleLogItem 角色变更记录条目(用户名/操作人冗余自用户表)
-type AdminUserRoleLogItem struct {
-	ID           int64  `json:"id"`
-	UserID       int64  `json:"user_id"`
-	Username     string `json:"username"`
-	OperatorID   int64  `json:"operator_id"`
-	OperatorName string `json:"operator_name"`
-	OldRoles     string `json:"old_roles"`
-	NewRoles     string `json:"new_roles"`
-	Action       string `json:"action"`
-	CreatedOn    int64  `json:"created_on"`
-}
-
-type AdminUserRoleLogsResp joint.PageResp
-
 // AdminAuditPostsReq 审核队列·status: 0待审核 1已通过 2未通过 -1全部
 type AdminAuditPostsReq struct {
 	SimpleInfo `form:"-" binding:"-"`

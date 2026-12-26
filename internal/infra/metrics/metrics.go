@@ -22,20 +22,6 @@ type Metric = event.Event
 
 type BaseMetric = event.UnimplementedEvent
 
-type MetricManager interface {
-	Start()
-	Stop()
-	OnMeasure(metric Metric)
-}
-
-func StartMetricManager() {
-	_defaultMetricManager.Start()
-}
-
-func StopMetricManager() {
-	_defaultMetricManager.Stop()
-}
-
 // OnMeasure push Metric to gorotine pool then handled automatic.
 func OnMeasure(metric Metric) {
 	_defaultMetricManager.OnEvent(metric)

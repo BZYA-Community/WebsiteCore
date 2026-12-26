@@ -116,38 +116,6 @@ type jobManagerConf struct {
 	UpdateMetricsInterval string
 }
 
-type cacheIndexConf struct {
-	MaxUpdateQPS int
-	MinWorker    int
-}
-
-type simpleCacheIndexConf struct {
-	MaxIndexSize       int
-	CheckTickDuration  time.Duration
-	ExpireTickDuration time.Duration
-}
-
-type bigCacheIndexConf struct {
-	MaxIndexPage     int
-	HardMaxCacheSize int
-	ExpireInSecond   time.Duration
-	Verbose          bool
-}
-
-type redisCacheIndexConf struct {
-	ExpireInSecond time.Duration
-	Verbose        bool
-}
-
-type alipayConf struct {
-	AppID             string
-	PrivateKey        string
-	RootCertFile      string
-	PublicCertFile    string
-	AppPublicCertFile string
-	InProduction      bool
-}
-
 type smsAliyunConf struct {
 	AccessKeyID     string
 	AccessKeySecret string

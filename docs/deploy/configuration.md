@@ -27,7 +27,7 @@ Two values must be set before first launch:
 
 ```yaml
 Features:
-  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
+  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "LoggerFile"]
 ```
 
 Runtime overrides:
@@ -45,7 +45,6 @@ Feature names are case-insensitive. Every feature recognized by the codebase, gr
 | Frontend | `Frontend:Web`, `Frontend:EmbedWeb` | `EmbedWeb` serves the frontend compiled into the binary (`embed` build tag) |
 | Database | `Postgres` | the only supported database |
 | Search | `Meili` | Meilisearch is the recommended engine; without it, search falls back to PostgreSQL `ILIKE` |
-| Cache index | `BigCacheIndex`, `SimpleCacheIndex`, `RedisCacheIndex` | timeline caching strategy |
 | Object storage | `LocalOSS`, `AliOSS` | enable exactly one (defaults to `LocalOSS`); sub-features `OSS:TempDir`, `OSS:Retention` control upload staging |
 | SMS settings | None required | Alibaba Cloud SMS uses complete `SmsAliyun` settings; see [sms.md](sms.md) |
 | Logging | `LoggerFile`, `LoggerOtlp` | |
@@ -160,9 +159,9 @@ Keys: `AccessKeyID`, `AccessKeySecret`, `SignName`, `TemplateCode`. Select `acco
 
 `account_verify` controls code lifetime (`code_ttl_seconds`, default 300), resend cooldown (`cooldown_seconds`, 60), attempts (`max_attempts`, 5), and sends per account/address over the last 24 hours (`max_daily_sends`, 10). `dev_skip_code` defaults to `false`; only its explicit combination with `App.RunMode: debug` bypasses provider delivery and code matching for local development. Startup rejects it outside debug mode.
 
-### Caching (`Cache`, `CacheIndex`, `SimpleCacheIndex`, `BigCacheIndex`, `RedisCacheIndex`)
+### Caching (`Cache`)
 
-`Cache` sets per-domain Redis TTLs (user info, timelines, comments, unread messages, online users...). The `*CacheIndex` sections configure the public timeline cache selected by the corresponding feature; e.g. `BigCacheIndex` has `MaxIndexPage`, `HardMaxCacheSize` (MB), `ExpireInSecond`.
+`Cache` sets per-domain Redis TTLs (user info, timelines, comments, unread messages, online users...).
 
 ### Background workers (`EventManager`, `MetricManager`, `JobManager`)
 

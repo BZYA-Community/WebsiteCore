@@ -168,12 +168,6 @@ func TestCourseOwnershipAndUploadPermissions(t *testing.T) {
 	if !canManageCourse(owner, 1) || canManageCourse(owner, 2) {
 		t.Fatal("own-course permission escaped ownership")
 	}
-	if canUploadCourse(owner) || canUploadCourse(permissionUser(1, "course.upload")) {
-		t.Fatal("course upload requires both capabilities")
-	}
-	if !canUploadCourse(permissionUser(1, "course.manage_own", "course.upload")) {
-		t.Fatal("authorized teacher cannot upload")
-	}
 	ds := &permissionData{user: owner}
 	s := &courseAdminSrv{DaoServant: &base.DaoServant{Ds: ds}, oss: &permissionStorage{}}
 	_, err := s.CreateCourse(&model.CreateCourseReq{BaseInfo: model.BaseInfo{User: owner}, GroupID: 6, TeacherID: 99, Title: "Course"})

@@ -7,8 +7,6 @@ package core
 import (
 	"context"
 
-	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
-	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 )
 
@@ -22,16 +20,6 @@ const (
 )
 
 type IdxAct uint8
-
-type IndexAction struct {
-	Act  IdxAct
-	Post *dbr.Post
-}
-
-type IndexActionA struct {
-	Act   IdxAct
-	Tweet *cs.TweetInfo
-}
 
 func (a IdxAct) String() string {
 	switch a {
@@ -52,32 +40,11 @@ func (a IdxAct) String() string {
 	}
 }
 
-func NewIndexAction(act IdxAct, post *ms.Post) *IndexAction {
-	return &IndexAction{
-		Act:  act,
-		Post: post,
-	}
-}
-
-func NewIndexActionA(act IdxAct, tweet *cs.TweetInfo) *IndexActionA {
-	return &IndexActionA{
-		Act:   act,
-		Tweet: tweet,
-	}
-}
-
 // CacheIndexService cache index service interface
 type CacheIndexService interface {
 	// IndexPostsService
 
 	SendAction(act IdxAct, post *dbr.Post)
-}
-
-// CacheIndexServantA cache index service interface
-type CacheIndexServantA interface {
-	// IndexPostsServantA
-
-	SendAction(act IdxAct, tweet *cs.TweetInfo)
 }
 
 // RedisCache memory cache by Redis

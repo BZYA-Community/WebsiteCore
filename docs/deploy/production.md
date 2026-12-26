@@ -106,7 +106,7 @@ App:
   RunMode: release
 
 Features:
-  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile", "Migration"]
+  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "LoggerFile", "Migration"]
 
 WebServer:
   HttpIp: 127.0.0.1        # Nginx proxies to it; do not expose directly

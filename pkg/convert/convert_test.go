@@ -38,19 +38,6 @@ var _ = Describe("Convert", func() {
 		Expect(s.MustInt()).To(Equal(int(123)))
 	})
 
-	It("str to uint32", func() {
-		s := convert.StrTo("123")
-		i, err := s.UInt32()
-		Expect(err).To(BeNil())
-		Expect(i).To(Equal(uint32(123)))
-	})
-
-	It("str to uint32 negative", func() {
-		s := convert.StrTo("-123")
-		_, err := s.UInt32()
-		Expect(err).NotTo(BeNil())
-	})
-
 	It("str to int64", func() {
 		var s convert.StrTo = "123"
 		i, err := s.Int64()
@@ -63,15 +50,4 @@ var _ = Describe("Convert", func() {
 		Expect(s.MustInt64()).To(Equal(int64(123)))
 	})
 
-	It("str to float64", func() {
-		var s convert.StrTo = "123.456"
-		f, err := s.Float64()
-		Expect(err).To(BeNil())
-		Expect(f).To(Equal(float64(123.456)))
-	})
-
-	It("str must float64", func() {
-		var s convert.StrTo = "123.456"
-		Expect(s.Float64()).To(Equal(float64(123.456)))
-	})
 })

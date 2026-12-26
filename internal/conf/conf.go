@@ -20,34 +20,30 @@ var (
 	sentrySetting     *sentryConf
 	redisSetting      *redisConf
 
-	PyroscopeSetting        *pyroscopeConf
-	DatabaseSetting         *databaseConf
-	PostgresSetting         *postgresConf
-	PprofServerSetting      *httpServerConf
-	MetricsServerSetting    *httpServerConf
-	WebServerSetting        *httpServerConf
-	FrontendWebSetting      *httpServerConf
-	DocsServerSetting       *httpServerConf
-	AppSetting              *appConf
-	CacheSetting            *cacheConf
-	EventManagerSetting     *eventManagerConf
-	MetricManagerSetting    *metricManagerConf
-	JobManagerSetting       *jobManagerConf
-	CacheIndexSetting       *cacheIndexConf
-	SimpleCacheIndexSetting *simpleCacheIndexConf
-	BigCacheIndexSetting    *bigCacheIndexConf
-	RedisCacheIndexSetting  *redisCacheIndexConf
-	SmsAliyunSetting        *smsAliyunConf
-	TweetSearchSetting      *tweetSearchConf
-	MeiliSetting            *meiliConf
-	ObjectStorage           *objectStorageConf
-	AliOSSSetting           *aliOSSConf
-	LocalOSSSetting         *localossConf
-	JWTSetting              *jwtConf
-	AdminSettingsSetting    *adminSettingsConf
-	WebProfileSetting       *WebProfileConf
-	AuditSetting            *AuditConf
-	OperatorSetting         *OperatorConf
+	PyroscopeSetting     *pyroscopeConf
+	DatabaseSetting      *databaseConf
+	PostgresSetting      *postgresConf
+	PprofServerSetting   *httpServerConf
+	MetricsServerSetting *httpServerConf
+	WebServerSetting     *httpServerConf
+	FrontendWebSetting   *httpServerConf
+	DocsServerSetting    *httpServerConf
+	AppSetting           *appConf
+	CacheSetting         *cacheConf
+	EventManagerSetting  *eventManagerConf
+	MetricManagerSetting *metricManagerConf
+	JobManagerSetting    *jobManagerConf
+	SmsAliyunSetting     *smsAliyunConf
+	TweetSearchSetting   *tweetSearchConf
+	MeiliSetting         *meiliConf
+	ObjectStorage        *objectStorageConf
+	AliOSSSetting        *aliOSSConf
+	LocalOSSSetting      *localossConf
+	JWTSetting           *jwtConf
+	AdminSettingsSetting *adminSettingsConf
+	WebProfileSetting    *WebProfileConf
+	AuditSetting         *AuditConf
+	OperatorSetting      *OperatorConf
 )
 
 func setupSetting(suite []string, noDefault bool) error {
@@ -77,10 +73,6 @@ func setupSetting(suite []string, noDefault bool) error {
 		"WebServer":         &WebServerSetting,
 		"FrontendWebServer": &FrontendWebSetting,
 		"DocsServer":        &DocsServerSetting,
-		"CacheIndex":        &CacheIndexSetting,
-		"SimpleCacheIndex":  &SimpleCacheIndexSetting,
-		"BigCacheIndex":     &BigCacheIndexSetting,
-		"RedisCacheIndex":   &RedisCacheIndexSetting,
 		"SmsAliyun":         &SmsAliyunSetting,
 		"Pyroscope":         &PyroscopeSetting,
 		"Sentry":            &sentrySetting,
@@ -155,10 +147,6 @@ func setupSetting(suite []string, noDefault bool) error {
 	EventManagerSetting.MaxIdleTime *= time.Second
 	MetricManagerSetting.MaxIdleTime *= time.Second
 	JWTSetting.Expire *= time.Second
-	SimpleCacheIndexSetting.CheckTickDuration *= time.Second
-	SimpleCacheIndexSetting.ExpireTickDuration *= time.Second
-	BigCacheIndexSetting.ExpireInSecond *= time.Second
-	RedisCacheIndexSetting.ExpireInSecond *= time.Second
 	redisSetting.ConnWriteTimeout *= time.Second
 
 	// Validate critical security settings

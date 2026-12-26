@@ -37,19 +37,6 @@ func (s *SimpleInfo) SetUserId(id int64) {
 	s.Uid = id
 }
 
-func BasePageReqFrom(c *gin.Context) (*BasePageReq, error) {
-	uid, ok := httpx.UserIdFrom(c)
-	if !ok {
-		return nil, xerror.UnauthorizedTokenError
-	}
-	page, pageSize := app.GetPageInfo(c)
-	return &BasePageReq{
-		UserId:   uid,
-		Page:     page,
-		PageSize: pageSize,
-	}, nil
-}
-
 func (r *BasePageReq) Bind(c *gin.Context) error {
 	uid, ok := httpx.UserIdFrom(c)
 	if !ok {
