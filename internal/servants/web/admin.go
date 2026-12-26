@@ -10,7 +10,6 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
@@ -24,7 +23,6 @@ import (
 )
 
 type adminSrv struct {
-	api.UnimplementedAdminServant
 	*base.DaoServant
 	wc           core.WebCache
 	settings     *sitesetting.Service
@@ -32,7 +30,7 @@ type adminSrv struct {
 }
 
 func (s *adminSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{func(c *gin.Context) { c.Header("Cache-Control", "private, no-store"); c.Next() }, chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{func(c *gin.Context) { c.Header("Cache-Control", "private, no-store"); c.Next() }, chain.JWT()}
 }
 
 func (s *adminSrv) ChangeUserStatus(req *web.ChangeUserStatusReq) error {
@@ -173,7 +171,7 @@ func (s *adminSrv) AdminUserDetail(req *web.AdminUserDetailReq) (*web.AdminUserD
 	}, nil
 }
 
-func newAdminSrv(s *base.DaoServant, wc core.WebCache, settings *sitesetting.Service) api.Admin {
+func newAdminSrv(s *base.DaoServant, wc core.WebCache, settings *sitesetting.Service) *adminSrv {
 	return &adminSrv{
 		DaoServant:   s,
 		wc:           wc,

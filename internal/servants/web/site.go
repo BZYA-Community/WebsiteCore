@@ -7,7 +7,6 @@ package web
 import (
 	"context"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
@@ -16,7 +15,6 @@ import (
 )
 
 type siteSrv struct {
-	api.UnimplementedSiteServant
 	*base.BaseServant
 	settings *sitesetting.Service
 	security *accountSecurity
@@ -54,7 +52,7 @@ func (*siteSrv) Version() (*web.VersionResp, error) {
 	}, nil
 }
 
-func newSiteSrv(settings *sitesetting.Service, security *accountSecurity, github, codeberg *accountOAuth, irc *ircLogin) api.Site {
+func newSiteSrv(settings *sitesetting.Service, security *accountSecurity, github, codeberg *accountOAuth, irc *ircLogin) *siteSrv {
 	return &siteSrv{
 		BaseServant: base.NewBaseServant(),
 		settings:    settings,

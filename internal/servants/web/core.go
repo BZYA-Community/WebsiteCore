@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -29,7 +28,6 @@ import (
 )
 
 type coreSrv struct {
-	api.UnimplementedCoreServant
 	*base.DaoServant
 	oss            core.ObjectStorageService
 	captcha        captchaVerifier
@@ -40,7 +38,7 @@ type coreSrv struct {
 }
 
 func (s *coreSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *coreSrv) SyncSearchIndex(req *web.SyncSearchIndexReq) error {
@@ -370,8 +368,11 @@ func (s *coreSrv) messagesFromCache(req *web.GetMessagesReq, limit int, offset i
 	return
 }
 
-func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache, security *accountSecurity) api.Core {
-	cs := conf.CacheSetting
+func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache, security *accountSecurity) *coreSrv {
+	var messagesExpire int64
+	if cs := conf.CacheSetting; cs != nil {
+		messagesExpire = cs.MessagesExpire
+	}
 	gate, err := postcaptcha.Default()
 	if err != nil {
 		logrus.Fatalf("Invalid publishing CAPTCHA configuration: %s", err)
@@ -382,7 +383,7 @@ func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCa
 		DaoServant:     s,
 		oss:            oss,
 		wc:             wc,
-		messagesExpire: cs.MessagesExpire,
+		messagesExpire: messagesExpire,
 		prefixMessages: conf.PrefixMessages,
 	}
 }

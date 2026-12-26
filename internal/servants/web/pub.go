@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"unicode/utf8"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/infra/avatar"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
@@ -39,7 +38,6 @@ type authCaptchaGate interface {
 }
 
 type pubSrv struct {
-	api.UnimplementedPubServant
 	*base.DaoServant
 	captcha    authCaptchaGate
 	captchaErr error
@@ -209,7 +207,7 @@ func (s *pubSrv) validUsername(username string) error {
 	return nil
 }
 
-func newPubSrv(s *base.DaoServant, mfa *accountSecurity) api.Pub {
+func newPubSrv(s *base.DaoServant, mfa *accountSecurity) *pubSrv {
 	gate, err := postcaptcha.Default()
 	srv := &pubSrv{DaoServant: s, captchaErr: err, mfa: mfa}
 	if gate != nil {

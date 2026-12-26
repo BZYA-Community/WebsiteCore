@@ -43,7 +43,7 @@ type opsTools struct {
 	sqlRunning   chan struct{}
 }
 
-func registerOpsTools(e *gin.Engine, db *gorm.DB, redis rueidis.Client, settings *conf.OpsSQLConf) {
+func newOpsTools(db *gorm.DB, redis rueidis.Client, settings *conf.OpsSQLConf) *opsTools {
 	s := &opsTools{
 		db: db, redis: redis,
 		cacheRunning: make(chan struct{}, 1), sqlRunning: make(chan struct{}, 1),
@@ -60,10 +60,22 @@ func registerOpsTools(e *gin.Engine, db *gorm.DB, redis rueidis.Client, settings
 			s.sqlConfig = cfg
 		}
 	}
-	ops := e.Group("/v1/admin/ops", chain.JWT(), chain.Authorize())
-	ops.GET("", securityHandler(s.status))
-	ops.POST("/cache/refresh", securityHandler(s.refreshCache))
-	ops.POST("/sql", securityHandler(s.runSQL))
+	return s
+}
+
+func opsToolsRouteGroups(s *opsTools) []routeGroup {
+	if s == nil {
+		return nil
+	}
+	return []routeGroup{
+		protectedGroup("opsTools", func() gin.HandlersChain {
+			return gin.HandlersChain{chain.JWT()}
+		}, []route{
+			rawGet("/v1/admin/ops", securityHandler(s.status)),
+			rawPost("/v1/admin/ops/cache/refresh", securityHandler(s.refreshCache)),
+			rawPost("/v1/admin/ops/sql", securityHandler(s.runSQL)),
+		}),
+	}
 }
 
 func (s *opsTools) status(c *gin.Context) (any, error) {

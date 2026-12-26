@@ -2,7 +2,7 @@
     "openapi": "3.0.0",
     "info": {
       "title": "WebsiteCore API",
-      "description": "# The WebsiteCore API documentation\n\nAPI of the WebsiteCore community platform (a paopao-ce derivative).\n\nNote: this spec currently covers the NativeOBS upload endpoints inherited from upstream; the main Web API is defined in `mirc/` and served from the same origin as the frontend.\n",
+      "description": "# The WebsiteCore API documentation\n\nAPI of the WebsiteCore community platform (a paopao-ce derivative).\n\nNote: this spec currently covers the NativeOBS upload endpoints inherited from upstream; the main Web API is registered directly in `internal/servants/web/routes.go` and served from the same origin as the frontend.\n",
       "version": "0.1.0"
     },
     "servers": [

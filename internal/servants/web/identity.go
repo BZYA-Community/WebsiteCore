@@ -3,7 +3,6 @@ package web
 import (
 	"errors"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -19,7 +18,6 @@ import (
 )
 
 type identitySrv struct {
-	api.UnimplementedIdentityServant
 	*base.DaoServant
 }
 

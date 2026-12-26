@@ -7,10 +7,9 @@ package web
 import (
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
-	"github.com/alimy/mir/v5"
 )
 
-func fileCheck(uploadType string, size int64) mir.Error {
+func fileCheck(uploadType string, size int64) error {
 	if uploadType != "public/video" &&
 		uploadType != "public/image" &&
 		uploadType != "public/avatar" &&
