@@ -55,22 +55,11 @@ func (s *tweetHelpSrv) MergePosts(posts []*ms.Post) ([]*dbr.PostFormated, error)
 	for _, post := range posts {
 		postsFormated = append(postsFormated, post.Format())
 	}
-	if err := s.enrichPosts(postsFormated); err != nil {
-		return nil, err
-	}
-	return postsFormated, nil
+	return s.RevampPosts(postsFormated)
 }
 
-// RevampPosts post数据整形修复
-func (s *tweetHelpSrv) RevampPosts(posts []*ms.PostFormated) ([]*ms.PostFormated, error) {
-	if err := s.enrichPosts(posts); err != nil {
-		return nil, err
-	}
-	return posts, nil
-}
-
-// enrichPosts attaches authors and contents to formatted posts in one batch.
-func (s *tweetHelpSrv) enrichPosts(posts []*dbr.PostFormated) error {
+// RevampPosts post数据整形修复: attaches authors and contents in one batch.
+func (s *tweetHelpSrv) RevampPosts(posts []*dbr.PostFormated) ([]*dbr.PostFormated, error) {
 	postIds := make([]int64, 0, len(posts))
 	userIds := make([]int64, 0, len(posts))
 	for _, post := range posts {
@@ -80,11 +69,11 @@ func (s *tweetHelpSrv) enrichPosts(posts []*dbr.PostFormated) error {
 
 	postContents, err := s.getPostContentsByIDs(postIds)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	users, err := s.getUsersByIDs(userIds)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	userMap := make(map[int64]*dbr.UserFormated, len(users))
@@ -103,7 +92,7 @@ func (s *tweetHelpSrv) enrichPosts(posts []*dbr.PostFormated) error {
 		}
 		post.Contents = contentMap[post.ID]
 	}
-	return nil
+	return posts, nil
 }
 
 func (s *tweetHelpSrv) getPostContentsByIDs(ids []int64) ([]*dbr.PostContent, error) {

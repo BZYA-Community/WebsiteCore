@@ -1208,7 +1208,7 @@ func (s *privSrv) checkCommentThumbsTarget(tweetId, commentId, userID int64) err
 	if err != nil {
 		return web.ErrNoPermission
 	}
-	return s.checkPostActPermission(post, userID)
+	return s.checkPostActPermission(post, userID, false)
 }
 
 // checkReplyThumbsTarget 回复点赞的目标校验(安全审计02 低-1):
@@ -1221,49 +1221,29 @@ func (s *privSrv) checkReplyThumbsTarget(tweetId, commentId, replyId, userID int
 	return s.checkCommentThumbsTarget(tweetId, commentId, userID)
 }
 
-// checkPostActPermission 点赞/收藏等写操作的统一权限校验(收口 #12):
-// 首先复用 CanViewTweet 的统一读口径 —— 作者/管理员/审核员放行, 其余要求已过审且满足可见性
-// (公开 / 关注可见=已关注作者), 修复原先四段近重复的"仅私密帖拒他人"判断漏掉
-// 好友可见/关注可见/未过审帖子的 bug;
-// 其次保留原判断中更严格的口径: 私密帖的写操作仅作者本人, 管理员/审核员不豁免
-// (CanViewTweet 对管理侧放行, 此处不因收口而放宽权限)。
-func (s *privSrv) checkPostActPermission(post *ms.Post, userID int64) error {
+// checkPostActPermission applies the shared interaction policy from
+// application/content after resolving the actor. requireApproved rejects
+// pending/rejected posts for like and collection writes.
+func (s *privSrv) checkPostActPermission(post *ms.Post, userID int64, requireApproved bool) error {
 	user, err := s.Ds.GetUserByID(userID)
 	if err != nil {
 		logrus.Errorf("Ds.GetUserByID err: %s", err)
 		return web.ErrNoPermission
 	}
-	if !user.HasPermission("community.interact") || !s.CanViewTweet(user, post) {
-		return web.ErrNoPermission
-	}
-	if post.Visibility == core.PostVisitPrivate && post.UserID != userID {
+	if !s.CanInteractWithPost(user, post, requireApproved) {
 		return web.ErrNoPermission
 	}
 	return nil
 }
 
-// postForInteraction loads a post and applies the shared write-permission check.
-func (s *privSrv) postForInteraction(postID, userID int64) (*ms.Post, error) {
+// postForInteraction loads a post and applies the shared interaction policy.
+func (s *privSrv) postForInteraction(postID, userID int64, requireApproved bool) (*ms.Post, error) {
 	post, err := s.Ds.GetPostByID(postID)
 	if err != nil {
 		return nil, xerror.ServerError
 	}
-	// 私密/好友/关注/未过审post不可操作(统一走 CanViewTweet, 关闭 TODO 是bug)
-	if xerr := s.checkPostActPermission(post, userID); xerr != nil {
+	if xerr := s.checkPostActPermission(post, userID, requireApproved); xerr != nil {
 		return nil, xerr
-	}
-	return post, nil
-}
-
-// approvedPostForInteraction additionally rejects pending/rejected posts for
-// like/collection writes (including the author) so counts cannot leak them.
-func (s *privSrv) approvedPostForInteraction(postID, userID int64) (*ms.Post, error) {
-	post, err := s.postForInteraction(postID, userID)
-	if err != nil {
-		return nil, err
-	}
-	if post.AuditStatus != ms.PostAuditApproved {
-		return nil, web.ErrNoPermission
 	}
 	return post, nil
 }
@@ -1279,7 +1259,7 @@ func (s *privSrv) refreshSearchPost(postID int64) error {
 }
 
 func (s *privSrv) createPostStar(postID, userID int64) (*ms.PostStar, error) {
-	if _, err := s.approvedPostForInteraction(postID, userID); err != nil {
+	if _, err := s.postForInteraction(postID, userID, true); err != nil {
 		return nil, err
 	}
 	star, err := s.Ds.CreatePostStar(postID, userID)
@@ -1293,7 +1273,7 @@ func (s *privSrv) createPostStar(postID, userID int64) (*ms.PostStar, error) {
 }
 
 func (s *privSrv) deletePostStar(star *ms.PostStar) error {
-	if _, err := s.postForInteraction(star.PostID, star.UserID); err != nil {
+	if _, err := s.postForInteraction(star.PostID, star.UserID, false); err != nil {
 		return err
 	}
 	if err := s.Ds.DeletePostStar(star); err != nil {
@@ -1303,7 +1283,7 @@ func (s *privSrv) deletePostStar(star *ms.PostStar) error {
 }
 
 func (s *privSrv) createPostCollection(postID, userID int64) (*ms.PostCollection, error) {
-	if _, err := s.approvedPostForInteraction(postID, userID); err != nil {
+	if _, err := s.postForInteraction(postID, userID, true); err != nil {
 		return nil, err
 	}
 	collection, err := s.Ds.CreatePostCollection(postID, userID)
@@ -1317,7 +1297,7 @@ func (s *privSrv) createPostCollection(postID, userID int64) (*ms.PostCollection
 }
 
 func (s *privSrv) deletePostCollection(collection *ms.PostCollection) error {
-	if _, err := s.postForInteraction(collection.PostID, collection.UserID); err != nil {
+	if _, err := s.postForInteraction(collection.PostID, collection.UserID, false); err != nil {
 		return err
 	}
 	if err := s.Ds.DeletePostCollection(collection); err != nil {

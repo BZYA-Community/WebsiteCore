@@ -161,7 +161,7 @@ Keys: `AccessKeyID`, `AccessKeySecret`, `SignName`, `TemplateCode`. Select `acco
 
 ### Caching (`Cache`)
 
-`Cache` sets per-domain Redis TTLs (user info, timelines, comments, unread messages, online users...).
+`Cache` sets per-domain Redis TTLs (profiles, timelines, comments, unread messages, online users...).
 
 ### Background workers (`EventManager`, `MetricManager`, `JobManager`)
 

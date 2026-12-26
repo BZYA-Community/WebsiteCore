@@ -163,7 +163,7 @@ func (*permissionStorage) IsObjectExist(string) (bool, error) { return true, nil
 func (*permissionStorage) PersistObject(string) error         { return nil }
 func (*permissionStorage) ObjectURL(key string) string        { return key }
 
-func TestCourseOwnershipAndUploadPermissions(t *testing.T) {
+func TestCourseOwnershipPermissions(t *testing.T) {
 	owner := permissionUser(1, "course.manage_own")
 	if !canManageCourse(owner, 1) || canManageCourse(owner, 2) {
 		t.Fatal("own-course permission escaped ownership")

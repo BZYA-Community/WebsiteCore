@@ -16,7 +16,6 @@ Cache:
   TweetCommentsExpire: 120    # 获取推文评论过期时间，单位秒， 默认120s
   IndexTrendsExpire: 120      # 获取广场动态信息过期时间，单位秒， 默认120s
   OnlineUserExpire: 300       # 标记在线用户 过期时间，单位秒， 默认300s
-  UserInfoExpire: 120         # 获取用户信息过期时间，单位秒， 默认120s
   UserProfileExpire: 120      # 获取用户概要过期时间，单位秒， 默认120s
   UserRelationExpire: 120     # 用户关系信息过期时间，单位秒， 默认120s
   MessagesExpire: 60          # 消息列表过期时间，单位秒， 默认60s
