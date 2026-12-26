@@ -44,6 +44,7 @@ WebServer: # Web服务
   ReadTimeout: 60
   WriteTimeout: 60
   trusted_proxies: [] # Only explicitly listed proxy IPs/CIDRs may supply client IP headers.
+  message_stream_origins: [] # Leave empty for same-origin UI; list exact HTTPS UI origins for split deployments.
 PprofServer: # Pprof服务
   RunMode: debug
   HttpIp: 0.0.0.0
@@ -137,7 +138,10 @@ Meili: # Meili搜索配置
 ObjectStorage: # 对象存储通用配置
   RetainInDays: 2   # 临时对象过期时间多少天
   TempDir: tmp      # 临时对象存放目录名
+  legacy_url_bases: [] # 精确历史 OSS URL 前缀，须以斜杠结尾（迁移 0041）
 AliOSS: # 阿里云OSS存储配置
+  media_base_url: "" # 启用公共媒体按请求签发时填写站点 HTTPS origin
+  download_endpoint: "" # HTTPS OSS 公网区域 Endpoint；私有桶模式必填
   Endpoint: 
   AccessKeyID: 
   AccessKeySecret: 
@@ -182,7 +186,7 @@ WebProfile:
   DefaultTweetVisibility: public   # 推文默认可见性，默认公开可见 值: public/following/friend/private
   DefaultMsgLoopInterval: 5000     # 拉取未读消息的间隔，单位：毫秒, 默认5000ms 
   CopyrightTop: "2026 All contributors"
-  CopyrightLeft: "为世界上所有美好而战！"
+  CopyrightLeft: "WebsiteCore"
   CopyrightLeftLink: ""
   CopyrightRight: "Github"
   CopyrightRightLink: "https://github.com/BZYA-Community/WebsiteCore"
@@ -193,7 +197,24 @@ Audit:
   Enabled: true                   # 是否开启内容审核，开启后普通用户新帖需审核通过后公开
   DeadlineHours: 48               # Time allowed for each assigned review
   AssignmentIntervalSeconds: 60   # Assignment and timeout scan interval
+ai_moderation:
+  enabled: false
+  # Preserve existing manual discussion queues and global AI configurations.
+  # Enable scoped discussion review explicitly in the site configuration.
+  conversations: false
+  publications: queue
+  discussion_models: []
+  publication_models: []
+  paper_models: []
+  api_url: https://api.openai.com/v1/chat/completions
+  api_key: ""
+  api_key_env: WEBSITECORE_AI_MODERATION_KEY
+  api_key_file: ""
+  models: [gpt-5.4-mini]
+ops_sql:
+  dsn: ""
 Operator:
+  IdentityOwnerID: 0              # 非零时仅指定账号管理权限组、成员授权和身份标，运维账号独立配置
   Username: kiana                 # 运维账号名
   Password: ""                    # 运维账号密码(6-16位)，账号不存在时创建；已存在且与配置不一致时重置
 
@@ -221,3 +242,50 @@ uploads:
   course_resource_max_bytes: 2147483648
   video_input_max_bytes: 31457280
   credential_ttl_seconds: 3600
+
+# Alibaba Cloud CAPTCHA 2.0 for posts, comments and replies (opt-in).
+write_captcha:
+  provider: "off" # set to aliyun to enable
+  region: cn
+  prefix: ""
+  post_scene_id: ""
+  comment_scene_id: ""
+  sms_scene_id: "" # required when phone verification and write_captcha are enabled
+  login_scene_id: "" # separate scene; empty keeps the old login behavior
+  register_scene_id: "" # separate scene; empty keeps the old registration behavior
+  traffic_scene_id: "" # separate scene; required when the threshold is positive
+  traffic_requests_per_minute: 0 # 0 disables high-traffic challenges
+  access_key_id: ""
+  access_key_secret: ""
+  ekey: "" # optional Base64 scene key; set for Alibaba V3 encrypted mode
+  security_token: "" # only for temporary STS credentials
+  allow_test_result: false # isolated debug tests only
+
+# Optional account login security. Set the full browser origin with no trailing slash.
+account_security:
+  passkey_origin: "" # e.g. https://forum.example.com
+  passkey_rp_id: "" # e.g. forum.example.com
+  totp_encryption_key: "" # openssl rand -base64 32; keep a secure backup
+
+github_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: ""
+  client_secret_file: ""
+
+codeberg_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: ""
+  client_secret_file: ""
+
+irc_login:
+  enabled: false
+  nickname: ""
+  account: ""
+  password_file: ""
+  realname: ""
+
+github_network:
+  dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
+  public_proxies: ['https://gh-proxy.org']

@@ -58,16 +58,19 @@
             </n-spin>
         </n-card>
         <n-card class="copyright-wrap" embedded :bordered="false" size="small">
+            <community-links class="rightbar-community-links" />
             <div class="copyright">&copy; {{ profile.copyrightTop }}</div>
             <div>
                 <n-space>
                     <a
+                        v-if="leftFooterLabel && profile.copyrightLeftLink"
                         :href="profile.copyrightLeftLink"
                         target="_blank"
                         class="hash-link"
                     >
-                        {{ profile.copyrightLeft }}
+                        {{ leftFooterLabel }}
                     </a>
+                    <span v-else-if="leftFooterLabel">{{ leftFooterLabel }}</span>
                     <a
                         :href="profile.copyrightRightLink"
                         target="_blank"
@@ -96,6 +99,7 @@ import { useStoreProfile } from '@/store/profile';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
 import { useStoreUser } from '@/store/user';
+import CommunityLinks from '@/components/community-links.vue';
 
 const { t } = useI18n();
 const hotTags = ref<Item.TagProps[]>([]);
@@ -109,6 +113,12 @@ const storeProfile = useStoreProfile();
 const { collapsedRight, refreshTopicFollow } = storeToRefs(storeMain);
 const { userLogined } = storeToRefs(storeUser);
 const { profile } = storeToRefs(storeProfile);
+// Older deployments may still send the retired default slogan from server settings.
+const leftFooterLabel = computed(() =>
+    profile.value.copyrightLeft === '为世界上所有美好而战！'
+        ? ''
+        : profile.value.copyrightLeft,
+);
 
 const router = useRouter();
 const registerUserCount = ref(0);
@@ -264,6 +274,8 @@ onMounted(() => {
     }
 
     .copyright-wrap {
+        .rightbar-community-links { margin-bottom: 8px; }
+
         .copyright {
             font-size: 12px;
             opacity: 0.75;
@@ -276,10 +288,10 @@ onMounted(() => {
 }
 .dark {
     .hottopic-wrap {
-        background-color: #18181c;
+        background-color: var(--dark-surface);
     }
     .copyright-wrap {
-        background-color: #18181c;
+        background-color: var(--dark-surface);
     }
 }
 </style>

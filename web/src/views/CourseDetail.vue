@@ -1,4 +1,5 @@
 <template>
+  <main-nav :title="t('courseWatch.lessonDetails')" :back="true" :back-to="catalogLocation" :back-label="t('courseWatch.backToCatalog')" />
   <div class="course-watch">
     <nav class="watch-breadcrumb" :aria-label="t('courseWatch.breadcrumb')">
       <router-link :to="{ name: 'courses' }">{{ t('courseWatch.courses') }}</router-link>
@@ -29,10 +30,10 @@
       <div class="learning-layout">
         <section class="watch-screen" :aria-label="t('courseWatch.player')" :aria-busy="videoLoading">
           <div class="player-stage">
-            <video-player v-if="videoUrl && !videoError" :key="`${lesson?.id}-${selectedVideo?.id}-${videoRevision}`" :src="videoUrl" :poster="course.cover" @play="onFirstPlay" @error="videoError = true" />
+            <video-player v-if="videoUrl && !videoError" :key="`${lesson?.id}-${selectedVideo?.id}-${videoRevision}`" :src="videoUrl" :poster="course.cover" :start-at="resumeAt" @play="onFirstPlay" @error="onVideoError" />
             <div v-else class="player-state" role="status">
               <template v-if="videoLoading"><n-spin size="large" /><p>{{ t('courseWatch.videoLoading') }}</p></template>
-              <template v-else-if="videoError"><h2>{{ t('courseWatch.videoError') }}</h2><p>{{ t('courseWatch.videoErrorHelp') }}</p><n-button strong secondary @click="loadVideo">{{ t('courseWatch.retryVideo') }}</n-button></template>
+              <template v-else-if="videoError"><h2>{{ t('courseWatch.videoError') }}</h2><p>{{ t('courseWatch.videoErrorHelp') }}</p><n-button strong secondary @click="retryVideo">{{ t('courseWatch.retryVideo') }}</n-button></template>
               <template v-else-if="!lesson"><h2>{{ lessons.length ? t('courseWatch.lessonUnavailable') : t('courseWatch.noLessons') }}</h2><p>{{ lessons.length ? t('courseWatch.chooseFromList') : t('courseWatch.noLessonsHelp') }}</p></template>
               <template v-else><h2>{{ t('courseWatch.noVideo') }}</h2><p>{{ t('courseWatch.noVideoHelp') }}</p><n-button v-if="lesson.attachments.length" strong secondary @click="showAttachments">{{ t('courseWatch.viewAttachments') }}</n-button></template>
             </div>
@@ -130,6 +131,10 @@ const videoUrl = ref('');
 const videoLoading = ref(false);
 const videoError = ref(false);
 const videoRevision = ref(0);
+// Position to resume from after a re-sign, and whether this source has already
+// been retried (#227: one retry, then surface the error).
+const resumeAt = ref(0);
+const videoRetried = ref(false);
 const activeTab = ref('intro');
 const detailTabs = computed(() => [
   { id: 'intro', label: t('courseWatch.introduction') },
@@ -168,11 +173,12 @@ function safeSignedUrl(value: string) {
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid resource URL');
   return url.href;
 }
-async function loadVideo() {
+async function loadVideo(resumeFrom = 0) {
   const revision = ++videoRevision.value;
   videoUrl.value = '';
   videoError.value = false;
   videoLoading.value = false;
+  resumeAt.value = resumeFrom;
   const file = selectedVideo.value;
   if (!file) return;
   videoLoading.value = true;
@@ -182,9 +188,24 @@ async function loadVideo() {
   } catch { if (revision === videoRevision.value) videoError.value = true; }
   finally { if (revision === videoRevision.value) videoLoading.value = false; }
 }
+// A signed URL expires after an hour (#227). Re-sign once and resume where the
+// viewer stopped; a second failure is surfaced instead of retrying forever.
+function onVideoError(position: number) {
+  if (videoRetried.value) {
+    videoError.value = true;
+    return;
+  }
+  videoRetried.value = true;
+  loadVideo(position);
+}
+function retryVideo() {
+  videoRetried.value = false;
+  void loadVideo(resumeAt.value);
+}
 function selectVideo(file: LessonAttachment) {
   if (selectedVideo.value?.id === file.id) return;
   selectedVideo.value = file;
+  videoRetried.value = false; // a different source gets its own retry budget
   loadVideo();
 }
 function onFirstPlay() {
@@ -225,7 +246,7 @@ async function downloadFile(file: LessonAttachment) {
   downloadingFile.value = file.id;
   downloadError.value = '';
   try {
-    const result = await getCourseAttachment(file.id);
+    const result = await getCourseAttachment(file.id, true);
     const resourceUrl = safeSignedUrl(result.signed_url);
     const destination = resolveExternalWarningHref(
       router,
@@ -277,6 +298,7 @@ watch(courseId, loadCourse, { immediate: true });
 watch(lesson, async () => {
   if (!route.query.lesson && course.value?.id === courseId.value && lessons.value[0]) void router.replace(lessonLocation(lessons.value[0].id));
   selectedVideo.value = videos.value[0];
+  videoRetried.value = false;
   loadVideo();
   downloadRevision++;
   downloadingFile.value = 0;
@@ -295,10 +317,10 @@ onBeforeUnmount(() => { courseRevision++; videoRevision.value++; commentsRevisio
 </script>
 
 <style lang="less" scoped>
-.course-watch { box-sizing: border-box; container: course-watch / inline-size; color: var(--course-text, rgb(31, 34, 37)); padding: 16px 16px 24px; font-size: 14px; }
+.course-watch { box-sizing: border-box; container: course-watch / inline-size; border: 1px solid var(--course-line); border-top: 0; color: var(--course-text, rgb(31, 34, 37)); padding: 16px 16px 24px; font-size: 14px; }
 .watch-breadcrumb { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--course-muted, rgb(118, 124, 130)); overflow-wrap: anywhere; a { color: inherit; text-decoration: none; } a:hover { color: var(--course-accent, #18a058); } }
-.watch-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 16px 0; h1 { margin: 4px 0 0; font-size: 18px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; } }
-.course-name { margin: 0; font-size: 12px; color: var(--course-muted, rgb(118, 124, 130)); }
+.watch-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 16px 0; > div { min-width: 0; } h1 { margin: 4px 0 0; font-size: 18px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; } }
+.course-name { overflow-wrap: anywhere; margin: 0; font-size: 12px; color: var(--course-muted, rgb(118, 124, 130)); }
 .manage-link { flex-shrink: 0; font-size: 13px; color: var(--course-accent, #18a058); text-decoration: none; }
 .learning-layout { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; align-items: start; }
 .watch-screen { min-width: 0; }

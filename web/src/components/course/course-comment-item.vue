@@ -213,7 +213,7 @@ const execDelAction = () => {
 <style lang="less" scoped>
 .comment-item {
     width: 100%;
-    padding: 16px;
+    padding: 16px 0;
     box-sizing: border-box;
 
     &.comment-pending {
@@ -258,10 +258,10 @@ const execDelAction = () => {
 
 .dark {
     .reply-wrap {
-        background: #18181c;
+        background: var(--dark-surface);
     }
     .comment-item {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

@@ -5,28 +5,32 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
+	"github.com/BZYA-Community/WebsiteCore/internal/githubnet"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
+	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
 
 type looseSrv struct {
-	api.UnimplementedLooseServant
 	*base.DaoServant
 	ac                       core.AppCache
+	githubProfiles           *publicGitHubProfiles
 	userTweetsExpire         int64
 	idxTweetsExpire          int64
 	tweetCommentsExpire      int64
@@ -38,7 +42,7 @@ type looseSrv struct {
 }
 
 func (s *looseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{chain.JwtLoose()}
 }
 
 func (s *looseSrv) ProjectList(req *web.ProjectListReq) (*web.ProjectListResp, error) {
@@ -82,7 +86,23 @@ func (s *looseSrv) Timeline(req *web.TimelineReq) (*web.TimelineResp, error) {
 		logrus.Errorf("Ts.Search err: %s", err)
 		return nil, web.ErrGetPostsFailed
 	}
-	posts, err := s.Ds.RevampPosts(res.Items)
+	// Defense in depth: never enrich or return search hits that are not
+	// approved or that the viewer may not read, even if an index or adapter
+	// returns a stale document.
+	visible := make([]*ms.PostFormated, 0, len(res.Items))
+	for _, post := range res.Items {
+		if !searchindex.SearchResultAllowed(post) || !s.CanViewTweet(req.User, post) {
+			continue
+		}
+		visible = append(visible, post)
+	}
+	if removed := len(res.Items) - len(visible); removed > 0 {
+		res.Total -= int64(removed)
+		if res.Total < 0 {
+			res.Total = 0
+		}
+	}
+	posts, err := s.Ds.RevampPosts(visible)
 	if err != nil {
 		logrus.Errorf("Ds.RevampPosts err: %s", err)
 		return nil, web.ErrGetPostsFailed
@@ -173,7 +193,8 @@ func (s *looseSrv) indexTweetsFromCache(req *web.TimelineReq, limit int, offset 
 	default:
 		return
 	}
-	if data, err := s.ac.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.ac, key)
+	if len(data) != 0 {
 		ok, res = true, &web.TimelineResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,
@@ -185,7 +206,8 @@ func (s *looseSrv) indexTweetsFromCache(req *web.TimelineReq, limit int, offset 
 
 func (s *looseSrv) tweetCommentsFromCache(req *web.TweetCommentsReq, limit int, offset int) (res *web.TweetCommentsResp, key string, ok bool) {
 	key = fmt.Sprintf("%s%d:%s:%d:%d", s.prefixTweetComment, req.TweetId, req.Style, limit, offset)
-	if data, err := s.ac.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.ac, key)
+	if len(data) != 0 {
 		ok, res = true, &web.TweetCommentsResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,
@@ -198,7 +220,7 @@ func (s *looseSrv) tweetCommentsFromCache(req *web.TweetCommentsReq, limit int, 
 func (s *looseSrv) GetUserTweets(req *web.GetUserTweetsReq) (res *web.GetUserTweetsResp, err error) {
 	user, xerr := s.RelationTypFrom(req.User, req.Username)
 	if xerr != nil {
-		return nil, xerr
+		return nil, web.ErrNoExistUsername
 	}
 	// 尝试直接从缓存中获取数据
 	key, ok := "", false
@@ -240,7 +262,8 @@ func (s *looseSrv) userTweetsFromCache(req *web.GetUserTweetsReq, user *cs.VistU
 		}
 		key = fmt.Sprintf("%s%d:%s:%s:%d:%d", s.prefixUserTweets, user.UserId, req.Style, meName, req.Page, req.PageSize)
 	}
-	if data, err := s.ac.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.ac, key)
+	if len(data) != 0 {
 		ok, res = true, &web.GetUserTweetsResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,
@@ -365,13 +388,24 @@ func (s *looseSrv) getUserPostTweets(req *web.GetUserTweetsReq, user *cs.VistUse
 }
 
 func (s *looseSrv) GetUserProfile(req *web.GetUserProfileReq) (*web.GetUserProfileResp, error) {
+	ctx := req.RequestContext
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	githubID, err := s.Ds.PublicUserGitHubID(ctx, req.Username)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, web.ErrNoExistUsername
+	}
+	if err != nil {
+		return nil, xerror.ServerError
+	}
 	he, err := s.Ds.UserProfileByName(req.Username)
 	if err != nil {
 		logrus.Errorf("looseSrv.GetUserProfile occurs error[1]: %s", err)
 		return nil, web.ErrNoExistUsername
 	}
 	currentUser, err := s.Ds.GetUserByID(he.ID)
-	if err != nil {
+	if err != nil || !publicAccountOpen(currentUser) || currentUser.Username != req.Username {
 		return nil, web.ErrNoExistUsername
 	}
 	isFollowing := false
@@ -383,19 +417,20 @@ func (s *looseSrv) GetUserProfile(req *web.GetUserProfileReq) (*web.GetUserProfi
 		return nil, web.ErrGetPostsFailed
 	}
 	return &web.GetUserProfileResp{
-		ID:          he.ID,
-		Nickname:    he.Nickname,
-		Username:    he.Username,
-		Status:      he.Status,
-		Avatar:      he.Avatar,
-		IsAdmin:     currentUser.HasPermission("user.manage"),
-		Roles:       currentUser.RoleList(),
-		Identity:    currentUser.DisplayIdentity(),
-		IsFollowing: isFollowing,
-		CreatedOn:   he.CreatedOn,
-		Follows:     follows,
-		Followings:  followings,
-		TweetsCount: he.TweetsCount,
+		ID:           he.ID,
+		Nickname:     currentUser.Nickname,
+		Username:     currentUser.Username,
+		Status:       currentUser.Status,
+		Avatar:       currentUser.AvatarURL(),
+		IsAdmin:      currentUser.HasPermission("user.manage"),
+		Roles:        currentUser.RoleList(),
+		Identity:     currentUser.DisplayIdentity(),
+		IsFollowing:  isFollowing,
+		CreatedOn:    he.CreatedOn,
+		Follows:      follows,
+		Followings:   followings,
+		TweetsCount:  he.TweetsCount,
+		GitHubLinked: githubID > 0,
 	}, nil
 }
 
@@ -483,6 +518,8 @@ func (s *looseSrv) TweetComments(req *web.TweetCommentsReq) (res *web.TweetComme
 		logrus.Errorf("looseSrv.TweetComments occurs error[3]: %s", xerr)
 		return nil, web.ErrGetCommentsFailed
 	}
+	// 存库是对象键, 返回前展开 (#227); 文字段落不受影响
+	dbr.FormatCommentContents(contents)
 
 	replies, xerr := s.Ds.GetCommentRepliesByID(commentIDs, req.Uid, viewerIsAuditor)
 	if xerr != nil {
@@ -589,14 +626,20 @@ func (s *looseSrv) TweetDetail(req *web.TweetDetailReq) (*web.TweetDetailResp, e
 	return (*web.TweetDetailResp)(postFormated), nil
 }
 
-func newLooseSrv(s *base.DaoServant, ac core.AppCache) api.Loose {
-	cs := conf.CacheSetting
+func newLooseSrv(s *base.DaoServant, ac core.AppCache) *looseSrv {
+	var userTweetsExpire, idxTweetsExpire, tweetCommentsExpire int64
+	if cs := conf.CacheSetting; cs != nil {
+		userTweetsExpire = cs.UserTweetsExpire
+		idxTweetsExpire = cs.IndexTweetsExpire
+		tweetCommentsExpire = cs.TweetCommentsExpire
+	}
 	return &looseSrv{
 		DaoServant:               s,
 		ac:                       ac,
-		userTweetsExpire:         cs.UserTweetsExpire,
-		idxTweetsExpire:          cs.IndexTweetsExpire,
-		tweetCommentsExpire:      cs.TweetCommentsExpire,
+		githubProfiles:           newPublicGitHubProfiles(githubnet.PublicClient()),
+		userTweetsExpire:         userTweetsExpire,
+		idxTweetsExpire:          idxTweetsExpire,
+		tweetCommentsExpire:      tweetCommentsExpire,
 		prefixUserTweets:         conf.PrefixUserTweets,
 		prefixIdxTweetsNewest:    conf.PrefixIdxTweetsNewest,
 		prefixIdxTweetsHots:      conf.PrefixIdxTweetsHots,

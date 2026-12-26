@@ -35,8 +35,9 @@
             </div>
           </section>
 
+          <github-repository-card v-if="repository" :repository="repository" class="repository-detail" />
           <section class="detail-links" :aria-label="t('project.projectLinks')">
-            <n-button type="primary" tag="a" :href="project.url" target="_blank" rel="noopener noreferrer">
+            <n-button v-if="!repository && project.url" type="primary" tag="a" :href="project.url" target="_blank" rel="noopener noreferrer">
               <template #icon><n-icon><open-outline /></n-icon></template>
               {{ t('project.visitProject') }}
             </n-button>
@@ -46,14 +47,14 @@
             </n-button>
           </section>
 
-          <section class="detail-gallery" :class="{ single: project.images.length === 1 }">
+          <section v-if="project.images.length" class="detail-gallery" :class="{ single: project.images.length === 1 }">
             <n-image v-for="(image, index) in project.images" :key="image + index" :src="image" :alt="project.title" object-fit="cover" lazy />
           </section>
 
-          <div class="detail-columns">
-            <article class="project-readme">
+          <div class="detail-columns" :class="{ 'without-intro': !project.intro }">
+            <article v-if="project.intro" class="project-readme">
               <span class="section-kicker">{{ t('project.detailKicker') }}</span>
-              <md-preview :model-value="prepareMdRender(project.intro)" :theme="editorTheme" no-mermaid no-katex no-html />
+              <md-preview :model-value="prepareMdRender(project.intro)" :theme="editorTheme" no-mermaid no-html />
             </article>
             <aside>
               <section class="side-card">
@@ -72,10 +73,28 @@
 
     <n-modal v-model:show="showEditor" preset="card" :title="t('project.editTitle')" class="project-editor-modal" style="width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto;" :mask-closable="!submitting" :closable="!submitting" :close-on-esc="!submitting">
       <n-form label-placement="top" @submit.prevent="submitEdit">
-        <n-form-item :label="t('project.titleLabel')" required>
+        <n-form-item
+          :label="repository ? t('project.repository') : t('project.linkLabel')"
+          required
+          :validation-status="linkError ? 'error' : undefined"
+          :feedback="linkError"
+        >
+          <n-input
+            v-model:value="editDraft.url"
+            :placeholder="repository ? t('project.repositoryPlaceholder') : 'https://'"
+            :input-props="{ inputmode: 'url' }"
+            :disabled="submitting"
+            @update:value="linkError = ''"
+            @blur="validateLink"
+          >
+            <template #prefix><n-icon><git-network-outline v-if="repository" /><open-outline v-else /></n-icon></template>
+          </n-input>
+        </n-form-item>
+        <github-repository-card v-if="editRepository" :repository="editRepository" preview class="repository-detail" />
+        <n-form-item :label="t('project.titleLabel')" :required="!editRepository">
           <n-input v-model:value="editDraft.title" :maxlength="30" show-count :placeholder="t('project.titlePlaceholder')" />
         </n-form-item>
-        <n-form-item :label="t('project.introLabel')" required>
+        <n-form-item :label="t('project.introLabel')">
           <md-editor
             v-model="editDraft.intro"
             class="project-markdown-editor"
@@ -84,7 +103,6 @@
             :placeholder="t('project.introPlaceholder')"
             :toolbars-exclude="editToolbarsExclude"
             no-mermaid
-            no-katex
             no-html
           />
         </n-form-item>
@@ -102,7 +120,7 @@
             class="tags-select"
           />
         </n-form-item>
-        <n-form-item :label="t('project.imagesLabel')" required>
+        <n-form-item :label="t('project.imagesLabel')">
           <div class="upload-field">
             <n-upload
               ref="uploadRef"
@@ -137,11 +155,6 @@
             <small>{{ t('project.imagesHelp') }}</small>
           </div>
         </n-form-item>
-        <n-form-item :label="t('project.linkLabel')" required :validation-status="linkError ? 'error' : undefined" :feedback="linkError">
-          <n-input v-model:value="editDraft.url" type="url" placeholder="https://" @blur="validateLink">
-            <template #prefix><n-icon><open-outline /></n-icon></template>
-          </n-input>
-        </n-form-item>
         <div class="editor-actions">
           <n-button :disabled="submitting" @click="showEditor = false">{{ t('common.cancel') }}</n-button>
           <n-button attr-type="submit" type="primary" :loading="submitting" :disabled="uploading">{{ t('project.saveChanges') }}</n-button>
@@ -154,11 +167,14 @@
 <script setup lang="ts">
 import { followProject, getProject, unfollowProject, updateProject } from '@/api/project';
 import type { ProjectItem } from '@/api/project';
+import GithubRepositoryCard from '@/components/github-repository-card.vue';
 import { useMediaUpload } from '@/composables/useMediaUpload';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
+import { parseProjectRepository } from '@/utils/github-repository';
+import { hasUnsafeTextFormat, nameInputError } from '@/utils/text-input';
 import { mdTheme, prepareMdRender } from '@/utils/markdown';
-import { ChatboxOutline, CreateOutline, Heart, HeartOutline, OpenOutline, PeopleOutline } from '@vicons/ionicons5';
+import { ChatboxOutline, CreateOutline, GitNetworkOutline, Heart, HeartOutline, OpenOutline, PeopleOutline } from '@vicons/ionicons5';
 import { MdEditor, MdPreview } from 'md-editor-v3';
 import type { ToolbarNames } from 'md-editor-v3';
 import 'md-editor-v3/lib/style.css';
@@ -174,6 +190,7 @@ const storeMain = useStoreMain();
 const storeUser = useStoreUser();
 const editorTheme = computed(() => mdTheme(storeMain.theme));
 const project = ref<ProjectItem>();
+const repository = computed(() => project.value && parseProjectRepository(project.value.url));
 const loading = ref(false);
 const following = ref(false);
 const loadFailed = ref(false);
@@ -255,6 +272,7 @@ const showEditor = ref(false);
 const submitting = ref(false);
 const linkError = ref('');
 const editDraft = reactive({ title: '', intro: '', url: '', tags: [] as string[] });
+const editRepository = computed(() => parseProjectRepository(editDraft.url));
 
 // Upload state for edit dialog
 const uploadRef = ref<UploadInst>();
@@ -287,7 +305,8 @@ const editToolbarsExclude: ToolbarNames[] = [
 function openEditor() {
   if (!project.value || !canEdit.value || showEditor.value || submitting.value || following.value) return;
   ++editorRevision;
-  editDraft.title = project.value.title;
+  const generatedTitle = repository.value?.name.slice(0, 30);
+  editDraft.title = project.value.title === generatedTitle ? '' : project.value.title;
   editDraft.intro = project.value.intro;
   editDraft.url = project.value.url;
   editDraft.tags = [...project.value.tags];
@@ -370,8 +389,11 @@ function safeExternalURL(value: string) {
 }
 
 function validateLink() {
-  linkError.value = safeExternalURL(editDraft.url) ? '' : t('project.linkInvalid');
-  return !linkError.value;
+  const externalURL = safeExternalURL(editDraft.url);
+  const isCodeberg = externalURL && new URL(externalURL).hostname.replace(/\.$/, '') === 'codeberg.org';
+  const url = editRepository.value?.url || (!repository.value && !isCodeberg && externalURL);
+  linkError.value = url ? '' : repository.value || isCodeberg ? t('project.repositoryInvalid') : t('project.linkInvalid');
+  return url;
 }
 
 function resetEditor() {
@@ -387,25 +409,28 @@ function resetEditor() {
 
 async function submitEdit() {
   if (submitting.value || uploading.value || !project.value || !showEditor.value || !canEdit.value) return;
-  if (!editDraft.title.trim()) return window.$message.warning(t('project.titleRequired'));
+  const url = validateLink();
+  if (!url) return;
+  const title = editDraft.title.trim();
   const tags = [...new Set(editDraft.tags.map((tag) => tag.trim()).filter(Boolean))];
   if (tags.length > 8) return window.$message.warning(t('project.tagsMax'));
-  if (!editDraft.intro.trim()) return window.$message.warning(t('project.introRequired'));
+  const fields = [editDraft.title, ...editDraft.tags];
+  const error = hasUnsafeTextFormat(editDraft.intro) ? 'errors.codes.E30029' : fields.map(value => nameInputError(value, true)).find(Boolean);
+  if (error) return window.$message.warning(t(error));
+  if (!editRepository.value && !title) return window.$message.warning(t('project.titleRequired'));
   const orderedImages = fileQueue.value
     .map((file) => uploadedImages.value.find((image) => image.id === file.id))
     .filter((image): image is { id: string; content: string } => Boolean(image))
     .map((image) => image.content);
-  if (orderedImages.length === 0) return window.$message.warning(t('project.imagesRequired'));
-  if (!validateLink()) return;
   const revision = editorRevision;
   const id = project.value.id;
   submitting.value = true;
   try {
     const result = await updateProject({
       id,
-      title: editDraft.title.trim(),
+      title,
       intro: editDraft.intro.trim(),
-      url: safeExternalURL(editDraft.url),
+      url,
       images: orderedImages,
       tags,
     });
@@ -436,17 +461,19 @@ watch(projectID, () => void loadProject(), { immediate: true });
 <style scoped lang="less">
 .project-detail { box-sizing: border-box; min-height: 520px; padding: 28px; border: 1px solid rgba(128, 128, 128, .2); border-top: 0; }
 .detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.repository-detail { margin-bottom: 18px; }
 .creator { display: flex; align-items: center; gap: 9px; font-size: 14px; }
 .creator a { color: inherit; text-decoration: none; opacity: .72; }
 .detail-heading { min-width: 0; }
 .detail-heading h1 { overflow-wrap: anywhere; margin: 12px 0; font-size: clamp(28px, 5vw, 44px); line-height: 1.15; }
 .detail-tags, .project-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 620px; overflow: auto; border-radius: 14px; background: rgba(128, 128, 128, .1); }
+.detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 620px; overflow: auto; border-radius: 3px; background: rgba(128, 128, 128, .1); }
 .detail-gallery.single { display: block; }
 .detail-gallery :deep(.n-image), .detail-gallery :deep(img) { display: block; width: 100%; max-height: 440px; }
 .detail-gallery :deep(img) { object-fit: cover; }
 .detail-columns { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; margin-top: 28px; }
-.project-readme, .side-card { border: 1px solid rgba(128, 128, 128, .2); border-radius: 12px; background: rgba(128, 128, 128, .035); }
+.detail-columns.without-intro { grid-template-columns: minmax(0, 260px); }
+.project-readme, .side-card { border: 1px solid rgba(128, 128, 128, .2); border-radius: 3px; background: rgba(128, 128, 128, .035); }
 .project-readme { padding: 24px; }
 .section-kicker { color: #18a058; font-size: 12px; font-weight: 700; letter-spacing: .1em; }
 .project-readme :deep(.md-editor) { --md-bk-color: transparent; }

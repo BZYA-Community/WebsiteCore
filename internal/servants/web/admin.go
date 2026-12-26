@@ -10,7 +10,6 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
@@ -18,12 +17,12 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/internal/sitesetting"
+	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 )
 
 type adminSrv struct {
-	api.UnimplementedAdminServant
 	*base.DaoServant
 	wc           core.WebCache
 	settings     *sitesetting.Service
@@ -31,7 +30,7 @@ type adminSrv struct {
 }
 
 func (s *adminSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{func(c *gin.Context) { c.Header("Cache-Control", "private, no-store"); c.Next() }, chain.JWT()}
 }
 
 func (s *adminSrv) ChangeUserStatus(req *web.ChangeUserStatusReq) error {
@@ -131,6 +130,25 @@ func (s *adminSrv) AdminUserList(req *web.AdminUserListReq) (*web.AdminUserListR
 	return (*web.AdminUserListResp)(joint.PageRespFrom(items, req.Page, req.PageSize, total)), nil
 }
 
+func (s *adminSrv) AdminUserPhoneExport(req *web.AdminUserPhoneExportReq) (*web.AdminUserPhoneExportResp, error) {
+	phones, err := s.Ds.ListRegisteredUserPhones(req.Context)
+	if err != nil {
+		logrus.WithError(err).Error("list registered user phones for export")
+		return nil, xerror.ServerError
+	}
+	exportedAt := time.Now().In(time.FixedZone("UTC+8", 8*60*60))
+	workbook, err := registeredUserPhoneWorkbook(phones, exportedAt)
+	if err != nil {
+		logrus.WithError(err).Error("generate registered user phone workbook")
+		return nil, xerror.ServerError
+	}
+	logrus.WithFields(logrus.Fields{"operator_id": req.User.ID, "count": len(phones)}).Info("export registered user phones")
+	return &web.AdminUserPhoneExportResp{
+		Filename: "registered-user-phones-" + exportedAt.Format("20060102-150405") + ".xlsx",
+		Workbook: workbook,
+	}, nil
+}
+
 // AdminUserDetail 用户管理·用户详情(完整手机号)
 func (s *adminSrv) AdminUserDetail(req *web.AdminUserDetailReq) (*web.AdminUserDetailResp, error) {
 	user, err := s.Ds.GetUserByID(req.ID)
@@ -153,7 +171,7 @@ func (s *adminSrv) AdminUserDetail(req *web.AdminUserDetailReq) (*web.AdminUserD
 	}, nil
 }
 
-func newAdminSrv(s *base.DaoServant, wc core.WebCache, settings *sitesetting.Service) api.Admin {
+func newAdminSrv(s *base.DaoServant, wc core.WebCache, settings *sitesetting.Service) *adminSrv {
 	return &adminSrv{
 		DaoServant:   s,
 		wc:           wc,

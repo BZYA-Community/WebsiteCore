@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/pkg/json"
@@ -22,6 +23,7 @@ type meiliTweetSearchServant struct {
 	client       *meilisearch.Client
 	index        *meilisearch.Index
 	publicFilter string
+	topicSearch  *sqlTweetSearchServant
 }
 
 type postInfo struct {
@@ -31,6 +33,7 @@ type postInfo struct {
 	CollectionCount int64             `json:"collection_count"`
 	UpvoteCount     int64             `json:"upvote_count"`
 	Visibility      core.PostVisibleT `json:"visibility"`
+	AuditStatus     ms.PostAuditT     `json:"audit_status"`
 	IsTop           int               `json:"is_top"`
 	IsEssence       int               `json:"is_essence"`
 	IsLock          int               `json:"is_lock"`
@@ -38,6 +41,7 @@ type postInfo struct {
 	CreatedOn       int64             `json:"created_on"`
 	ModifiedOn      int64             `json:"modified_on"`
 	IPLoc           string            `json:"ip_loc"`
+	Tags            []string          `json:"tags"`
 }
 
 func (s *meiliTweetSearchServant) Name() string {
@@ -75,10 +79,13 @@ func (s *meiliTweetSearchServant) DeleteDocuments(identifiers []string) error {
 }
 
 func (s *meiliTweetSearchServant) Search(user *ms.User, q *core.QueryReq, offset, limit int) (resp *core.QueryResp, err error) {
+	if q.Type == core.SearchTypeTag && q.Query != "" {
+		// Topic membership is case-sensitive in PostgreSQL. Use the same source
+		// as the topic counts instead of relying on text ranking or a stale index.
+		return s.topicSearch.Search(user, q, offset, limit)
+	}
 	if q.Type == core.SearchTypeDefault && q.Query != "" {
 		resp, err = s.queryByContent(user, q, offset, limit)
-	} else if q.Type == core.SearchTypeTag && q.Query != "" {
-		resp, err = s.queryByTag(user, q, offset, limit)
 	} else {
 		resp, err = s.queryAny(user, offset, limit)
 	}
@@ -113,30 +120,6 @@ func (s *meiliTweetSearchServant) queryByContent(user *ms.User, q *core.QueryReq
 	return s.postsFrom(resp)
 }
 
-func (s *meiliTweetSearchServant) queryByTag(user *ms.User, q *core.QueryReq, offset, limit int) (*core.QueryResp, error) {
-	request := &meilisearch.SearchRequest{
-		Offset: int64(offset),
-		Limit:  int64(limit),
-		Sort:   []string{"is_top:desc", "latest_replied_on:desc"},
-	}
-
-	filter := s.filterList(user)
-	tagFilter := []string{"tags=" + q.Query}
-	if len(filter) > 0 {
-		request.Filter = [][]string{tagFilter, {filter}}
-	} else {
-		request.Filter = tagFilter
-	}
-
-	// logrus.Debugf("meiliTweetSearchServant.queryByTag query:%s request%+v", q.Query, request)
-	resp, err := s.index.Search("#"+q.Query, request)
-	if err != nil {
-		return nil, err
-	}
-
-	return s.postsFrom(resp)
-}
-
 func (s *meiliTweetSearchServant) queryAny(user *ms.User, offset, limit int) (*core.QueryResp, error) {
 	request := &meilisearch.SearchRequest{
 		Offset: int64(offset),
@@ -157,24 +140,39 @@ func (s *meiliTweetSearchServant) queryAny(user *ms.User, offset, limit int) (*c
 	return s.postsFrom(resp)
 }
 
+func meiliVisibilityFilter() string {
+	visibilities := searchindex.SearchableVisibilities()
+	parts := make([]string, 0, len(visibilities))
+	for _, visibility := range visibilities {
+		parts = append(parts, fmt.Sprintf("visibility=%d", visibility))
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return "(" + strings.Join(parts, " OR ") + ")"
+}
+
 func (s *meiliTweetSearchServant) filterList(user *ms.User) string {
+	approved := fmt.Sprintf("audit_status=%d", ms.PostAuditApproved)
+	searchable := meiliVisibilityFilter()
 	if user != nil && !user.HasPermission("post.view") {
-		return "visibility=-1"
+		return fmt.Sprintf("%s AND %s AND visibility=-1", approved, searchable)
 	}
 	if user == nil {
-		return s.publicFilter
+		return fmt.Sprintf("%s AND %s AND %s", approved, searchable, s.publicFilter)
 	}
 
 	if user.HasPermission("content.view_private") {
-		return ""
+		return fmt.Sprintf("%s AND %s", approved, searchable)
 	}
 
 	// 好友功能已移除: 好友可见与私密同口径(仅作者本人可见)
-	return fmt.Sprintf("%s OR ((visibility=%d OR visibility=%d) AND user_id=%d)", s.publicFilter, core.PostVisitPrivate, core.PostVisitFriend, user.ID)
+	return fmt.Sprintf("%s AND %s AND %s", approved, searchable, s.publicFilter)
 }
 
 func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*core.QueryResp, error) {
 	posts := make([]*ms.PostFormated, 0, len(resp.Hits))
+	skipped := int64(0)
 	for _, hit := range resp.Hits {
 		raw, err := json.Marshal(hit)
 		if err != nil {
@@ -184,7 +182,7 @@ func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*
 		if err = json.Unmarshal(raw, p); err != nil {
 			return nil, err
 		}
-		posts = append(posts, &ms.PostFormated{
+		item := &ms.PostFormated{
 			ID:              p.ID,
 			UserID:          p.UserID,
 			CommentCount:    p.CommentCount,
@@ -198,14 +196,31 @@ func (s *meiliTweetSearchServant) postsFrom(resp *meilisearch.SearchResponse) (*
 			CreatedOn:       p.CreatedOn,
 			ModifiedOn:      p.ModifiedOn,
 			IPLoc:           p.IPLoc,
-			// 索引仅收录已过审帖子(待审不入索引/过审推入/拒绝移除)，命中结果必然已过审；
-			// 不落库字段，显式置为已过审避免零值0被前端误标为待审核
-			AuditStatus: ms.PostAuditApproved,
-		})
+			AuditStatus:     p.AuditStatus,
+		}
+		// The filtered query normally excludes ineligible documents; also
+		// apply the shared allowlist to each hit so stale or legacy documents
+		// can never be returned.
+		if !searchindex.SearchResultAllowed(item) {
+			skipped++
+			continue
+		}
+		tags := make(map[string]int8, len(p.Tags))
+		for _, tag := range p.Tags {
+			if tag != "" {
+				tags[tag] = 1
+			}
+		}
+		item.Tags = tags
+		posts = append(posts, item)
+	}
+	total := resp.EstimatedTotalHits - skipped
+	if total < 0 {
+		total = 0
 	}
 	return &core.QueryResp{
 		Items: posts,
-		Total: resp.EstimatedTotalHits,
+		Total: total,
 	}, nil
 }
 
@@ -219,6 +234,7 @@ func (s *meiliTweetSearchServant) toDocs(data []core.TsDocItem) []map[string]any
 			"collection_count":  d.Post.CollectionCount,
 			"upvote_count":      d.Post.UpvoteCount,
 			"visibility":        d.Post.Visibility,
+			"audit_status":      d.Post.AuditStatus,
 			"is_top":            d.Post.IsTop,
 			"is_essence":        d.Post.IsEssence,
 			"content":           d.Content,

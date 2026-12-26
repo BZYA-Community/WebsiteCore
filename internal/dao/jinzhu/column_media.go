@@ -15,14 +15,21 @@ func checkColumnMediaTx(db *gorm.DB, actor *ms.User, row *ms.Column, contents []
 		return authz.ErrDenied
 	}
 	retained := map[string]bool{}
+	// 存库统一为对象键 (#227), 客户端传入的是完整 URL; 两侧都归一到键再比较。
+	// ObjectKey 对已存在的外链原样返回, 因此外链与迁移前数据都不受影响。
+	remember := func(v string) {
+		if v != "" {
+			retained[dbr.ObjectKey(v)] = true
+		}
+	}
 	if row != nil {
 		for _, item := range row.Attachments {
 			if item != nil {
-				retained[item.Content] = true
+				remember(item.Content)
 			}
 		}
 		if row.Cover != "" {
-			retained[row.Cover] = true
+			remember(row.Cover)
 		}
 		if row.SubmissionID > 0 {
 			var previous ms.ColumnSubmission
@@ -31,11 +38,11 @@ func checkColumnMediaTx(db *gorm.DB, actor *ms.User, row *ms.Column, contents []
 			}
 			for _, item := range previous.Attachments {
 				if item != nil {
-					retained[item.Content] = true
+					remember(item.Content)
 				}
 			}
 			if previous.Cover != "" {
-				retained[previous.Cover] = true
+				remember(previous.Cover)
 			}
 		}
 	}
@@ -57,11 +64,12 @@ func checkColumnMediaTx(db *gorm.DB, actor *ms.User, row *ms.Column, contents []
 		default:
 			return authz.ErrInvalid
 		}
+		key := dbr.ObjectKey(item.Content)
 		var attachment ms.Attachment
-		if err := db.Where("content=? AND is_del=0 AND verified=? AND purpose=? AND type=?", item.Content, true, "community", expected).First(&attachment).Error; err != nil {
+		if err := db.Where("content=? AND is_del=0 AND verified=? AND purpose=? AND type=?", key, true, "community", expected).First(&attachment).Error; err != nil {
 			return authz.ErrDenied
 		}
-		if attachment.UserID != actor.ID && !retained[item.Content] {
+		if attachment.UserID != actor.ID && !retained[key] {
 			return authz.ErrDenied
 		}
 	}

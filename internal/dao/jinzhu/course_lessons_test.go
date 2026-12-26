@@ -20,6 +20,10 @@ import (
 )
 
 func TestCourseAttachmentLimits(t *testing.T) {
+	stage := &ms.Attachment{Verified: true, Purpose: "course_resource", FileSize: 80, Content: "attachment/course/staging/unfinished", MimeType: "video/mp4"}
+	if courseAttachmentValid(stage, "resource") {
+		t.Fatal("staged objects are not course materials")
+	}
 	for _, tc := range []struct {
 		kind, purpose  string
 		size           int64
@@ -68,9 +72,11 @@ func TestCourseStructureTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	models := []any{&dbr.User{}, &dbr.IdentityGroup{}, &dbr.IdentityGroupPermission{}, &dbr.UserIdentityGroup{}, &dbr.Attachment{},
+	models := []any{
+		&dbr.User{}, &dbr.IdentityGroup{}, &dbr.IdentityGroupPermission{}, &dbr.UserIdentityGroup{}, &dbr.Attachment{},
 		&dbr.CourseGroup{}, &dbr.Course{}, &dbr.CourseLesson{}, &dbr.CourseLessonAttachment{}, &dbr.CourseComment{},
-		&dbr.CourseCommentContent{}, &dbr.CourseCommentReply{}, &dbr.OperationLog{}, &dbr.ReviewTask{}, &dbr.ReviewTaskEvent{}}
+		&dbr.CourseCommentContent{}, &dbr.CourseCommentReply{}, &dbr.OperationLog{}, &dbr.ReviewTask{}, &dbr.ReviewTaskEvent{},
+	}
 	t.Cleanup(func() {
 		for i := len(models) - 1; i >= 0; i-- {
 			if err := db.Migrator().DropTable(models[i]); err != nil {
@@ -188,8 +194,8 @@ func TestCourseStructureTransactions(t *testing.T) {
 		t.Fatalf("multi-attachment lesson: %+v, %v", lesson, err)
 	}
 	stableReferenceID := lesson.Attachments[0].ID
-	if upload, err := read.GetCourseLessonAttachment(stableReferenceID); err != nil || upload.ID != first.ID {
-		t.Fatalf("resolve resource: %+v, %v", upload, err)
+	if upload, name, err := read.GetCourseLessonAttachment(stableReferenceID); err != nil || upload.ID != first.ID || name != "Notes.pdf" {
+		t.Fatalf("resolve resource: %+v, %q, %v", upload, name, err)
 	}
 	if _, err := s.SaveCourseLesson(other, &ms.CourseLesson{CourseID: course.ID, Title: "Intruder"}); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("cross-owner lesson: %v", err)
@@ -273,7 +279,7 @@ func TestCourseStructureTransactions(t *testing.T) {
 	if err := s.DeleteCourse(admin, course); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := read.GetCourseLessonAttachment(stableReferenceID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, _, err := read.GetCourseLessonAttachment(stableReferenceID); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("deleted course kept resource access: %v", err)
 	}
 	if err := db.Model(&dbr.Attachment{}).Where("id = ?", first.ID).Count(&uploadCount).Error; err != nil || uploadCount != 1 {

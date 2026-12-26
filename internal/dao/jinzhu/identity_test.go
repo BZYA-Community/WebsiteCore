@@ -33,6 +33,85 @@ func TestIdentityGroupValidation(t *testing.T) {
 	}
 }
 
+func TestIdentityLookupsReadOnlyApplicableGroups(t *testing.T) {
+	runner, conn, db := newPostgresMigrationTest(t)
+	if err := runner.Up(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(t.Context(), `
+		INSERT INTO p_user (id, username, email, phone, is_operator) VALUES
+			(1, 'member', 'member@example.test', '1111111111', false),
+			(2, 'operator', '', '', true),
+			(3, 'unverified', '', '', false);
+		INSERT INTO p_identity_group (key, name) VALUES ('empty', 'No grants');
+		INSERT INTO p_user_identity_group (user_id, group_id)
+		SELECT 1, id FROM p_identity_group WHERE key IN ('guest', 'reviewer', 'empty');
+		INSERT INTO p_user_identity_group (user_id, group_id)
+		SELECT 3, id FROM p_identity_group WHERE key = 'admin';
+		INSERT INTO p_identity_group_permission (group_id, permission)
+		SELECT id, 'legacy.unknown' FROM p_identity_group WHERE key = 'reviewer';
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name         string
+		id           int64
+		groups       []string
+		granted      string
+		denied       string
+		rowsPerQuery []int64
+	}{
+		{"authenticated", 1, []string{"member", "reviewer", "empty"}, authz.ContentReview, authz.UserManage, []int64{1, 3}},
+		{"unverified", 3, []string{"guest", "admin"}, authz.UserManage, authz.PublishUnreviewed, []int64{1, 2}},
+		{"visitor", 0, []string{"guest"}, authz.PostView, authz.PostCreate, []int64{1}},
+		{"operator", 2, nil, authz.UserManage, "legacy.unknown", []int64{1, 1}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var rowsPerQuery []int64
+			trace := queryTrace{Interface: db.Logger, trace: func(sql string, rows int64) {
+				if test.id == 2 && len(rowsPerQuery) > 0 &&
+					(!strings.Contains(sql, "operator_badge") || strings.Contains(sql, "identity_group_permission") || strings.Contains(sql, "user_identity_group")) {
+					t.Error("operator lookup should read only the badge, no grants or memberships")
+				}
+				rowsPerQuery = append(rowsPerQuery, rows)
+			}}
+			tracedDB := db.Session(&gorm.Session{Logger: trace})
+			var user *ms.User
+			var err error
+			if test.id == 0 {
+				user = &ms.User{Status: ms.UserStatusNormal}
+				err = (&identitySrv{db: tracedDB}).LoadUserIdentities(user)
+			} else {
+				user, err = (&userManageSrv{db: tracedDB}).GetUserByID(test.id)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.id == 2 {
+				if b := user.BadgePresentation(); b == nil || b.Label != "运维" || b.Color != "#6242A0" {
+					t.Error("missing operator badge")
+				}
+			} else if user.OperatorBadge != nil {
+				t.Error("non-operator received the operator badge")
+			}
+			var keys []string
+			for _, group := range user.Groups {
+				keys = append(keys, group.Key)
+				if group.Permissions == nil || slices.Contains(group.Permissions, "legacy.unknown") {
+					t.Errorf("group %q has invalid permissions %v", group.Key, group.Permissions)
+				}
+			}
+			if !slices.Equal(keys, test.groups) || !user.HasPermission(test.granted) || user.HasPermission(test.denied) {
+				t.Errorf("groups %v and permissions %v, want groups %v, allow %q and deny %q", keys, user.PermissionList(), test.groups, test.granted, test.denied)
+			}
+			if !slices.Equal(rowsPerQuery, test.rowsPerQuery) {
+				t.Errorf("rows from %d queries %v, want %v", len(rowsPerQuery), rowsPerQuery, test.rowsPerQuery)
+			}
+		})
+	}
+}
+
 func TestIdentityPolicyTransactions(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -74,7 +153,7 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 	}
 	guest := seedGroup("guest", authz.PostView, authz.CourseCatalog, authz.ProfileEdit)
 	seedGroup("member", authz.PostView, authz.CourseCatalog, authz.CourseView, authz.PostCreate)
-	adminPermissions := slices.DeleteFunc(authz.All(), func(p string) bool { return p == authz.PublishUnreviewed })
+	adminPermissions := slices.DeleteFunc(authz.All(), func(p string) bool { return p == authz.PublishUnreviewed || p == authz.ContentReview })
 	adminGroup := seedGroup("admin", adminPermissions...)
 	createUser := func(name, phone string, operator bool) *ms.User {
 		t.Helper()
@@ -96,7 +175,7 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 	if err := s.LoadUserIdentities(admin, member); err != nil {
 		t.Fatal(err)
 	}
-	if admin.HasPermission(authz.PublishUnreviewed) || !admin.HasPermission(authz.UserManage) {
+	if admin.HasPermission(authz.PublishUnreviewed) || admin.HasPermission(authz.ContentReview) || !admin.HasPermission(authz.UserManage) {
 		t.Fatal("admin default boundary")
 	}
 	if !member.HasPermission(authz.CourseView) {
@@ -172,8 +251,11 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 		from, to int64
 		want     int64
 	}{
-		{"", 100, 200, 2}, {"", 100, 100, 1}, {"second", 100, 200, 1},
-		{"second", 100, 199, 0}, {"", 0, 100, 1},
+		{"", 100, 200, 2},
+		{"", 100, 100, 1},
+		{"second", 100, 200, 1},
+		{"second", 100, 199, 0},
+		{"", 0, 100, 1},
 	} {
 		rows, total, err := (&auditSrv{db: db}).GetUsersByAdminQuery(query.keyword, query.from, query.to, 0, 1)
 		if err != nil || total != query.want || len(rows) > 1 {
@@ -187,11 +269,11 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 	if !anonymous.HasPermission(authz.CourseCatalog) || anonymous.HasPermission(authz.CourseView) {
 		t.Fatal("anonymous catalog/view boundary")
 	}
-	group, err := s.SaveIdentityGroup(operator, &ms.IdentityGroup{Key: "publisher", Name: "Publisher", Permissions: []string{authz.PublishUnreviewed}})
+	group, err := s.SaveIdentityGroup(operator, &ms.IdentityGroup{Key: "publisher", Name: "Publisher", Permissions: []string{authz.PublishUnreviewed}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SaveIdentityGroup(admin, group); !errors.Is(err, authz.ErrDenied) {
+	if _, err := s.SaveIdentityGroup(admin, group, nil); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("admin modified elevated group: %v", err)
 	}
 	if err := s.SetUserIdentityGroups(admin, admin.ID, []int64{adminGroup.ID}); !errors.Is(err, authz.ErrDenied) {
@@ -229,7 +311,7 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	group.Name = "Changed"
-	if _, err := s.SaveIdentityGroup(operator, group); err == nil {
+	if _, err := s.SaveIdentityGroup(operator, group, nil); err == nil {
 		t.Fatal("group save succeeded despite failed audit")
 	}
 	var saved dbr.IdentityGroup
@@ -266,7 +348,7 @@ func TestIdentityPolicyTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	// admin still has a stale in-memory grant: service must recheck in the transaction.
-	if _, err := s.SaveIdentityGroup(admin, &ms.IdentityGroup{Key: "stale", Name: "Stale"}); !errors.Is(err, authz.ErrDenied) {
+	if _, err := s.SaveIdentityGroup(admin, &ms.IdentityGroup{Key: "stale", Name: "Stale"}, nil); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("stale authority accepted: %v", err)
 	}
 	if err := db.Model(member).Updates(map[string]any{"password": "new credential", "salt": "new salt"}).Error; err != nil {

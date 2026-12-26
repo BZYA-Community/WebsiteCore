@@ -12,15 +12,19 @@ const props = withDefaults(
   defineProps<{
     src: string;
     poster?: string;
+    /** Position in seconds to resume from after the URL is re-signed. */
+    startAt?: number;
   }>(),
   {
     poster: '',
+    startAt: 0,
   },
 );
 
 const emit = defineEmits<{
   (e: 'play'): void;
-  (e: 'error'): void;
+  /** Carries the position at failure so the caller can resume after re-signing. */
+  (e: 'error', position: number): void;
 }>();
 
 const wrapEl = ref<HTMLDivElement>();
@@ -71,8 +75,16 @@ const initPlayer = () => {
   }
   art = new Artplayer(options);
   art.on('play', () => emit('play'));
-  art.on('video:error', () => emit('error'));
-  art.on('video:loadedmetadata', fitSize);
+  // A signed URL can expire mid-playback (#227). Report where it stopped so the
+  // caller can re-sign and resume instead of restarting the lecture.
+  art.on('video:error', () => emit('error', art?.currentTime ?? 0));
+  art.on('video:loadedmetadata', () => {
+    fitSize();
+    if (props.startAt > 0 && Number.isFinite(props.startAt) && art && Math.abs(art.currentTime - props.startAt) > 1) {
+      const duration = art.duration;
+      art.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(props.startAt, duration) : props.startAt;
+    }
+  });
 };
 
 watch(

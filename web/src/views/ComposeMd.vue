@@ -252,8 +252,8 @@ import { MdEditor } from 'md-editor-v3';
 import type { ToolbarNames } from 'md-editor-v3';
 import 'md-editor-v3/lib/style.css';
 import { createPost } from '@/api/post';
-import { parsePostTag, redirectPostEasterEgg } from '@/utils/content';
-import { openExternalLink } from '@/utils/external-link';
+import { parsePostTag } from '@/utils/content';
+import { textInputError } from '@/utils/text-input';
 import { MD_MAX_LENGTH, mdTheme } from '@/utils/markdown';
 import { userInfo as fetchUserInfo } from '@/api/auth';
 import type { UploadFileInfo, UploadInst } from 'naive-ui';
@@ -346,11 +346,6 @@ const changeContent = (v: string) => {
     content.value = v;
   }
   saveDraft();
-  redirectPostEasterEgg(v, (url) => {
-    if (!openExternalLink(router, url, {
-      trustedDomains: profile.value.trustedExternalDomains,
-    })) window.location.assign(url);
-  });
 };
 
 const setUploadType = (type: string) => {
@@ -437,10 +432,8 @@ const removeUpload = ({ file }: any) => {
 // 发布Markdown长文
 const submitPost = () => {
   if (processingVideo.value || fileQueue.value.some((file) => file.status !== 'finished')) return;
-  if (content.value.trim().length === 0) {
-    window.$message.warning(t('compose.contentRequired'));
-    return;
-  }
+  const error = textInputError(content.value);
+  if (error) return window.$message.warning(t(error));
 
   // 解析用户at及tag
   let { tags, users } = parsePostTag(content.value);

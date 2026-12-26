@@ -14,7 +14,7 @@ import (
 )
 
 func reviewRequired(user *ms.User) bool {
-	return conf.AuditSetting != nil && conf.AuditSetting.Enabled && !user.HasPermission(authz.PublishUnreviewed)
+	return conf.AIModerationEnabled() || (conf.AuditSetting != nil && conf.AuditSetting.Enabled && !user.HasPermission(authz.PublishUnreviewed))
 }
 
 func authorStub(id int64) *ms.User { return &ms.User{Model: &ms.Model{ID: id}} }
@@ -29,7 +29,7 @@ func (s *reviewSrv) CreatePostWithContents(post *ms.Post, contents []*ms.PostCon
 			return err
 		}
 		post.AuditStatus = ms.PostAuditApproved
-		if reviewRequired(user) && post.Visibility != ms.PostVisitPrivate {
+		if (conf.DiscussionAIRequired() || reviewRequired(user)) && post.Visibility != ms.PostVisitPrivate {
 			post.AuditStatus = ms.PostAuditPending
 		}
 		post.LatestRepliedOn = time.Now().Unix()
@@ -75,7 +75,7 @@ func (s *reviewSrv) CreateCommentWithContents(comment *ms.Comment, contents []*m
 			return err
 		}
 		comment.AuditStatus = ms.PostAuditApproved
-		if reviewRequired(user) && post.Visibility != ms.PostVisitPrivate {
+		if (conf.DiscussionAIRequired() || reviewRequired(user)) && post.Visibility != ms.PostVisitPrivate {
 			comment.AuditStatus = ms.PostAuditPending
 		}
 		if _, err := comment.Create(tx); err != nil {
@@ -124,7 +124,7 @@ func (s *commentManageSrv) CreateCommentReply(reply *ms.CommentReply) (*ms.Comme
 			return authz.ErrDenied
 		}
 		reply.AuditStatus = ms.PostAuditApproved
-		if reviewRequired(user) && post.Visibility != ms.PostVisitPrivate {
+		if (conf.DiscussionAIRequired() || reviewRequired(user)) && post.Visibility != ms.PostVisitPrivate {
 			reply.AuditStatus = ms.PostAuditPending
 		}
 		if _, err := reply.Create(tx); err != nil {
@@ -203,7 +203,7 @@ func (s *courseManageSrv) CreateCourseCommentReply(reply *ms.CourseCommentReply)
 }
 
 func (s *reviewSrv) SubmitProfileReview(user *ms.User, kind, value string) (*core.ProfileSubmission, error) {
-	if value == "" || (kind != ms.ReviewNickname && kind != ms.ReviewAvatar) {
+	if value == "" || (kind != ms.ReviewNickname && kind != ms.ReviewAvatar && kind != ms.ReviewAbout) {
 		return nil, authz.ErrInvalid
 	}
 	result := &core.ProfileSubmission{}
@@ -217,6 +217,9 @@ func (s *reviewSrv) SubmitProfileReview(user *ms.User, kind, value string) (*cor
 		if kind == ms.ReviewAvatar {
 			column, visible = "pending_avatar", "avatar"
 			result.Previous = fresh.Avatar
+		} else if kind == ms.ReviewAbout {
+			column, visible = "pending_about", "profile_about"
+			result.Previous = fresh.ProfileAbout
 		}
 		result.Pending = reviewRequired(fresh)
 		changes := map[string]any{column: value}
@@ -252,8 +255,23 @@ func (s *reviewSrv) SetPostVisibilityForReview(actor *ms.User, postID int64, vis
 		if visibility == ms.PostVisitPrivate {
 			post.IsTop = 0
 		}
-		if oldVisibility == ms.PostVisitPrivate && visibility != ms.PostVisitPrivate && reviewRequired(fresh) {
-			post.AuditStatus = ms.PostAuditPending
+		if oldVisibility == ms.PostVisitPrivate && visibility != ms.PostVisitPrivate {
+			required, err := publicationNeedsAI(tx, &reviewSubject{Post: &post})
+			if err != nil {
+				return err
+			}
+			if required {
+				allowed, err := projectPublisherAllowed(tx, post.UserID)
+				if err != nil {
+					return err
+				}
+				if !allowed {
+					return authz.ErrDenied
+				}
+			}
+			if required || conf.DiscussionAIRequired() || reviewRequired(fresh) {
+				post.AuditStatus = ms.PostAuditPending
+			}
 		}
 		if err := tx.Model(&ms.Post{}).Where("id = ?", post.ID).Updates(map[string]any{
 			"visibility": post.Visibility, "is_top": post.IsTop, "audit_status": post.AuditStatus,

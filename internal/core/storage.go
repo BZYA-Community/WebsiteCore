@@ -14,6 +14,7 @@ type ObjectStorageService interface {
 	OssDeleteService
 
 	SignURL(objectKey string, expiredInSec int64) (string, error)
+	SignDownloadURL(objectKey string, expiredInSec int64, filename string) (string, error)
 	ObjectURL(objetKey string) string
 	ObjectKey(cUrl string) string
 	InspectObject(objectKey string) (*ObjectMetadata, error)

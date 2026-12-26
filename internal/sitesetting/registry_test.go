@@ -2,11 +2,12 @@ package sitesetting
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
-	"github.com/alimy/tryst/cfg"
+	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
 )
 
 func TestAliyunSMSSettingsProtectCredentials(t *testing.T) {
@@ -24,7 +25,7 @@ func TestAliyunSMSSettingsProtectCredentials(t *testing.T) {
 			t.Fatalf("missing SMS setting %s", key)
 		}
 		secret := field == "access_key_id" || field == "access_key_secret"
-		if def.Group != "notifications" || def.Section != "sms_aliyun" || def.Secret != secret || def.Readonly || def.ApplyMode != ApplyModeRestartRequired || activeState(def) != cfg.If("Sms") {
+		if def.Group != "notifications" || def.Section != "sms_aliyun" || def.Secret != secret || def.Readonly || def.ApplyMode != ApplyModeRestartRequired || !activeState(def) {
 			t.Fatalf("incorrect SMS registration for %s", key)
 		}
 	}
@@ -39,9 +40,41 @@ func TestAliyunSMSSettingsProtectCredentials(t *testing.T) {
 	}
 	for _, item := range response.Items {
 		if item.Key == "sms_aliyun.access_key_id" || item.Key == "sms_aliyun.access_key_secret" {
-			if !item.Secret || !item.BootstrapConfigured || item.BootstrapValue != nil {
+			if !item.Active || !item.Secret || !item.BootstrapConfigured || item.BootstrapValue != nil {
 				t.Fatalf("SMS credential was exposed or lost its configured state: %s", item.Key)
 			}
 		}
+	}
+}
+
+func TestGitHubOAuthSettingsKeepSecretFileLocal(t *testing.T) {
+	previousGitHub, previousBootstrap := conf.GitHubOAuthSetting, bootstrapConfig
+	t.Cleanup(func() { conf.GitHubOAuthSetting, bootstrapConfig = previousGitHub, previousBootstrap })
+	conf.GitHubOAuthSetting = &conf.GitHubOAuthConf{
+		Enabled: true, ClientID: "synthetic-client", ClientSecretFile: "private/synthetic-path.secret", ClientSecret: "synthetic-private-secret",
+	}
+	bootstrapConfig = nil
+	definitions := registryMap()
+	for _, key := range []string{"enabled", "client_id", "callback_url"} {
+		def := definitions["github_oauth."+key]
+		if def.Readonly || def.BootstrapOverride == nil || def.ApplyMode != ApplyModeRestartRequired || def.Section != "github_oauth" {
+			t.Fatalf("GitHub OAuth setting %q must be restart-editable", key)
+		}
+	}
+	def := definitions["github_oauth.client_secret_file"]
+	if !def.Readonly || !def.Secret || def.BootstrapOverride != nil || def.ApplyMode != ApplyModeBootstrapOnly {
+		t.Fatal("the GitHub secret file must remain a masked local setting")
+	}
+	_, validationErr := definitions["github_oauth.callback_url"].ValidateValue("http://example.com" + conf.GitHubOAuthCallbackPath)
+	if status, _ := xerror.HttpStatusCode(validationErr); status != http.StatusBadRequest {
+		t.Fatalf("invalid GitHub callback HTTP status = %d", status)
+	}
+	result, err := (&Service{registry: definitions}).GetSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil || strings.Contains(string(encoded), "synthetic-path") || strings.Contains(string(encoded), "synthetic-private-secret") {
+		t.Fatal("settings schema leaked the private path or credential")
 	}
 }

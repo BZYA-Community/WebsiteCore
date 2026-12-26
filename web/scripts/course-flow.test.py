@@ -42,8 +42,8 @@ def main(args):
         if not condition:
             raise AssertionError(name)
 
-    def storage(locale="zh-CN", theme="light", session_token=None):
-        return "Object.entries(" + json.dumps({"PAOPAO_TOKEN": session_token or token, "PAOPAO_LOCALE": locale, "PAOPAO_THEME": theme}) + ").forEach(([key, value]) => localStorage.setItem(key, value));"
+    def storage(locale="zh-CN", session_token=None):
+        return "Object.entries(" + json.dumps({"PAOPAO_TOKEN": session_token or token, "PAOPAO_LOCALE": locale}) + ").forEach(([key, value]) => localStorage.setItem(key, value));"
 
     def no_overflow(page, name):
         if not page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"):
@@ -157,6 +157,7 @@ def main(args):
         while not downloads and time.monotonic() < deadline:
             page.wait_for_timeout(100)
         check("Attachment opens a browser download", len(downloads) == 1)
+        check("Attachment download uses the lesson display filename", downloads[0].suggested_filename == "course-notes.txt")
         download_path = Path(downloads[0].path())
         check("Downloaded handout contains real text", "WebsiteCore 体验课程讲义" in download_path.read_text(encoding="utf-8"))
         page.get_by_role("tab", name="课程问答", exact=True).click()
@@ -212,8 +213,8 @@ def main(args):
             no_overflow(page, f"{width}px catalog resize without reload has no horizontal overflow")
         context.close()
         for width in [1366, 390]:
-            themed = browser.new_context(viewport={"width": width, "height": 1000 if width > 400 else 844})
-            themed.add_init_script(storage("en", "dark"))
+            themed = browser.new_context(viewport={"width": width, "height": 1000 if width > 400 else 844}, color_scheme="dark")
+            themed.add_init_script(storage("en"))
             view = themed.new_page()
             view.goto(f"{base}/#/course?id={fixtures['course']}&lesson={fixtures['lessons'][0]['id']}", wait_until="networkidle")
             view.get_by_role("tab", name="Introduction", exact=True).wait_for()

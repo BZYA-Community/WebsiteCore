@@ -5,6 +5,7 @@ import * as vue from 'vue';
 import ts from 'typescript';
 import moment from 'moment';
 import { toSystemNotification } from '../src/utils/systemNotification.ts';
+import { textInputError } from '../src/utils/text-input.ts';
 
 const follow = {
   id: 1,
@@ -87,29 +88,57 @@ const code = ts.transpileModule(`${source}\nmodule.exports = useChatRooms;`, {
 }).outputText;
 const translate = (key, params) =>
   params?.url ? `${key}: ${params.url}` : key;
+const stream = vue.reactive({ revision: 0 });
+const browserEvents = new Map();
+const document = {
+  hidden: false,
+  addEventListener: (name, handle) => browserEvents.set(name, handle),
+  removeEventListener: (name) => browserEvents.delete(name),
+};
+const privateMessage = { ...follow, type: 4, content: 'private text' };
+let whisperResponses = [privateMessage];
+const requests = [];
+const outgoing = [];
+const warnings = [];
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 const context = {
   ...vue,
   moment,
   console,
   module: { exports: {} },
   toSystemNotification,
+  textInputError,
+  window: { $message: { warning: (warning) => warnings.push(warning) } },
   location: { origin: 'https://example.test', pathname: '/' },
   i18n: { global: { t: translate } },
   useStoreUser: () => ({ userInfo: { id: 34 } }),
-  useStoreProfile: () => ({ profile: {} }),
+  useStoreMessageStream: () => stream,
+  document,
   Api: {
     v1: {
       user: {
+        post: {
+          chat: {
+            send: async (payload) => {
+              outgoing.push(payload);
+              return { message_id: 3 };
+            },
+          },
+        },
         get: {
           chat: {
-            history: async ({ user_id }) => ({
-              messages:
-                user_id === 0
-                  ? [follow, audit]
-                  : [{ ...follow, type: 4, content: 'private text' }],
-              total_rows: user_id === 0 ? 2 : 1,
-              can_send: user_id !== 0,
-            }),
+            contacts: async () => {
+              requests.push('contacts');
+              return { system: {}, contacts: [] };
+            },
+            history: async ({ user_id }) => {
+              requests.push('history:' + user_id);
+              return {
+                messages: user_id === 0 ? [follow, audit] : whisperResponses,
+                total_rows: user_id === 0 ? 2 : whisperResponses.length,
+                can_send: user_id !== 0,
+              };
+            },
           },
         },
       },
@@ -170,8 +199,44 @@ try {
   );
   assert.equal(chat.messages.value[0].content, 'private text');
   assert.equal(chat.canSend.value, true);
+
+  const previousRequests = requests.length;
+  await tick();
+  assert.equal(requests.length, previousRequests, 'chat stays idle without socket events');
+  whisperResponses = [
+    { ...privateMessage, seen: true },
+    { ...privateMessage, id: 2, content: 'through push' },
+  ];
+  document.hidden = true;
+  stream.revision++;
+  await tick();
+  assert.equal(requests.length, previousRequests, 'a hidden room does not auto-read on push');
+  document.hidden = false;
+  browserEvents.get('visibilitychange')();
+  await tick();
+  assert.equal(requests.slice(previousRequests).join(','), 'contacts,history:12');
+  assert.equal(chat.messages.value.map((message) => message.content).join(','), 'private text,through push');
+  assert.equal(chat.messages.value[0].seen, true, 'read receipt is reconciled in place');
+  stream.revision++;
+  await tick();
+  assert.equal(chat.messages.value.length, 2, 'subsequent pushes or reconnects do not duplicate history');
+  const invisible = [' \t\u00A0\u3000', '\u200B\u200C\u200D\u2060\uFEFF', '\u0301\uFE0F', '\u115F\u1160\u2800\u3164\uFFA0'];
+  for (const content of invisible) await chat.onSendMessage({ roomId: '12', content });
+  for (const control of ['\u061C', '\u200E', '\u200F', '\u202E', '\u2066', '\u2069', '\u206F']) {
+    assert.equal(textInputError(control), 'errors.codes.E30029', 'direction errors take priority over blank content');
+    await chat.onSendMessage({ roomId: '12', content: `visible${control}text` });
+  }
+  assert.deepEqual(warnings, [
+    ...invisible.map(() => 'errors.codes.E30016'),
+    ...Array(7).fill('errors.codes.E30029'),
+  ]);
+  assert.equal(outgoing.length, 0, 'rejected messages never call the send API');
+  const normalText = 'سَلام שלום 👩\u200D💻';
+  await chat.onSendMessage({ roomId: '12', content: normalText });
+  assert.equal(outgoing.length, 1);
+  assert.equal(outgoing[0].content, normalText, 'natural RTL text and emoji joiners must be preserved');
   console.log(
-    'Chat notification checks passed: follow/audit/comment links, legacy senders, safe paths, and private-message isolation.',
+    'Chat checks passed: notification links, private-message isolation, push-driven history and read receipts, Unicode-empty/directional input rejection.',
   );
 } finally {
   app.unmount();

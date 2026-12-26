@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as vue from 'vue';
 import ts from 'typescript';
+const textInputModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/utils/text-input.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: textInputModule.exports });
 const source = fs
   .readFileSync(
     new URL('../src/components/course/course-lessons.vue', import.meta.url),
@@ -58,6 +62,7 @@ let failSave = false,
 const cleanup = [];
 const context = {
   ...vue,
+  ...textInputModule.exports,
   AbortController,
   module: { exports: {} },
   window: { $message: { success() {} } },
@@ -132,6 +137,13 @@ const event = (file) => ({ target: { value: 'selected', files: [file] } });
   assert.equal(page.editor.value, true);
   assert.equal(page.primaryVideo.value.attachment_id, 2);
   assert.equal(page.materials.value.length, 2);
+  page.draft.title = '\u200B\u2800';
+  await page.saveLesson();
+  assert.equal(page.error.value, 'errors.codes.E30016');
+  page.draft.title = 'Lesson\u2028';
+  await page.saveLesson();
+  assert.equal(page.error.value, 'errors.codes.E30029');
+  assert.equal(calls.saves.length, 0);
   page.draft.title = 'Updated';
   assert.equal(lesson.title, 'First', 'editing must not mutate loaded content');
   await page.uploadFiles(

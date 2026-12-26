@@ -30,7 +30,7 @@ Start here if you are looking for anything beyond the project overview in the [r
 | Document | Topic |
 | --- | --- |
 | [features-status.md](features-status.md) | Feature flag maturity matrix |
-| [CHANGELOG.md](CHANGELOG.md) | WebsiteCore change history |
+| [CHANGELOG.md](CHANGELOG.md) | Starisle change history |
 | [column-returns.md](column-returns.md) | Private author retrieval after administrator article deletion |
 | [openapi/](openapi/) | OpenAPI assets served at `/docs/openapi` with the `docs` build tag |
 | [archive/](archive/) | Historical upstream paopao-ce documents, kept for reference only |
@@ -41,7 +41,7 @@ Start here if you are looking for anything beyond the project overview in the [r
 
 **Operator / self-hoster**: [INSTALL.md](INSTALL.md) → [deploy/production.md](deploy/production.md) → [deploy/configuration.md](deploy/configuration.md) → [deploy/database.md](deploy/database.md) → [deploy/object-storage.md](deploy/object-storage.md) → [deploy/public-launch.md](deploy/public-launch.md).
 
-**API / integration work**: [openapi/](openapi/) (run with `make run TAGS='docs'`) → [development.md](development.md) (how APIs are defined in `mirc/` and generated into `auto/`).
+**API / integration work**: [openapi/](openapi/) (run with `make run TAGS='docs'`) → [development.md](development.md) (how APIs are registered in `internal/servants/web/routes.go` and authorized in `internal/servants/chain/permissions.go`).
 
 ## Conventions
 

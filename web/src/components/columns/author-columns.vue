@@ -82,7 +82,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .author-columns { padding: 16px; min-width: 0; }
-.author-column-row { padding: 20px 0; border-bottom: 1px solid var(--n-border-color, #ddd); }
+.author-column-row { padding: 20px 0; border-bottom: 1px solid var(--n-border-color, rgba(128, 128, 128, 0.2)); }
 h2 { font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
 a { color: var(--primary-color); text-decoration: none; }
 p { white-space: pre-wrap; overflow-wrap: anywhere; }

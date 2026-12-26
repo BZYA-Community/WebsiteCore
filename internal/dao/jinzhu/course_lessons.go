@@ -21,7 +21,8 @@ func courseAttachmentValid(upload *ms.Attachment, kind string) bool {
 		return false
 	}
 	return upload != nil && upload.Verified && upload.Purpose == "course_"+kind &&
-		upload.FileSize > 0 && upload.FileSize <= limit && upload.Content != "" && upload.MimeType != ""
+		upload.FileSize > 0 && upload.FileSize <= limit && upload.Content != "" && upload.MimeType != "" &&
+		!strings.HasPrefix(upload.Content, "attachment/course/staging/")
 }
 
 func courseLessonAttachments(tx *gorm.DB, lessons []*ms.CourseLesson) error {
@@ -79,32 +80,33 @@ func (s *courseSrv) GetCourseLessons(courseID int64) ([]*ms.CourseLesson, error)
 	return lessons, nil
 }
 
-func (s *courseSrv) GetCourseLessonAttachment(id int64) (*ms.Attachment, error) {
+func (s *courseSrv) GetCourseLessonAttachment(id int64) (*ms.Attachment, string, error) {
 	var ref ms.CourseLessonAttachment
 	if err := s.db.Where("id = ?", id).First(&ref).Error; err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var lesson ms.CourseLesson
 	if err := s.db.Where("id = ?", ref.LessonID).First(&lesson).Error; err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if _, err := s.GetCourseByID(lesson.CourseID); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var upload ms.Attachment
 	if err := s.db.Where("id = ?", ref.AttachmentID).First(&upload).Error; err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if !courseAttachmentValid(&upload, ref.Kind) {
-		return nil, core.ErrCourseAttachmentInvalid
+		return nil, "", core.ErrCourseAttachmentInvalid
 	}
-	return &upload, nil
+	return &upload, ref.Name, nil
 }
 
 func (s *courseManageSrv) SaveCourseLesson(actor *ms.User, lesson *ms.CourseLesson) (*ms.CourseLesson, error) {
 	lesson.Title = strings.TrimSpace(lesson.Title)
-	if lesson.CourseID <= 0 || lesson.Title == "" || utf8.RuneCountInString(lesson.Title) > 128 ||
-		utf8.RuneCountInString(lesson.Intro) > 2000 || len(lesson.Attachments) > 100 {
+	if lesson.Minutes < 0 || lesson.Minutes > 1440 || (lesson.Kind != "" && lesson.Kind != "read" && lesson.Kind != "video" && lesson.Kind != "file" && lesson.Kind != "lab" && lesson.Kind != "quiz") ||
+		lesson.CourseID <= 0 || lesson.Title == "" || utf8.RuneCountInString(lesson.Title) > 128 ||
+		utf8.RuneCountInString(lesson.Intro) > 32000 || utf8.RuneCountInString(lesson.Module) > 120 || len(lesson.Attachments) > 100 {
 		return nil, authz.ErrInvalid
 	}
 	if lesson.Model == nil {
@@ -170,8 +172,18 @@ func (s *courseManageSrv) SaveCourseLesson(actor *ms.User, lesson *ms.CourseLess
 		} else {
 			action = "update"
 			lesson.ModifiedOn = time.Now().Unix()
-			if err := tx.Model(&dbr.CourseLesson{}).Where("id = ?", lesson.ID).
-				Updates(map[string]any{"title": lesson.Title, "intro": lesson.Intro, "sort": lesson.Sort, "modified_on": lesson.ModifiedOn}).Error; err != nil {
+			changes := map[string]any{"title": lesson.Title, "intro": lesson.Intro, "sort": lesson.Sort, "kind": lesson.Kind, "module": lesson.Module, "minutes": lesson.Minutes, "modified_on": lesson.ModifiedOn}
+			// Reordering or relabelling a lesson preserves study history.
+			contentChanged := before.Kind != lesson.Kind || before.Intro != lesson.Intro || len(old) != len(seen)
+			for attachmentID := range seen {
+				if old[attachmentID] == nil {
+					contentChanged = true
+				}
+			}
+			if contentChanged {
+				changes["learning_revision"] = gorm.Expr("learning_revision+1")
+			}
+			if err := tx.Model(&dbr.CourseLesson{}).Where("id = ?", lesson.ID).Updates(changes).Error; err != nil {
 				return err
 			}
 		}

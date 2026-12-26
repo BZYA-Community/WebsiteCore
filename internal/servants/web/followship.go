@@ -5,7 +5,6 @@
 package web
 
 import (
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
@@ -18,18 +17,20 @@ import (
 )
 
 type followshipSrv struct {
-	api.UnimplementedFollowshipServant
 	*base.DaoServant
 }
 
 func (s *followshipSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{chain.JwtLoose()}
 }
 
 func (s *followshipSrv) ListFollowings(r *web.ListFollowingsReq) (*web.ListFollowingsResp, error) {
 	he, err := s.Ds.GetUserByUsername(r.Username)
 	if err != nil {
 		logrus.Errorf("Ds.GetUserByUsername err: %s", err)
+		return nil, web.ErrNoExistUsername
+	}
+	if !publicAccountOpen(he) {
 		return nil, web.ErrNoExistUsername
 	}
 	res, err := s.Ds.ListFollowings(he.ID, r.PageSize, (r.Page-1)*r.PageSize)
@@ -50,6 +51,9 @@ func (s *followshipSrv) ListFollows(r *web.ListFollowsReq) (*web.ListFollowsResp
 	he, err := s.Ds.GetUserByUsername(r.Username)
 	if err != nil {
 		logrus.Errorf("Ds.GetUserByUsername err: %s", err)
+		return nil, web.ErrNoExistUsername
+	}
+	if !publicAccountOpen(he) {
 		return nil, web.ErrNoExistUsername
 	}
 	res, err := s.Ds.ListFollows(he.ID, r.PageSize, (r.Page-1)*r.PageSize)
@@ -126,7 +130,7 @@ func followNotification(user *ms.User, receiverID int64) *ms.Message {
 	}
 }
 
-func newFollowshipSrv(s *base.DaoServant) api.Followship {
+func newFollowshipSrv(s *base.DaoServant) *followshipSrv {
 	return &followshipSrv{
 		DaoServant: s,
 	}

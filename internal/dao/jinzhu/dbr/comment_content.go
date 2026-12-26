@@ -26,7 +26,7 @@ func (c *CommentContent) List(db *gorm.DB, conditions *ConditionsT, offset, limi
 		db = db.Offset(offset).Limit(limit)
 	}
 	if c.CommentID > 0 {
-		db = db.Where("id = ?", c.CommentID)
+		db = db.Where("comment_id = ?", c.CommentID)
 	}
 
 	for k, v := range *conditions {
@@ -60,4 +60,42 @@ func (c *CommentContent) DeleteByCommentIds(db *gorm.DB, commentIds []int64) err
 		"deleted_on": time.Now().Unix(),
 		"is_del":     1,
 	}).Error
+}
+
+// FormatCommentContent expands an object key into an accessible URL before the
+// row is returned to a client (#227). Text and link rows hold literal content,
+// so isMediaContentType keeps them untouched.
+func FormatCommentContent(c *CommentContent) *CommentContent {
+	if c == nil {
+		return nil
+	}
+	if isMediaContentType(c.Type) {
+		c.Content = ObjectURL(c.Content)
+	}
+	return c
+}
+
+// FormatCommentContents expands every row in place.
+func FormatCommentContents(items []*CommentContent) {
+	for _, item := range items {
+		FormatCommentContent(item)
+	}
+}
+
+// FormatCourseCommentContent expands an object key on a course comment row.
+func FormatCourseCommentContent(c *CourseCommentContent) *CourseCommentContent {
+	if c == nil {
+		return nil
+	}
+	if isMediaContentType(c.Type) {
+		c.Content = ObjectURL(c.Content)
+	}
+	return c
+}
+
+// FormatCourseCommentContents expands every row in place.
+func FormatCourseCommentContents(items []*CourseCommentContent) {
+	for _, item := range items {
+		FormatCourseCommentContent(item)
+	}
 }

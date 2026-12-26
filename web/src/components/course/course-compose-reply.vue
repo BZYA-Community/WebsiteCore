@@ -33,6 +33,7 @@
 import { ref } from 'vue';
 import { useStoreUser } from '@/store/user';
 import { formatPrettyTime } from '@/utils/formatTime';
+import { textInputError } from '@/utils/text-input';
 import { createCourseCommentReply, type CourseComment } from '@/api/course';
 import { InputInst } from 'naive-ui';
 import { storeToRefs } from 'pinia';
@@ -82,10 +83,8 @@ const switchReply = (status: boolean) => {
   }
 };
 const submitReply = () => {
-  if (replyContent.value.trim().length === 0) {
-    window.$message.warning(t('course.reply.inputRequired'));
-    return;
-  }
+  const error = textInputError(replyContent.value);
+  if (error) return window.$message.warning(t(error));
   submitting.value = true;
   createCourseCommentReply({
     comment_id: props.comment.id,
@@ -150,7 +149,7 @@ defineExpose({ switchReply });
 
 .dark {
     .reply-compose-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

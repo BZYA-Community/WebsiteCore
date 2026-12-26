@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -29,19 +28,19 @@ import (
 const _maxWhisperContentLen = 500
 
 type chatSrv struct {
-	api.UnimplementedChatServant
 	*base.DaoServant
 	ac core.AppCache
 }
 
 func (s *chatSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{communityRequest, chain.JWT()}
 }
 
 // canWhisper is shared by sending and history's can_send indicator.
-// Initiation permits one pending message; an incoming message requires reply permission.
+// Only students wait after the first message. Initiation and replies
+// always require their own permission, regardless of the sender's badge.
 func (s *chatSrv) canWhisper(sender, receiver *ms.User) *xerror.Error {
-	if sender == nil || receiver == nil || receiver.Status != ms.UserStatusNormal || sender.ID == receiver.ID {
+	if !sender.CanChatWith(receiver) {
 		return web.ErrNoPermission
 	}
 	if !sender.HasPermission(authz.MessageInitiate) && !sender.HasPermission(authz.MessageReply) {
@@ -61,6 +60,9 @@ func (s *chatSrv) canWhisper(sender, receiver *ms.User) *xerror.Error {
 	if !sender.HasPermission(authz.MessageInitiate) {
 		return web.ErrNoPermission
 	}
+	if sender.CommunityRole() != "" {
+		return nil
+	}
 	hasPending, err := s.Ds.HasWhispered(sender.ID, receiver.ID)
 	if err != nil {
 		logrus.Errorf("Ds.HasWhispered(%d, %d) err: %s", sender.ID, receiver.ID, err)
@@ -74,6 +76,10 @@ func (s *chatSrv) canWhisper(sender, receiver *ms.User) *xerror.Error {
 
 // GetChatContacts 会话列表(系统联系人单列置顶, 私信会话按最新消息倒序)
 func (s *chatSrv) GetChatContacts(req *web.GetChatContactsReq) (*web.GetChatContactsResp, error) {
+	actor, err := s.Ds.GetUserByID(req.Uid)
+	if err != nil || actor == nil || actor.Status != ms.UserStatusNormal {
+		return nil, web.ErrNoPermission
+	}
 	resp := &web.GetChatContactsResp{
 		System:   web.ChatContactItem{UserID: 0, Nickname: "系统通知", Avatar: "/logo.png"},
 		Contacts: []web.ChatContactItem{},
@@ -131,14 +137,14 @@ func (s *chatSrv) GetChatContacts(req *web.GetChatContactsReq) (*web.GetChatCont
 		if seen[otherID] {
 			seen[otherID] = false // 只取首次出现(最新一条)
 			u := userMap[otherID]
-			if u == nil {
+			if !actor.CanChatWith(u) {
 				continue
 			}
 			resp.Contacts = append(resp.Contacts, web.ChatContactItem{
 				UserID:      u.ID,
 				Username:    u.Username,
 				Nickname:    u.Nickname,
-				Avatar:      u.Avatar,
+				Avatar:      u.AvatarURL(),
 				Roles:       u.RoleList(),
 				Identity:    u.DisplayIdentity(),
 				LastContent: m.Content,
@@ -206,6 +212,9 @@ func (s *chatSrv) GetChatHistory(req *web.GetChatHistoryReq) (*web.GetChatHistor
 	if err != nil || peer.Model == nil || peer.ID <= 0 {
 		return nil, web.ErrNoExistUsername
 	}
+	if !req.User.CanChatWith(peer) {
+		return nil, web.ErrNoPermission
+	}
 	rows, total, err := s.Ds.GetWhisperHistory(req.Uid, peer.ID, limit, offset)
 	if err != nil {
 		logrus.Errorf("Ds.GetWhisperHistory err: %s", err)
@@ -227,7 +236,7 @@ func (s *chatSrv) GetChatHistory(req *web.GetChatHistoryReq) (*web.GetChatHistor
 		UserID:   peer.ID,
 		Username: peer.Username,
 		Nickname: peer.Nickname,
-		Avatar:   peer.Avatar,
+		Avatar:   peer.AvatarURL(),
 		Roles:    peer.RoleList(),
 		Identity: peer.DisplayIdentity(),
 	}
@@ -285,11 +294,11 @@ func (s *chatSrv) SendChatMessage(req *web.SendChatMessageReq) (*web.SendChatMes
 	}
 	// 内容校验
 	content := strings.TrimSpace(req.Content)
-	if content == "" {
-		return nil, web.ErrSendWhisperFailed.WithDetails("私信内容不能为空")
+	if err := requireVisibleText(content); err != nil {
+		return nil, err
 	}
 	if utf8.RuneCountInString(content) > _maxWhisperContentLen {
-		return nil, web.ErrSendWhisperFailed.WithDetails(fmt.Sprintf("私信内容不能超过%d字", _maxWhisperContentLen))
+		return nil, xerror.InvalidParams.WithDetails(fmt.Sprintf("私信内容不能超过%d字", _maxWhisperContentLen))
 	}
 	// 接收人存在性
 	receiver, err := s.Ds.GetUserByID(req.UserID)
@@ -334,7 +343,7 @@ func (s *chatSrv) SendChatMessage(req *web.SendChatMessageReq) (*web.SendChatMes
 	return &web.SendChatMessageResp{MessageID: msg.ID}, nil
 }
 
-func newChatSrv(s *base.DaoServant, ac core.AppCache) api.Chat {
+func newChatSrv(s *base.DaoServant, ac core.AppCache) *chatSrv {
 	return &chatSrv{
 		DaoServant: s,
 		ac:         ac,

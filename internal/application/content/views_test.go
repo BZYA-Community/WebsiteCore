@@ -149,8 +149,9 @@ func TestEnrichmentReturnsStoreFailuresAndAllowsGuests(t *testing.T) {
 }
 
 func TestProfileRelationUsesAuthenticatedIdentity(t *testing.T) {
-	self := &ms.User{Model: &ms.Model{ID: 10}, Username: "me"}
-	views := content.New(&memoryStore{users: []*ms.User{self}})
+	self := &ms.User{Model: &ms.Model{ID: 10}, Username: "me", Status: ms.UserStatusNormal}
+	closed := &ms.User{Model: &ms.Model{ID: 11}, Username: "closed", Status: ms.UserStatusClosed}
+	views := content.New(&memoryStore{users: []*ms.User{self, closed}})
 	for _, tc := range []struct {
 		viewer *ms.User
 		name   string
@@ -169,5 +170,8 @@ func TestProfileRelationUsesAuthenticatedIdentity(t *testing.T) {
 	}
 	if _, err := views.RelationTypFrom(nil, "deleted"); err == nil {
 		t.Fatal("missing profile accepted")
+	}
+	if _, err := views.RelationTypFrom(user(20, "content.view_private"), "closed"); err == nil {
+		t.Fatal("closed profile accepted")
 	}
 }

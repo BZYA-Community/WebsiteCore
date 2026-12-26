@@ -33,6 +33,7 @@
                 <n-button
                     class="back-btn"
                     v-if="back"
+                    :aria-label="backLabel || t('nav.back')"
                     @click="goBack"
                     quaternary
                     circle
@@ -44,21 +45,6 @@
                 </n-button>
 
                 {{ props.title }}
-
-                <n-switch
-                    v-if="props.theme"
-                    :value="themeName === 'dark'"
-                    @update:value="switchTheme"
-                    size="small"
-                    class="theme-switch-wrap"
-                >
-                    <template #checked-icon>
-                        <n-icon :component="DarkModeOutlined" />
-                    </template>
-                    <template #unchecked-icon>
-                        <n-icon :component="LightModeOutlined" />
-                    </template>
-                </n-switch>
             </div>
         </template>
     </n-card>
@@ -68,19 +54,14 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useStoreMain } from '@/store/main';
-import { useRoute, useRouter } from 'vue-router';
-import { useMessage, useOsTheme, DrawerPlacement } from 'naive-ui';
-import type { ButtonInst } from 'naive-ui';
-import {
-  LightModeOutlined,
-  DarkModeOutlined,
-  ChevronLeftRound,
-  DehazeRound,
-} from '@vicons/material';
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
+import { useMessage } from 'naive-ui';
+import type { ButtonInst, DrawerPlacement } from 'naive-ui';
+import { ChevronLeftRound, DehazeRound } from '@vicons/material';
 import { storeToRefs } from 'pinia';
 
 const storeMain = useStoreMain();
-const { desktopModelShow, drawerModelShow, theme: themeName } = storeToRefs(storeMain);
+const { desktopModelShow, drawerModelShow } = storeToRefs(storeMain);
 
 const router = useRouter();
 const route = useRoute();
@@ -112,24 +93,19 @@ const props = withDefaults(
   defineProps<{
     title: string;
     back?: boolean;
-    theme?: boolean;
+    backTo?: RouteLocationRaw;
+    backLabel?: string;
   }>(),
   {
     title: '',
     back: false,
-    theme: true,
   },
 );
-const switchTheme = (theme: boolean) => {
-  if (theme) {
-    localStorage.setItem('PAOPAO_THEME', 'dark');
-    storeMain.triggerTheme('dark');
-  } else {
-    localStorage.setItem('PAOPAO_THEME', 'light');
-    storeMain.triggerTheme('light');
-  }
-};
 const goBack = () => {
+  if (props.backTo) {
+    void router.push(props.backTo);
+    return;
+  }
   if (window.history.length <= 1) {
     router.push({
       path: '/',
@@ -143,9 +119,6 @@ const activeDrawer = () => {
 };
 
 onMounted(() => {
-  if (!localStorage.getItem('PAOPAO_THEME')) {
-    switchTheme((useOsTheme() as unknown as string) === 'dark');
-  }
   // 移动端特殊处理
   if (!desktopModelShow.value) {
     window.$message = useMessage();
@@ -175,16 +148,11 @@ onMounted(() => {
             margin-right: 8px;
         }
 
-        .theme-switch-wrap {
-            position: absolute;
-            right: 0;
-            top: calc(50% - 9px);
-        }
     }
 }
 .dark {
     .nav-title-card {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: color-mix(in srgb, var(--dark-surface) 90%, transparent);
     }
 }
 </style>

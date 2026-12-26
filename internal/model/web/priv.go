@@ -5,6 +5,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -53,12 +54,14 @@ type PostContentItem struct {
 }
 
 type CreateTweetReq struct {
-	BaseInfo   `json:"-" binding:"-"`
-	Contents   []*PostContentItem `json:"contents" binding:"required"`
-	Tags       []string           `json:"tags" binding:"required"`
-	Users      []string           `json:"users" binding:"required"`
-	Visibility TweetVisibleType   `json:"visibility"`
-	ClientIP   string             `json:"-" binding:"-"`
+	CaptchaVerifyParam string          `json:"captcha_verify_param" form:"captcha_verify_param"`
+	RequestContext     context.Context `json:"-" form:"-" binding:"-"`
+	BaseInfo           `json:"-" binding:"-"`
+	Contents           []*PostContentItem `json:"contents" binding:"required,dive,required,structonly"`
+	Tags               []string           `json:"tags" binding:"required"`
+	Users              []string           `json:"users" binding:"required"`
+	Visibility         TweetVisibleType   `json:"visibility"`
+	ClientIP           string             `json:"-" binding:"-"`
 }
 
 type CreateTweetResp ms.PostFormated
@@ -124,21 +127,25 @@ type VisibleTweetResp struct {
 }
 
 type CreateCommentReq struct {
-	SimpleInfo `json:"-" binding:"-"`
-	PostID     int64              `json:"post_id" binding:"required"`
-	Contents   []*PostContentItem `json:"contents" binding:"required"`
-	Users      []string           `json:"users" binding:"required"`
-	ClientIP   string             `json:"-" binding:"-"`
+	CaptchaVerifyParam string          `json:"captcha_verify_param" form:"captcha_verify_param"`
+	RequestContext     context.Context `json:"-" form:"-" binding:"-"`
+	SimpleInfo         `json:"-" binding:"-"`
+	PostID             int64              `json:"post_id" binding:"required"`
+	Contents           []*PostContentItem `json:"contents" binding:"required,dive,required,structonly"`
+	Users              []string           `json:"users" binding:"required"`
+	ClientIP           string             `json:"-" binding:"-"`
 }
 
 type CreateCommentResp ms.Comment
 
 type CreateCommentReplyReq struct {
-	SimpleInfo `json:"-" binding:"-"`
-	CommentID  int64  `json:"comment_id" binding:"required"`
-	Content    string `json:"content" binding:"required"`
-	AtUserID   int64  `json:"at_user_id"`
-	ClientIP   string `json:"-" binding:"-"`
+	CaptchaVerifyParam string          `json:"captcha_verify_param" form:"captcha_verify_param"`
+	RequestContext     context.Context `json:"-" form:"-" binding:"-"`
+	SimpleInfo         `json:"-" binding:"-"`
+	CommentID          int64  `json:"comment_id" binding:"required"`
+	Content            string `json:"content" binding:"required"`
+	AtUserID           int64  `json:"at_user_id"`
+	ClientIP           string `json:"-" binding:"-"`
 }
 
 type CreateCommentReplyResp ms.CommentReply
@@ -164,6 +171,7 @@ type DeleteCommentReplyReq struct {
 
 type UploadAttachmentReq struct {
 	SimpleInfo  `json:"-" binding:"-"`
+	Context     context.Context
 	UploadType  string
 	ContentType string
 	File        multipart.File
@@ -178,6 +186,16 @@ type UploadAttachmentResp struct {
 	ImgHeight int               `json:"img_height"`
 	Type      ms.AttachmentType `json:"type"`
 	Content   string            `json:"content"`
+}
+
+type UploadImageHostReq struct {
+	UploadAttachmentReq
+}
+
+type UploadImageHostResp struct {
+	URL    string `json:"url"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 type DownloadAttachmentReq struct {
@@ -236,7 +254,15 @@ func (p *PostContentItem) Check(acs core.AttachmentCheckService) error {
 	return nil
 }
 
-func (r *UploadAttachmentReq) Bind(c *gin.Context) (xerr error) {
+func (r *UploadAttachmentReq) Bind(c *gin.Context) error {
+	return r.bindFile(c, "")
+}
+
+func (r *UploadImageHostReq) Bind(c *gin.Context) error {
+	return r.bindFile(c, "public/image")
+}
+
+func (r *UploadAttachmentReq) bindFile(c *gin.Context, uploadType string) (xerr error) {
 	userId, exist := httpx.UserIdFrom(c)
 	if !exist {
 		return xerror.UnauthorizedAuthNotExist
@@ -245,7 +271,11 @@ func (r *UploadAttachmentReq) Bind(c *gin.Context) (xerr error) {
 	if err := c.Request.ParseMultipartForm(1 << 20); err != nil {
 		return ErrFileInvalidSize
 	}
-	uploadType := c.Request.FormValue("type")
+	if uploadType == "" {
+		uploadType = c.Request.FormValue("type")
+	} else if len(c.Request.MultipartForm.File["file"]) != 1 {
+		return xerror.InvalidParams
+	}
 	file, fileHeader, err := c.Request.FormFile("file")
 	if err != nil {
 		return ErrFileUploadFailed
@@ -272,6 +302,7 @@ func (r *UploadAttachmentReq) Bind(c *gin.Context) (xerr error) {
 	r.SimpleInfo = SimpleInfo{
 		Uid: userId,
 	}
+	r.Context = c.Request.Context()
 	r.UploadType, r.ContentType = uploadType, contentType
 	r.File, r.FileSize, r.FileExt = file, fileHeader.Size, fileExt
 	return nil
@@ -290,16 +321,19 @@ func (r *DownloadAttachmentReq) Bind(c *gin.Context) error {
 }
 
 func (r *CreateTweetReq) Bind(c *gin.Context) error {
+	r.RequestContext = c.Request.Context()
 	r.ClientIP = c.ClientIP()
 	return bindAny(c, r)
 }
 
 func (r *CreateCommentReplyReq) Bind(c *gin.Context) error {
+	r.RequestContext = c.Request.Context()
 	r.ClientIP = c.ClientIP()
 	return bindAny(c, r)
 }
 
 func (r *CreateCommentReq) Bind(c *gin.Context) error {
+	r.RequestContext = c.Request.Context()
 	r.ClientIP = c.ClientIP()
 	return bindAny(c, r)
 }

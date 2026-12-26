@@ -3,8 +3,11 @@
         <div class="logo-wrap">
             <n-image class="logo-img" width="36" :src="LOGO" :preview-disabled="true" @click="goHome" />
         </div>
-        <n-menu :accordion="true" :icon-size="24" :options="menuOptions" :render-label="renderMenuLabel"
-            :render-icon="renderMenuIcon" :value="selectedPath" @update:value="goRouter" />
+        <div class="sidebar-scroll">
+            <n-menu :accordion="true" :icon-size="24" :options="menuOptions" :render-label="renderMenuLabel"
+                :render-icon="renderMenuIcon" :value="selectedPath" @update:value="goRouter" />
+            <community-links v-if="collapsedRight" class="sidebar-link-fallback" />
+        </div>
 
         <div class="user-wrap" v-if="userInfo.id > 0">
             <n-avatar class="user-avatar" round :size="34" :src="userInfo.avatar" />
@@ -44,7 +47,7 @@
 </template>
 
 <script setup lang="ts">
-import { h, watch, computed } from 'vue';
+import { h, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { routePermissions } from '@/router';
 import { useI18n } from 'vue-i18n';
@@ -62,20 +65,21 @@ import {
   LogOutOutline,
   VideocamOutline,
   RocketOutline,
+  ImageOutline,
   NewspaperOutline,
 } from '@vicons/ionicons5';
 import { Hash } from '@vicons/tabler';
-import LOGO from '@/assets/img/logo.png';
+import LOGO from '@/assets/img/icon.svg';
 import { useStoreUser } from '@/store/user';
 import { useStoreProfile } from '@/store/profile';
+import CommunityLinks from '@/components/community-links.vue';
 import { storeToRefs } from 'pinia';
-import { Api } from '@/utils/request';
 
 const { t } = useI18n();
 const storeMain = useStoreMain();
 const storeUser = useStoreUser();
 const storeProfile = useStoreProfile();
-const { unreadMsgCount } = storeToRefs(storeMain);
+const { unreadMsgCount, collapsedRight } = storeToRefs(storeMain);
 const { userInfo } = storeToRefs(storeUser);
 const { profile } = storeToRefs(storeProfile);
 
@@ -88,41 +92,13 @@ const selectedPath = computed(() => {
   return route.name || '';
 });
 
-watch(
-  () => [userInfo.value.id, storeUser.hasPermission('profile.edit'), profile.value.defaultMsgLoopInterval] as const,
-  ([id, allowed, interval], _previous, onCleanup) => {
-    storeMain.updateUnreadMsgCount(0);
-    if (id <= 0 || !allowed) return;
-
-    let active = true;
-    let pending = false;
-    const refreshUnread = async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        const res = await Api.v1.user.get.msgcount.unread({});
-        if (active) storeMain.updateUnreadMsgCount(res.count);
-      } catch (err) {
-        if (active) console.warn('Failed to load unread message count', err);
-      } finally {
-        pending = false;
-      }
-    };
-    const timer = setInterval(refreshUnread, Math.max(1000, interval || 5000));
-    onCleanup(() => {
-      active = false;
-      clearInterval(timer);
-    });
-    void refreshUnread();
-  },
-  { immediate: true, flush: 'sync' },
-);
 const menuOptions = computed(() => [
   { label: t('nav.home'), key: 'home', icon: () => h(HomeOutline), href: '/' },
   { label: t('nav.topic'), key: 'topic', icon: () => h(Hash), href: '/topic' },
   { label: t('nav.columns'), key: 'columns', icon: () => h(NewspaperOutline), href: '/columns' },
   { label: t('nav.courses'), key: 'courses', icon: () => h(VideocamOutline), href: '/courses' },
   { label: t('nav.projects'), key: 'projects', icon: () => h(RocketOutline), href: '/projects' },
+  { label: t('nav.imageHost'), key: 'image-host', icon: () => h(ImageOutline), href: '/image-host', login: true },
   { label: t('nav.profile'), key: 'profile', icon: () => h(LeafOutline), href: '/profile', login: true },
   { label: t('nav.messages'), key: 'messages', icon: () => h(ChatbubblesOutline), href: '/messages', login: true },
   { label: t('nav.collection'), key: 'collection', icon: () => h(BookmarksOutline), href: '/collection', login: true },
@@ -142,6 +118,8 @@ const renderMenuLabel = (option: AnyObject) => {
   return option.label;
 };
 const renderMenuIcon = (option: AnyObject) => {
+  // Inherit the menu icon's animated colour, including its hover and selected states.
+  const icon = () => h(NIcon, null, { default: option.icon });
   if (option.key === 'messages') {
     return h(
       NBadge,
@@ -150,22 +128,10 @@ const renderMenuIcon = (option: AnyObject) => {
         show: hasUnreadMsg.value,
         processing: true,
       },
-      {
-        default: () =>
-          h(
-            NIcon,
-            {
-              color:
-                option.key === selectedPath.value
-                  ? 'var(--n-item-icon-color-active)'
-                  : 'var(--n-item-icon-color)',
-            },
-            { default: option.icon },
-          ),
-      },
+      { default: icon },
     );
   }
-  return h(NIcon, null, { default: option.icon });
+  return icon();
 };
 
 const goRouter = (name: string) => {
@@ -197,7 +163,7 @@ window.$message = useMessage();
 
 <style lang="less">
 .sidebar-wrap::-webkit-scrollbar,
-.sidebar-wrap .n-menu::-webkit-scrollbar {
+.sidebar-wrap .sidebar-scroll::-webkit-scrollbar {
     width: 0;
     /* 隐藏滚动条的宽度 */
     height: 0;
@@ -217,7 +183,7 @@ window.$message = useMessage();
     flex-direction: column;
     overflow: hidden;
 
-    .n-menu {
+    .sidebar-scroll {
         flex: 1 1 0;
         min-height: 0;
         overflow-y: auto;
@@ -227,6 +193,11 @@ window.$message = useMessage();
         border-radius: 21px;
     }
 
+    .sidebar-link-fallback {
+        margin: 12px 8px 0;
+        padding: 8px 16px;
+        border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    }
 
     .logo-wrap {
         display: flex;
@@ -317,12 +288,6 @@ window.$message = useMessage();
             align-items: center;
             flex-shrink: 0;
         }
-    }
-}
-
-.auth-card {
-    .n-card-header {
-        z-index: 999;
     }
 }
 

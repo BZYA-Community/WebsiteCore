@@ -6,9 +6,11 @@ package storage
 
 import (
 	"io"
+	"mime"
 	"strings"
 	"time"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/Masterminds/semver/v3"
 	"github.com/aliyun/aliyun-oss-go-sdk/oss"
@@ -36,8 +38,9 @@ type aliossCreateTempDirServant struct {
 type aliossServant struct {
 	core.OssCreateService
 
-	bucket *oss.Bucket
-	domain string
+	signedBucket *oss.Bucket
+	bucket       *oss.Bucket
+	domain       string
 }
 
 func (s *aliossCreateServant) PutObject(objectKey string, reader io.Reader, objectSize int64, contentType string, _persistance bool) (string, error) {
@@ -137,14 +140,29 @@ func (s *aliossServant) IsObjectExist(objectKey string) (bool, error) {
 }
 
 func (s *aliossServant) SignURL(objectKey string, expiredInSec int64) (string, error) {
-	return s.bucket.SignURL(objectKey, oss.HTTPGet, expiredInSec)
+	return s.signer().SignURL(objectKey, oss.HTTPGet, expiredInSec)
+}
+
+func (s *aliossServant) SignDownloadURL(objectKey string, expiredInSec int64, filename string) (string, error) {
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename})
+	return s.signer().SignURL(objectKey, oss.HTTPGet, expiredInSec, oss.ResponseContentDisposition(disposition))
 }
 
 func (s *aliossServant) ObjectURL(objetKey string) string {
 	return s.domain + objetKey
 }
 
+func (s *aliossServant) signer() *oss.Bucket {
+	if s.signedBucket != nil {
+		return s.signedBucket
+	}
+	return s.bucket
+}
+
 func (s *aliossServant) ObjectKey(objectUrl string) string {
+	if key, ok := conf.PrivateMediaObjectKey(objectUrl); ok {
+		return key
+	}
 	return strings.TrimPrefix(objectUrl, s.domain)
 }
 

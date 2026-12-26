@@ -7,9 +7,9 @@ package web
 import (
 	"fmt"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
@@ -19,7 +19,6 @@ import (
 )
 
 type trendsSrv struct {
-	api.UnimplementedTrendsServant
 	*base.DaoServant
 	ac                core.AppCache
 	indexTrendsExpire int64
@@ -27,7 +26,7 @@ type trendsSrv struct {
 }
 
 func (s *trendsSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *trendsSrv) GetIndexTrends(req *web.GetIndexTrendsReq) (res *web.GetIndexTrendsResp, _ error) {
@@ -55,7 +54,8 @@ func (s *trendsSrv) GetIndexTrends(req *web.GetIndexTrendsReq) (res *web.GetInde
 
 func (s *trendsSrv) trendsFromCache(req *web.GetIndexTrendsReq, limit int, offset int) (res *web.GetIndexTrendsResp, key string, ok bool) {
 	key = fmt.Sprintf("%s%d:%d:%d", s.prefixTrends, req.Uid, limit, offset)
-	if data, err := s.ac.Get(key); err == nil {
+	key, data := cache.GetAvatarSnapshot(s.ac, key)
+	if len(data) != 0 {
 		ok, res = true, &web.GetIndexTrendsResp{
 			CachePageResp: joint.CachePageResp{
 				JsonResp: data,
@@ -65,12 +65,15 @@ func (s *trendsSrv) trendsFromCache(req *web.GetIndexTrendsReq, limit int, offse
 	return
 }
 
-func newTrendsSrv(s *base.DaoServant) api.Trends {
-	cs := conf.CacheSetting
+func newTrendsSrv(s *base.DaoServant) *trendsSrv {
+	var indexTrendsExpire int64
+	if cs := conf.CacheSetting; cs != nil {
+		indexTrendsExpire = cs.IndexTrendsExpire
+	}
 	return &trendsSrv{
 		DaoServant:        s,
 		ac:                _ac,
-		indexTrendsExpire: cs.IndexTrendsExpire,
+		indexTrendsExpire: indexTrendsExpire,
 		prefixTrends:      conf.PrefixIdxTrends,
 	}
 }

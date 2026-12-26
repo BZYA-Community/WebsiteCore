@@ -1,6 +1,6 @@
 # Feature Status
 
-WebsiteCore assembles its capabilities from feature flags declared in `config.yaml` under `Features` (see [deploy/configuration.md](deploy/configuration.md)). This page is the authoritative matrix of what each flag does and how well it is supported in this fork.
+Starisle assembles its capabilities from feature flags declared in `config.yaml` under `Features` (see [deploy/configuration.md](deploy/configuration.md)). This page is the authoritative matrix of what each flag does and how well it is supported in this fork.
 
 Status legend:
 
@@ -66,7 +66,7 @@ Enable exactly one backend. When no storage feature is enabled, `LocalOSS` is us
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| `Sms` | works | Shows the Alibaba Cloud SMS admin settings. Phone-number binding uses `account_verify.mode: phone` and complete `SmsAliyun` settings; complete YAML settings work without this flag. Missing SMS configuration makes phone verification unavailable. Juhe settings are no longer used. See [deploy/sms.md](deploy/sms.md). |
+| `Sms` | legacy | Neither the admin settings nor Alibaba Cloud SMS sending require this flag. Phone-number binding uses the applicable account verification mode and complete `SmsAliyun` settings. Missing SMS configuration makes phone verification unavailable. Juhe settings are no longer used. See [deploy/sms.md](deploy/sms.md). |
 
 ## Logging
 

@@ -1,6 +1,6 @@
 # Production Deployment (Recommended)
 
-Recommended layout: **the WebsiteCore binary runs natively under systemd; PostgreSQL, Redis, and Meilisearch run in Docker containers** on the same host. Nginx terminates TLS and reverse-proxies to the application.
+Recommended layout: **the Starisle binary runs natively under systemd; PostgreSQL, Redis, and Meilisearch run in Docker containers** on the same host. Nginx terminates TLS and reverse-proxies to the application.
 
 This guide assumes a Linux server (Debian/Ubuntu or similar) with Docker installed, and a domain name pointing at it. Work through [public-launch.md](public-launch.md) before opening the site to real users.
 
@@ -45,7 +45,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U websitecore -d websitecore"]
       interval: 10s
@@ -171,7 +171,7 @@ Create `/etc/systemd/system/websitecore.service` (adapted from `scripts/systemd/
 
 ```ini
 [Unit]
-Description=WebsiteCore community server
+Description=Starisle community server
 After=network-online.target docker.service
 Wants=network-online.target
 
@@ -219,14 +219,20 @@ server {
     server_name your-domain.example.com;
 
     client_max_body_size 100m;          # video/attachment uploads
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 120s;
+
+    location ~ ^/v1/auth/(github|codeberg)/callback$ {
+        # OAuth callback URLs can contain authorization codes.
+        access_log off;
+        proxy_pass http://127.0.0.1:8008;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:8008;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 120s;
     }
 }
 ```
@@ -236,6 +242,8 @@ sudo ln -s /etc/nginx/sites-available/websitecore /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d your-domain.example.com   # installs and auto-renews TLS
 ```
+
+Before enabling GitHub or Codeberg OAuth, verify that the HTTPS virtual host uses the callback location above and that upstream proxies omit callback queries from request logs. For a logging smoke test, use a synthetic query value and check that it is absent from the deployment's request logs.
 
 ## 7. Smoke test
 

@@ -59,7 +59,7 @@
 
         <div class="base-wrap">
             <div class="content">
-                <n-ellipsis expand-trigger="click" line-clamp="5" :tooltip="false">
+                <n-ellipsis expand-trigger="click" :line-clamp="5" :tooltip="false">
                     {{ props.reply.content }}
                 </n-ellipsis>
             </div>
@@ -171,7 +171,8 @@ const execDelAction = () => {
         display: block;
 
         .content {
-            width: calc(100%);
+            min-width: 0;
+            overflow-wrap: anywhere;
             margin-top: 4px;
             font-size: 12px;
             text-align: justify;
@@ -216,8 +217,8 @@ const execDelAction = () => {
 
 .dark {
     .reply-item {
-        border-bottom: 1px solid #262628;
-        background-color: rgba(16, 16, 20, 0.75);
+        border-bottom: 1px solid var(--dark-line);
+        background-color: var(--dark-surface);
     }
 }
 </style>

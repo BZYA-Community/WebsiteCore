@@ -5,6 +5,7 @@
 package search
 
 import (
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 )
@@ -16,40 +17,31 @@ func (s *tweetSearchFilter) filterResp(user *ms.User, resp *core.QueryResp) {
 		resp.Items, resp.Total = []*ms.PostFormated{}, 0
 		return
 	}
-	// Only explicit private-content access bypasses visibility filtering.
-	if user != nil && user.HasPermission("content.view_private") {
-		return
-	}
-
-	var item *ms.PostFormated
-	items := resp.Items
-	latestIndex := len(items) - 1
-	if user == nil {
-		for i := 0; i <= latestIndex; i++ {
-			item = items[i]
-			if item.Visibility != core.PostVisitPublic {
-				items[i] = items[latestIndex]
-				items = items[:latestIndex]
-				resp.Total--
-				latestIndex--
-				i--
+	// Search only returns approved content, regardless of viewer privilege.
+	canViewPrivate := user != nil && user.HasPermission("content.view_private")
+	items := make([]*ms.PostFormated, 0, len(resp.Items))
+	for _, item := range resp.Items {
+		if !searchindex.SearchResultAllowed(item) {
+			continue
+		}
+		// Only explicit private-content access bypasses visibility filtering.
+		if !canViewPrivate {
+			if user == nil {
+				if item.Visibility != core.PostVisitPublic {
+					continue
+				}
+			} else if (item.Visibility == core.PostVisitPrivate || item.Visibility == core.PostVisitFriend) && user.ID != item.UserID {
+				// 好友功能已移除: 好友可见与私密同口径(仅作者本人可见)
+				continue
 			}
 		}
-	} else {
-		var cutPrivate bool
-		for i := 0; i <= latestIndex; i++ {
-			item = items[i]
-			// 好友功能已移除: 好友可见与私密同口径(仅作者本人可见)
-			cutPrivate = ((item.Visibility == core.PostVisitPrivate || item.Visibility == core.PostVisitFriend) && user.ID != item.UserID)
-			if cutPrivate {
-				items[i] = items[latestIndex]
-				items = items[:latestIndex]
-				resp.Total--
-				latestIndex--
-				i--
-			}
+		items = append(items, item)
+	}
+	if removed := len(resp.Items) - len(items); removed > 0 {
+		resp.Total -= int64(removed)
+		if resp.Total < 0 {
+			resp.Total = 0
 		}
 	}
-
 	resp.Items = items
 }

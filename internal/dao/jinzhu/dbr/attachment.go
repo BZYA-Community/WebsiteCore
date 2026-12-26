@@ -14,6 +14,8 @@ const (
 	AttachmentTypeOther
 )
 
+const AttachmentPurposeImageHost = "image_host"
+
 type Attachment struct {
 	*Model
 	UserID          int64          `json:"user_id"`

@@ -7,6 +7,7 @@ package jinzhu
 import (
 	"fmt"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -181,14 +182,18 @@ func (s *tweetManageSrv) CreateAttachment(obj *ms.Attachment) (int64, error) {
 	if obj == nil {
 		return 0, authz.ErrInvalid
 	}
+	permission, action := authz.ContentUpload, "upload.community"
+	if obj.Purpose == dbr.AttachmentPurposeImageHost {
+		permission, action = authz.ImageHostUpload, "upload.image_host"
+	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if _, err := lockIdentityPolicy(tx, authorStub(obj.UserID), authz.ContentUpload); err != nil {
+		if _, err := lockIdentityPolicy(tx, authorStub(obj.UserID), permission); err != nil {
 			return err
 		}
 		if _, err := obj.Create(tx); err != nil {
 			return err
 		}
-		return dbr.AppendOperationLog(tx, obj.UserID, "upload.community", "attachment", obj.ID, nil, map[string]any{
+		return dbr.AppendOperationLog(tx, obj.UserID, action, "attachment", obj.ID, nil, map[string]any{
 			"name": obj.Name, "size": obj.FileSize, "mime_type": obj.MimeType, "purpose": obj.Purpose, "verified": obj.Verified,
 		})
 	})
@@ -199,6 +204,15 @@ func (s *tweetManageSrv) CreateAttachment(obj *ms.Attachment) (int64, error) {
 }
 
 func (s *tweetManageSrv) DeletePost(post *ms.Post) ([]string, error) {
+	files, err := s.deletePostData(post)
+	if err == nil {
+		s.cacheIndex.SendAction(core.IdxActDeletePost, post)
+	}
+	return files, err
+}
+
+// When called inside a moderation transaction, only update indexes after the outer commit.
+func (s *tweetManageSrv) deletePostData(post *ms.Post) ([]string, error) {
 	var mediaContents []string
 	postId := post.ID
 	postContent := &dbr.PostContent{}
@@ -250,7 +264,6 @@ func (s *tweetManageSrv) DeletePost(post *ms.Post) ([]string, error) {
 		return nil, err
 	}
 
-	s.cacheIndex.SendAction(core.IdxActDeletePost, post)
 	return mediaContents, nil
 }
 
@@ -298,18 +311,47 @@ func (s *tweetManageSrv) deleteCommentByPostId(db *gorm.DB, postId int64) ([]str
 	return mediaContents, nil
 }
 
-func (s *tweetManageSrv) LockPost(post *ms.Post) error {
-	post.IsLock = 1 - post.IsLock
-	return post.Update(s.db, "is_lock")
+type postFlag struct {
+	column string
+	status func(*ms.Post) int
 }
 
-func (s *tweetManageSrv) StickPost(post *ms.Post) error {
-	post.IsTop = 1 - post.IsTop
-	if err := post.Update(s.db, "is_top"); err != nil {
-		return err
+func (s *tweetManageSrv) LockPost(post *ms.Post) (int, error) {
+	return s.togglePostFlag(post, postFlag{
+		column: "is_lock",
+		status: func(post *ms.Post) int { return post.IsLock },
+	})
+}
+
+func (s *tweetManageSrv) StickPost(post *ms.Post) (int, error) {
+	status, err := s.togglePostFlag(post, postFlag{
+		column: "is_top",
+		status: func(post *ms.Post) int { return post.IsTop },
+	})
+	if err != nil {
+		return 0, err
 	}
 	s.cacheIndex.SendAction(core.IdxActStickPost, post)
-	return nil
+	return status, nil
+}
+
+func (s *tweetManageSrv) togglePostFlag(post *ms.Post, flag postFlag) (int, error) {
+	if post == nil || post.Model == nil || post.ID <= 0 {
+		return 0, gorm.ErrInvalidData
+	}
+	column := clause.Column{Name: flag.column}
+	// GORM uses the model's primary key and scans the returned flag into post.
+	result := s.db.Model(post).
+		Clauses(clause.Returning{Columns: []clause.Column{column}}).
+		Where("is_del = 0").
+		UpdateColumn(flag.column, gorm.Expr("1 - ?", column))
+	if result.Error != nil {
+		return 0, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return 0, gorm.ErrRecordNotFound
+	}
+	return flag.status(post), nil
 }
 
 func (s *tweetManageSrv) HighlightPost(userId int64, postId int64) (res int, err error) {
@@ -378,7 +420,7 @@ func (s *tweetSrv) ListUserTweets(userId int64, style uint8, justEssence bool, l
 
 func (s *tweetSrv) ListIndexNewestTweets(limit, offset int) (res []*ms.Post, total int64, err error) {
 	// 公共广场仅展示已过审的公开帖
-	db := s.db.Table(_post_).Where("visibility >= ? AND audit_status = ?", cs.TweetVisitPublic, dbr.PostAuditApproved)
+	db := s.db.Model(&dbr.Post{}).Where("visibility >= ? AND audit_status = ?", cs.TweetVisitPublic, dbr.PostAuditApproved)
 	if err = db.Count(&total).Error; err != nil {
 		return
 	}
@@ -392,7 +434,9 @@ func (s *tweetSrv) ListIndexNewestTweets(limit, offset int) (res []*ms.Post, tot
 }
 
 func (s *tweetSrv) ListIndexHotsTweets(limit, offset int) (res []*ms.Post, total int64, err error) {
-	db := s.db.Table(_post_).Joins(fmt.Sprintf("LEFT JOIN %s metric ON %s.id=metric.post_id", _post_metric_, _post_)).Where(fmt.Sprintf("visibility >= ? AND audit_status = ? AND %s.is_del=0 AND metric.is_del=0", _post_), cs.TweetVisitPublic, dbr.PostAuditApproved)
+	db := s.db.Model(&dbr.Post{}).
+		Joins(fmt.Sprintf("LEFT JOIN %s metric ON %s.id=metric.post_id", _post_metric_, _post_)).
+		Where("visibility >= ? AND audit_status = ? AND metric.is_del = 0", cs.TweetVisitPublic, dbr.PostAuditApproved)
 	if err = db.Count(&total).Error; err != nil {
 		return
 	}
@@ -406,8 +450,26 @@ func (s *tweetSrv) ListIndexHotsTweets(limit, offset int) (res []*ms.Post, total
 }
 
 func (s *tweetSrv) ListSyncSearchTweets(limit, offset int) (res []*ms.Post, total int64, err error) {
-	// 搜索引擎仅同步已过审的帖子
-	db := s.db.Table(_post_).Where("visibility >= ? AND audit_status = ?", cs.TweetVisitFriend, dbr.PostAuditApproved)
+	// 搜索引擎仅同步已过审且可见性在搜索白名单内的帖子
+	db := s.db.Model(&dbr.Post{}).
+		Where("audit_status = ? AND visibility IN ?", dbr.PostAuditApproved, searchindex.SearchableVisibilities())
+	if err = db.Count(&total).Error; err != nil {
+		return
+	}
+	if offset >= 0 && limit > 0 {
+		db = db.Offset(offset).Limit(limit)
+	}
+	if err = db.Find(&res).Error; err != nil {
+		return
+	}
+	return
+}
+
+func (s *tweetSrv) ListUnindexableSearchTweets(limit, offset int) (res []*ms.Post, total int64, err error) {
+	// 搜索引擎清理待审/拒绝、非搜索白名单可见性、保留值以及已删除等不应保留索引的帖子
+	db := s.db.Unscoped().Model(&dbr.Post{}).
+		Where("is_del <> 0 OR audit_status <> ? OR visibility NOT IN ?",
+			dbr.PostAuditApproved, searchindex.SearchableVisibilities())
 	if err = db.Count(&total).Error; err != nil {
 		return
 	}

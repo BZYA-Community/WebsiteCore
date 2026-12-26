@@ -17,6 +17,7 @@ WebServer:
   HttpIp: 0.0.0.0
   HttpPort: 8008
   trusted_proxies: [] # Add only the actual reverse proxy IPs/CIDRs; empty ignores forwarded IP headers.
+  message_stream_origins: [] # Leave empty for same-origin UI; list exact HTTPS UI origins for split deployments.
 
 Database:
   LogLevel: error
@@ -40,7 +41,7 @@ JWT:
   Expire: 86400
 
 AdminSettings:
-  EncryptionKey: "CHANGE-ME-TO-A-LONG-RANDOM-SECRET"
+  EncryptionKey: "" # Set a private random value before saving secrets in the admin UI.
 
 # Optional first-boot overrides for the providers enabled in Features.Default.
 # If the embedded defaults already match your environment, you can remove these
@@ -48,9 +49,14 @@ AdminSettings:
 Meili:
   Host: 127.0.0.1:7700
   Index: paopao-data
-  ApiKey: paopao-meilisearch
+  ApiKey: "" # Set the Meilisearch API key for this deployment.
   Secure: false
 
+# ObjectStorage:
+#   legacy_url_bases: [] # Exact owned historical HTTP(S) storage URL bases, ending in /
+# AliOSS:
+#   media_base_url: "" # Optional site HTTPS origin for private bucket public media
+#   download_endpoint: "" # HTTPS public-region OSS endpoint for signed browser reads
 LocalOSS:
   SavePath: custom/data/paopao-ce/oss
   Secure: false
@@ -61,7 +67,23 @@ Audit:
   Enabled: true                   # 是否开启内容审核，开启后普通用户新帖需审核通过后公开
   DeadlineHours: 48               # Time allowed for each assigned review
   AssignmentIntervalSeconds: 60   # Assignment and timeout scan interval
+ai_moderation:
+  enabled: false                 # Global mode also replaces human reviewers.
+  conversations: true            # Scoped review for posts, comments and replies. Keep enabled=false for human fallback.
+  # Use an OpenAI-compatible endpoint and model IDs for your chosen provider.
+  discussion_models: []          # Short posts, comments and replies. Empty lists use models.
+  publication_models: []         # Articles and projects.
+  paper_models: []               # Research papers.
+  publications: queue            # queue = hold, auto = require model, legacy = pre-Starisle policy.
+  api_url: https://api.openai.com/v1/chat/completions
+  api_key: ""                    # Set locally or use the environment variable below.
+  api_key_env: WEBSITECORE_AI_MODERATION_KEY
+  api_key_file: ""              # e.g. custom/ai-moderation.secret
+  models: [gpt-5.4-mini]          # Each listed model must support image inputs.
+ops_sql:
+  dsn: ""                        # Separate PostgreSQL login limited to application tables.
 Operator:
+  IdentityOwnerID: 0              # 非零时只有指定用户 ID 能管理权限组、成员授权和身份标。0 沿用原权限规则
   Username: kiana                 # 运维账号名
   Password: ""                    # 运维账号密码(6-16位)，账号不存在时创建；已存在且与配置不一致时重置
 
@@ -87,7 +109,7 @@ account_verify:
     client_secret: ""
     sender: ""
 
-# 阿里云短信验证码：启用 Sms 功能，并将 account_verify.mode 设为 phone。
+# 阿里云短信验证码：配置以下四项；普通账号使用手机号验证时设 account_verify.mode 为 phone。
 # 也可在管理后台配置；模板须已审核，验证码变量固定为 ${code}。
 SmsAliyun:
   AccessKeyID: ""
@@ -101,3 +123,50 @@ uploads:
   course_resource_max_bytes: 2147483648
   video_input_max_bytes: 31457280
   credential_ttl_seconds: 3600
+
+# Alibaba Cloud CAPTCHA 2.0 for posts, comments and replies (opt-in).
+write_captcha:
+  provider: "off" # set to aliyun to enable
+  region: cn
+  prefix: ""
+  post_scene_id: ""
+  comment_scene_id: ""
+  sms_scene_id: "" # required when phone verification and write_captcha are enabled
+  login_scene_id: "" # separate scene; empty keeps the old login behavior
+  register_scene_id: "" # separate scene; empty keeps the old registration behavior
+  traffic_scene_id: "" # separate scene; required when the threshold is positive
+  traffic_requests_per_minute: 0 # 0 disables high-traffic challenges
+  access_key_id: ""
+  access_key_secret: ""
+  ekey: "" # optional Base64 scene key; set for Alibaba V3 encrypted mode
+  security_token: "" # only for temporary STS credentials
+  allow_test_result: false # isolated debug tests only
+
+# Optional account login security. Set the full browser origin with no trailing slash.
+account_security:
+  passkey_origin: "" # e.g. https://forum.example.com
+  passkey_rp_id: "" # e.g. forum.example.com
+  totp_encryption_key: "" # openssl rand -base64 32; keep a secure backup
+
+github_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: "" # https://forum.example.com/v1/auth/github/callback
+  client_secret_file: "" # filesystem path, e.g. custom/github-oauth.secret
+
+codeberg_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: "" # https://forum.example.com/v1/auth/codeberg/callback
+  client_secret_file: "" # filesystem path, e.g. custom/codeberg-oauth.secret
+
+irc_login:
+  enabled: false
+  nickname: "" # bot nickname on Libera.Chat
+  account: "" # registered Libera.Chat SASL account
+  password_file: "" # e.g. custom/irc-bot.secret
+  realname: "" # bot name and operator contact on Libera.Chat
+
+github_network:
+  dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53'] # explicit TCP DNS after system DNS fails
+  public_proxies: ['https://gh-proxy.org'] # only public GitHub GET/HEAD requests; use [] to disable

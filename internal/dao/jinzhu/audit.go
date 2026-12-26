@@ -5,6 +5,7 @@
 package jinzhu
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -52,6 +53,12 @@ func (s *auditSrv) GetUsersByAdminQuery(keyword string, registeredFrom, register
 	}
 	err = db.Order("id ASC").Find(&res).Error
 	return
+}
+
+func (s *auditSrv) ListRegisteredUserPhones(ctx context.Context) ([]string, error) {
+	var phones []string
+	err := s.db.WithContext(ctx).Model(&dbr.User{}).Where("phone <> ?", "").Order("id ASC").Pluck("phone", &phones).Error
+	return phones, err
 }
 
 // SoftDeleteUser 用户管理: 软删除用户(标记is_del=1, 数据保留可恢复)
@@ -151,6 +158,23 @@ func (s *auditSrv) ListAuditNicknames(actor *ms.User, offset, limit int) (res []
 }
 
 // ListAuditAvatars returns pending profiles in the actor's assignment scope.
+func (s *auditSrv) ListAuditProfiles(actor *ms.User, offset, limit int) (res []*ms.User, total int64, err error) {
+	actor, err = freshReviewActor(s.db, actor)
+	if err != nil {
+		return
+	}
+	db := s.db.Model(&dbr.User{}).Where("is_del = ? AND pending_about <> ''", 0)
+	db = db.Where("id IN (?)", reviewTaskScope(s.db.Model(&ms.ReviewTask{}), actor).Select("target_id").Where("kind = ?", ms.ReviewAbout))
+	if err = db.Count(&total).Error; err != nil {
+		return
+	}
+	if offset >= 0 && limit > 0 {
+		db = db.Offset(offset).Limit(limit)
+	}
+	err = db.Order("id DESC").Find(&res).Error
+	return
+}
+
 func (s *auditSrv) ListAuditAvatars(actor *ms.User, offset, limit int) (res []*ms.User, total int64, err error) {
 	actor, err = freshReviewActor(s.db, actor)
 	if err != nil {

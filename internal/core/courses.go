@@ -21,7 +21,7 @@ type CourseService interface {
 	GetCourseByID(id int64) (*ms.Course, error)
 	GetCourseGroupByID(id int64) (*ms.CourseGroup, error)
 	GetCourseLessons(courseID int64) ([]*ms.CourseLesson, error)
-	GetCourseLessonAttachment(id int64) (*ms.Attachment, error)
+	GetCourseLessonAttachment(id int64) (upload *ms.Attachment, displayName string, err error)
 	// ListCourseGroups 全量分组(按sort/id排序, 各组附带课程数)
 	ListCourseGroups() ([]*ms.CourseGroupFormated, error)
 	// ListCourses 课程列表: groupId>0按分组过滤; keyword非空按标题/简介模糊匹配(课程页独立搜索)

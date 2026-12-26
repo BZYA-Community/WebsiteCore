@@ -5,18 +5,20 @@
 package web
 
 import (
+	"errors"
 	"path"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/moderation"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/pkg/utils"
@@ -32,36 +34,37 @@ const courseVideoPrefix = "attachment/course/"
 const courseVideoSignExpireSec = 3600
 
 type courseLooseSrv struct {
-	api.UnimplementedCourseLooseServant
 	*base.DaoServant
 
 	oss core.ObjectStorageService
 }
 
 type coursePrivSrv struct {
-	api.UnimplementedCoursePrivServant
 	*base.DaoServant
 
 	oss core.ObjectStorageService
 }
 
 type courseAdminSrv struct {
-	api.UnimplementedCourseAdminServant
 	*base.DaoServant
 
 	oss core.ObjectStorageService
 }
 
 func (s *courseLooseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{func(c *gin.Context) {
+		// The catalog now includes account-specific bookmarks and progress.
+		c.Header("Cache-Control", "private, no-store")
+		c.Next()
+	}, chain.JwtLoose()}
 }
 
 func (s *coursePrivSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *courseAdminSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 // ===== 公开读取 =====
@@ -87,6 +90,19 @@ func (s *courseLooseSrv) CourseList(req *web.CourseListReq) (*web.CourseListResp
 	if err != nil {
 		return nil, web.ErrGetCourseListFailed
 	}
+	if len(formated) > 0 {
+		ids := make([]int64, len(formated))
+		for i, c := range formated {
+			ids[i] = c.ID
+		}
+		library, err := s.Ds.CourseLibrary(req.User, ids)
+		if err != nil {
+			return nil, reviewError(err)
+		}
+		for _, c := range formated {
+			c.Shelf = library[c.ID]
+		}
+	}
 	return (*web.CourseListResp)(joint.PageRespFrom(formated, req.Page, req.PageSize, total)), nil
 }
 
@@ -98,6 +114,13 @@ func (s *courseLooseSrv) CourseDetail(req *web.CourseDetailReq) (*web.CourseDeta
 	formated, err := s.formatCourses([]*ms.Course{course})
 	if err != nil || len(formated) == 0 {
 		return nil, web.ErrCourseNotExist
+	}
+	if req.User != nil && req.User.Model != nil && req.User.ID > 0 && req.User.HasPermission(authz.CourseCatalog) {
+		shelf, err := s.Ds.CourseLibrary(req.User, []int64{req.ID})
+		if err != nil {
+			return nil, reviewError(err)
+		}
+		formated[0].Shelf = shelf[req.ID]
 	}
 	return &web.CourseDetailResp{Course: formated[0]}, nil
 }
@@ -163,6 +186,8 @@ func (s *courseLooseSrv) CourseComments(req *web.CourseCommentsReq) (*web.Course
 	}
 	contentsMap := make(map[int64][]*ms.CourseCommentContent, len(commentIds))
 	if contents, err := s.Ds.GetCourseCommentContentsByIDs(commentIds); err == nil {
+		// 存库是对象键, 返回前展开 (#227); 文字段落不受影响
+		dbr.FormatCourseCommentContents(contents)
 		for _, content := range contents {
 			contentsMap[content.CommentID] = append(contentsMap[content.CommentID], content)
 		}
@@ -208,7 +233,7 @@ func (s *courseLooseSrv) CourseVideo(req *web.CourseVideoReq) (*web.CourseVideoR
 		return nil, web.ErrCourseNotExist
 	}
 	objectKey := s.oss.ObjectKey(course.VideoURL)
-	if objectKey == "" || !strings.HasPrefix(objectKey, courseVideoPrefix) {
+	if objectKey == "" || !strings.HasPrefix(objectKey, courseVideoPrefix) || strings.HasPrefix(objectKey, courseVideoPrefix+"staging/") {
 		return nil, web.ErrCourseVideoInvalid
 	}
 	signedURL, err := s.oss.SignURL(objectKey, courseVideoSignExpireSec)
@@ -234,6 +259,9 @@ func (s *courseLooseSrv) CoursePlay(req *web.CoursePlayReq) (*web.CoursePlayResp
 // ===== 评论(登录用户, 审核口径同帖子评论) =====
 
 func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*web.CreateCourseCommentResp, error) {
+	if err := validateContentBlocks(req.Contents); err != nil {
+		return nil, err
+	}
 	course, err := s.Ds.GetCourseByID(req.CourseID)
 	if err != nil || course.Model == nil || course.ID <= 0 {
 		return nil, web.ErrCourseNotExist
@@ -249,9 +277,6 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 	if !user.HasPermission("course.view") || !user.HasPermission("comment.create") {
 		return nil, web.ErrNoPermission
 	}
-	if err := persistMediaContents(s.oss, req.Contents); err != nil {
-		return nil, web.ErrCreateCourseCommentFailed
-	}
 	// Course questions are always reviewed, including teacher/operator submissions.
 	comment := &ms.CourseComment{
 		CourseID:    course.ID,
@@ -260,14 +285,15 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 		IPLoc:       utils.GetIPLoc(req.ClientIP),
 		AuditStatus: ms.PostAuditPending,
 	}
-	questionContents := make([]*ms.CourseCommentContent, 0, len(req.Contents))
-	for _, item := range req.Contents {
-		// 检查附件是否是本站资源
-		if item.Type == ms.ContentTypeImage || item.Type == ms.ContentTypeVideo || item.Type == ms.ContentTypeAttachment {
-			if err := s.Ds.CheckAttachment(item.Content); err != nil {
-				continue
-			}
-		}
+	validContents, err := checkedDiscussionContents(s.Ds, req.Contents)
+	if err != nil {
+		return nil, err
+	}
+	if err := persistMediaContents(s.oss, validContents); err != nil {
+		return nil, web.ErrFileUploadFailed
+	}
+	questionContents := make([]*ms.CourseCommentContent, 0, len(validContents))
+	for _, item := range validContents {
 		questionContents = append(questionContents, &ms.CourseCommentContent{
 			UserID:  req.Uid,
 			Content: item.Content,
@@ -277,6 +303,9 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 	}
 	comment, err = s.Ds.CreateCourseQuestionWithContents(comment, questionContents)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreateCourseQuestionWithContents err: %s", err)
 		return nil, web.ErrCreateCourseCommentFailed
 	}
@@ -284,6 +313,9 @@ func (s *coursePrivSrv) CreateCourseComment(req *web.CreateCourseCommentReq) (*w
 }
 
 func (s *coursePrivSrv) CreateCourseCommentReply(req *web.CreateCourseCommentReplyReq) (*web.CreateCourseCommentReplyResp, error) {
+	if err := requireVisibleText(req.Content); err != nil {
+		return nil, err
+	}
 	comment, err := s.Ds.GetCourseCommentByID(req.CommentID)
 	if err != nil || comment.Model == nil || comment.ID <= 0 {
 		return nil, web.ErrGetCourseCommentsFailed
@@ -321,6 +353,9 @@ func (s *coursePrivSrv) CreateCourseCommentReply(req *web.CreateCourseCommentRep
 	}
 	reply, err = s.Ds.CreateCourseCommentReply(reply)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreateCourseCommentReply err: %s", err)
 		return nil, web.ErrCreateCourseCommentFailed
 	}
@@ -384,7 +419,10 @@ func (s *courseAdminSrv) CreateCourseGroup(req *web.CourseGroupReq) (*web.Course
 		return nil, web.ErrNoPermission
 	}
 	name := strings.TrimSpace(req.Name)
-	if name == "" || utf8.RuneCountInString(name) > 64 {
+	if err := requireVisibleName(name); err != nil {
+		return nil, err
+	}
+	if utf8.RuneCountInString(name) > 64 {
 		return nil, xerror.InvalidParams.WithDetails("分组名称为1~64字")
 	}
 	group, err := s.Ds.CreateCourseGroup(req.User, &ms.CourseGroup{
@@ -404,7 +442,10 @@ func (s *courseAdminSrv) UpdateCourseGroup(req *web.UpdateCourseGroupReq) error 
 		return web.ErrNoPermission
 	}
 	name := strings.TrimSpace(req.Name)
-	if name == "" || utf8.RuneCountInString(name) > 64 {
+	if err := requireVisibleName(name); err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(name) > 64 {
 		return xerror.InvalidParams.WithDetails("分组名称为1~64字")
 	}
 	if _, err := s.Ds.GetCourseGroupByID(req.ID); err != nil {
@@ -482,7 +523,13 @@ func (s *courseAdminSrv) UpdateCourse(req *web.UpdateCourseReq) error {
 // buildCourse only edits catalog metadata. Resources belong to verified lessons.
 func (s *courseAdminSrv) buildCourse(groupID, teacherID int64, title, intro, teacherIntro, cover string, exist *ms.Course) (*ms.Course, error) {
 	title = strings.TrimSpace(title)
-	if title == "" || utf8.RuneCountInString(title) > 128 {
+	if err := requireVisibleName(title); err != nil {
+		return nil, err
+	}
+	if err := validateTextFormatting(intro, teacherIntro); err != nil {
+		return nil, err
+	}
+	if utf8.RuneCountInString(title) > 128 {
 		return nil, xerror.InvalidParams.WithDetails("课程标题为1~128字")
 	}
 	if utf8.RuneCountInString(intro) > 2000 || utf8.RuneCountInString(teacherIntro) > 2000 {
@@ -506,7 +553,7 @@ func (s *courseAdminSrv) buildCourse(groupID, teacherID int64, title, intro, tea
 		if exists, err := s.oss.IsObjectExist(key); err != nil || !exists {
 			return nil, web.ErrFileUploadFailed
 		}
-		cover = s.oss.ObjectURL(key)
+		cover = key // 存对象键 (#227); 读取时由 dbr.ObjectURL 展开
 	}
 	course := &ms.Course{
 		GroupID:      groupID,
@@ -537,21 +584,21 @@ func (s *courseAdminSrv) DeleteCourse(req *web.DeleteCourseReq) error {
 	return nil
 }
 
-func newCourseLooseSrv(s *base.DaoServant, oss core.ObjectStorageService) api.CourseLoose {
+func newCourseLooseSrv(s *base.DaoServant, oss core.ObjectStorageService) *courseLooseSrv {
 	return &courseLooseSrv{
 		DaoServant: s,
 		oss:        oss,
 	}
 }
 
-func newCoursePrivSrv(s *base.DaoServant, oss core.ObjectStorageService) api.CoursePriv {
+func newCoursePrivSrv(s *base.DaoServant, oss core.ObjectStorageService) *coursePrivSrv {
 	return &coursePrivSrv{
 		DaoServant: s,
 		oss:        oss,
 	}
 }
 
-func newCourseAdminSrv(s *base.DaoServant, oss core.ObjectStorageService) api.CourseAdmin {
+func newCourseAdminSrv(s *base.DaoServant, oss core.ObjectStorageService) *courseAdminSrv {
 	return &courseAdminSrv{
 		DaoServant: s,
 		oss:        oss,

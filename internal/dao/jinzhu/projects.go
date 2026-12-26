@@ -80,7 +80,8 @@ func (s *projectSrv) ListProjects(viewer *ms.User, keyword, tag string, followed
 	db := projectVisibleScope(s.db, viewer)
 	db, order := projectFollowedScope(db, viewer, followed)
 	if keyword = strings.TrimSpace(keyword); keyword != "" {
-		db = db.Where("LOWER(project.title) LIKE LOWER(?)", "%"+keyword+"%")
+		pattern := "%" + keyword + "%"
+		db = db.Where("LOWER(project.title) LIKE LOWER(?) OR LOWER(project.url) LIKE LOWER(?)", pattern, pattern)
 	}
 	if tag = strings.TrimSpace(tag); tag != "" {
 		db = db.Where("EXISTS (SELECT 1 FROM "+projectTablePrefix()+"project_tag pt WHERE pt.project_id = project.id AND pt.is_del = 0 AND pt.name = ?)", tag)
@@ -90,7 +91,7 @@ func (s *projectSrv) ListProjects(viewer *ms.User, keyword, tag string, followed
 		return nil, 0, err
 	}
 	var projects []*dbr.Project
-	if err := db.Select("project.*").Order(order).Offset(offset).Limit(limit).Find(&projects).Error; err != nil {
+	if err := db.Select("project.*, post.audit_status").Order(order).Offset(offset).Limit(limit).Find(&projects).Error; err != nil {
 		return nil, 0, err
 	}
 	viewerID := int64(0)
@@ -103,7 +104,7 @@ func (s *projectSrv) ListProjects(viewer *ms.User, keyword, tag string, followed
 
 func (s *projectSrv) GetProject(viewer *ms.User, id int64) (*ms.ProjectFormated, error) {
 	var project dbr.Project
-	if err := projectVisibleScope(s.db, viewer).Select("project.*").Where("project.id = ?", id).First(&project).Error; err != nil {
+	if err := projectVisibleScope(s.db, viewer).Select("project.*, post.audit_status").Where("project.id = ?", id).First(&project).Error; err != nil {
 		return nil, err
 	}
 	viewerID := int64(0)
@@ -127,7 +128,9 @@ func (s *projectSrv) GetAuditProjects(actor *ms.User, postIDs []int64) (map[int6
 		return nil, err
 	}
 	var projects []*dbr.Project
-	if err := projectAuditScope(s.db, actor).Where("project.post_id IN ?", postIDs).Find(&projects).Error; err != nil {
+	if err := projectAuditScope(s.db, actor).
+		Select("project.*, (SELECT audit_status FROM "+projectTablePrefix()+"post WHERE id = project.post_id) AS audit_status").
+		Where("project.post_id IN ?", postIDs).Find(&projects).Error; err != nil {
 		return nil, err
 	}
 	items, err := s.formatProjects(projects, actor.ID)
@@ -187,6 +190,7 @@ func (s *projectSrv) formatProjects(projects []*dbr.Project, viewerID int64) ([]
 	result := make([]*ms.ProjectFormated, 0, len(projects))
 	for _, project := range projects {
 		item := &ms.ProjectFormated{
+			Subject: project.Subject, Kind: project.Kind, AuditStatus: project.AuditStatus,
 			ID: project.ID, CreatorID: project.CreatorID, Creator: userMap[project.CreatorID], PostID: project.PostID,
 			Title: project.Title, Intro: project.Intro, URL: project.URL, Images: []string{}, Tags: []string{},
 			Members: []*ms.ProjectMemberFormated{}, FollowCount: project.FollowCount, Followed: followed[project.ID], CreatedOn: project.CreatedOn,
@@ -196,7 +200,8 @@ func (s *projectSrv) formatProjects(projects []*dbr.Project, viewerID int64) ([]
 		}
 		for _, image := range images {
 			if image.ProjectID == project.ID {
-				item.Images = append(item.Images, image.URL)
+				// 项目图片可以是外链, 也可以本站对象键; 读取时展开 (#227)
+				item.Images = append(item.Images, dbr.ObjectURL(image.URL))
 			}
 		}
 		for _, tag := range tags {
@@ -227,6 +232,17 @@ func (s *projectSrv) CreateProject(actor *ms.User, input *core.ProjectCreateInpu
 		if err != nil {
 			return err
 		}
+		if !user.HasPermission(authz.ContentUpload) || input.Project.CreatorID != user.ID || input.Post.UserID != user.ID {
+			return authz.ErrDenied
+		}
+		if err := checkSubject(tx, input.Project.Subject); err != nil {
+			return err
+		}
+		if input.Project.Kind == "" {
+			input.Project.Kind = "project"
+		} else if !core.ValidWorkContent(input.Project.Kind, input.Project.URL, input.Project.Intro) {
+			return authz.ErrInvalid
+		}
 		if err := input.Project.Create(tx); err != nil {
 			return err
 		}
@@ -242,11 +258,11 @@ func (s *projectSrv) CreateProject(actor *ms.User, input *core.ProjectCreateInpu
 				return err
 			}
 		}
-		if err := tx.Create(&dbr.ProjectMember{ProjectID: input.Project.ID, UserID: actor.ID, Role: "owner"}).Error; err != nil {
+		if err := createProjectTeam(tx, user, input); err != nil {
 			return err
 		}
 		input.Post.AuditStatus = ms.PostAuditApproved
-		if reviewRequired(user) {
+		if conf.PublicationAIRequired() || reviewRequired(user) {
 			input.Post.AuditStatus = ms.PostAuditPending
 		}
 		input.Post.LatestRepliedOn = time.Now().Unix()
@@ -270,17 +286,18 @@ func (s *projectSrv) CreateProject(actor *ms.User, input *core.ProjectCreateInpu
 				return err
 			}
 		}
-		if err := enqueueReviewTx(tx, ms.ReviewPost, input.Post.ID, conf.ReviewDeadline()); err != nil {
+		input.Project.PostID = input.Post.ID
+		input.Project.AuditStatus = input.Post.AuditStatus
+		if err := tx.Model(input.Project).Update("post_id", input.Post.ID).Error; err != nil {
 			return err
 		}
-		input.Project.PostID = input.Post.ID
-		return tx.Model(input.Project).Update("post_id", input.Post.ID).Error
+		return enqueueReviewTx(tx, ms.ReviewPost, input.Post.ID, conf.ReviewDeadline())
 	})
 	return input.Project, input.Post, err
 }
 
 func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInput) (*ms.ProjectFormated, error) {
-	if actor == nil || input == nil || input.Project == nil || input.Project.Model == nil || input.Project.ID <= 0 || len(input.Images) < 1 || len(input.Images) > 6 {
+	if actor == nil || input == nil || input.Project == nil || input.Project.Model == nil || input.Project.ID <= 0 || len(input.Images) > 6 {
 		return nil, authz.ErrInvalid
 	}
 	var result *ms.ProjectFormated
@@ -310,13 +327,35 @@ func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInpu
 		if project.CreatorID != user.ID {
 			return authz.ErrDenied
 		}
+		if input.Project.Kind != "" && input.Project.Kind != project.Kind {
+			return authz.ErrInvalid
+		}
+		// A client omitting kind must not downgrade a paper to the legacy URL rules.
+		// Preserve the old editor only for existing non-repository project links.
+		if (project.Kind == "paper" || input.Project.Kind != "" || project.URL == "") && !core.ValidWorkContent(project.Kind, input.Project.URL, input.Project.Intro) {
+			return authz.ErrInvalid
+		}
+		if _, isRepository := core.ParseProjectRepository(project.URL); isRepository && project.Kind != "paper" {
+			if _, valid := core.ParseProjectRepository(input.Project.URL); !valid {
+				return authz.ErrInvalid
+			}
+		}
 		if input.PersistMedia != nil {
 			if err := input.PersistMedia(); err != nil {
 				return err
 			}
 		}
+		if input.Subject != nil {
+			if *input.Subject != project.Subject {
+				if err := checkSubject(tx, *input.Subject); err != nil {
+					return err
+				}
+			}
+			project.Subject = *input.Subject
+		}
 		if err := tx.Model(&project).Updates(map[string]any{
-			"title": input.Project.Title, "intro": input.Project.Intro, "url": input.Project.URL,
+			"subject": project.Subject,
+			"title":   input.Project.Title, "intro": input.Project.Intro, "url": input.Project.URL,
 		}).Error; err != nil {
 			return err
 		}
@@ -351,14 +390,16 @@ func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInpu
 		}
 		preview := []*ms.PostContent{
 			{PostID: post.ID, UserID: post.UserID, Content: project.Title, Type: ms.ContentTypeTitle, Sort: 100},
-			{PostID: post.ID, UserID: post.UserID, Content: input.Images[0].URL, Type: ms.ContentTypeImage, Sort: 101},
+		}
+		if len(input.Images) > 0 {
+			preview = append(preview, &ms.PostContent{PostID: post.ID, UserID: post.UserID, Content: input.Images[0].URL, Type: ms.ContentTypeImage, Sort: 101})
 		}
 		for _, item := range preview {
 			if _, err := item.Create(tx); err != nil {
 				return err
 			}
 		}
-		if reviewRequired(user) && post.Visibility != ms.PostVisitPrivate {
+		if (conf.PublicationAIRequired() || reviewRequired(user)) && post.Visibility != ms.PostVisitPrivate {
 			if post.AuditStatus == ms.PostAuditApproved {
 				if err := deleteTags(tx, reviewTags(post.Tags)); err != nil {
 					return err
@@ -378,6 +419,7 @@ func (s *projectSrv) UpdateProject(actor *ms.User, input *core.ProjectUpdateInpu
 			return err
 		}
 		updatedPost = &post
+		project.AuditStatus = post.AuditStatus
 		// Use stored members/follows, without adding a post.view requirement to editing.
 		items, err := (&projectSrv{db: tx}).formatProjects([]*dbr.Project{&project}, user.ID)
 		if err != nil {

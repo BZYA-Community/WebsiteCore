@@ -49,6 +49,8 @@ type ColumnSubmitReq struct {
 	BaseInfo           `json:"-" binding:"-"`
 	ID                 int64              `json:"id"`
 	ExpectedSubmission int64              `json:"expected_submission"`
+	Category           string             `json:"category" binding:"omitempty,max=16"`
+	Tags               []string           `json:"tags" binding:"max=8"`
 	RecreatedFromID    int64              `json:"recreated_from_id"`
 	Kind               string             `json:"kind" binding:"required"`
 	Title              string             `json:"title" binding:"required"`

@@ -11,6 +11,8 @@ assert.equal(hasPermission({ permissions: ['post.view', 'post.create'] }, 'post.
 assert.equal(hasAnyPermission({ permissions: ['identity.manage'] }, ['user.manage', 'identity.manage']), true);
 assert.equal(hasAnyPermission({ permissions: ['post.view'] }, ['user.manage', 'identity.manage']), false);
 assert.equal(hasPermission({ is_operator: true }, 'identity.manage'), true);
+assert.equal(hasPermission({ is_operator: true, permissions: ['site.manage'] }, 'identity.manage'), false);
+assert.equal(hasPermission({ is_operator: false, permissions: ['identity.manage'] }, 'identity.manage'), true);
 assert.deepEqual(['guest', 'member', 'admin', 'instructor'].map((key) => ({ key })).filter(isAssignableIdentityGroup).map(({ key }) => key), ['admin', 'instructor']);
 
 // Exercise the actual Pinia store with controllable API promises; no browser or server is needed.

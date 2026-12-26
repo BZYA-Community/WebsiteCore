@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta name="starisle-source" content="local" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta
+      name="description"
+      content="星屿 Starisle，面向全球少年的 AI 社区。学习课程，结识伙伴，分享项目、论文和文章。"
+    />
+    <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48 64x64" href="./favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <title>星屿 · Starisle</title>
+    <link rel="stylesheet" href="./dist/app.css" />
+    <style>
+      body {
+        margin: 0;
+      }
+      .boot {
+        height: 100dvh;
+        display: grid;
+        place-items: center;
+      }
+      .boot i {
+        display: block;
+        width: 120px;
+        height: 3px;
+        background: linear-gradient(90deg, #f2d0a6 32%, #2e4966 50%, #f2d0a6 68%) 0 0/300% 100%;
+        animation: move 1s linear infinite;
+      }
+      @keyframes move {
+        to {
+          background-position: 150% 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot i {
+          animation: none;
+        }
+      }
+    </style>
+    <script src="./dist/app.js" defer></script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="boot" role="status" aria-label="加载中"><i></i></div>
+    </div>
+    <noscript>请启用 JavaScript 以打开星屿。</noscript>
+  </body>
+</html>

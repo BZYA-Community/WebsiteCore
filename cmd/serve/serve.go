@@ -72,7 +72,9 @@ func ensureGhostAvatar() {
 		logrus.Errorf("generate ghost avatar failure by err: %v", err)
 		return
 	}
-	ms.GhostUserFormated.Avatar = url
+	// avatar.Generate 返回对象键 (#227); GhostUserFormated 已是「已格式化」结构,
+	// 没有 Format() 步骤可展开, 因此这里直接展开为可访问地址。
+	ms.GhostUserFormated.Avatar = dbr.ObjectURL(url)
 }
 
 // ensureOperatorAccount 幂等确保配置的运维账号可用:
@@ -211,7 +213,11 @@ func serveRun(_cmd *cobra.Command, _args []string) {
 	sitesetting.Bootstrap(_cmd.Context(), conf.MustGormDB())
 	ensureGhostAvatar()
 	ensureOperatorAccount()
-	ss := service.MustInitService()
+	ss, err := service.InitService()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	if len(ss) < 1 {
 		fmt.Fprintln(color.Output, "no service need start so just exit")
 		return

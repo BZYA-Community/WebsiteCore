@@ -108,12 +108,10 @@ func TestCourseCoverPublicationPrecedesCatalogWrite(t *testing.T) {
 			if original != nil && (original.Cover != oldCover || original.Title != "Original") {
 				t.Fatal("mutated the original course before saving")
 			}
-			wantCover := ""
-			if tc.wantKey != "" {
-				wantCover = storage.ObjectURL(tc.wantKey)
-			}
-			if !tc.wantError && (ds.course == nil || ds.course.Cover != wantCover) {
-				t.Fatalf("wrong public cover URL: %+v", ds.course)
+			// #227: the catalog stores the object key, not a full OSS URL.
+			// Expansion happens on read (dbr.ObjectURL), covered by objecturl_test.go.
+			if !tc.wantError && (ds.course == nil || ds.course.Cover != tc.wantKey) {
+				t.Fatalf("wrong stored cover key: %+v", ds.course)
 			}
 			if len(storage.deleted) != 0 {
 				t.Fatalf("deleted a shared cover: %v", storage.deleted)
@@ -159,5 +157,64 @@ func TestLessonUpdatePreservesOmittedAttachmentArray(t *testing.T) {
 	req.Attachments = []model.CourseLessonAttachmentInput{}
 	if _, err := s.UpdateCourseLesson(req); err != nil || data.lesson.Attachments == nil || len(data.lesson.Attachments) != 0 {
 		t.Fatalf("explicit clear lost: %+v,%v", data.lesson, err)
+	}
+}
+
+type namedCourseAttachmentData struct {
+	core.DataService
+}
+
+func (*namedCourseAttachmentData) GetCourseLessonAttachment(int64) (*ms.Attachment, string, error) {
+	return &ms.Attachment{Name: "original.pdf", Content: courseVideoPrefix + "resources/object.pdf"}, "第一课 + 讲义", nil
+}
+
+type namedCourseAttachmentStorage struct {
+	core.ObjectStorageService
+	key, filename string
+}
+
+func (*namedCourseAttachmentStorage) ObjectKey(key string) string { return key }
+
+func (s *namedCourseAttachmentStorage) SignURL(key string, _ int64) (string, error) {
+	s.key = key
+	return "https://storage.example.test/inline", nil
+}
+
+func (s *namedCourseAttachmentStorage) SignDownloadURL(key string, _ int64, filename string) (string, error) {
+	s.key, s.filename = key, filename
+	return "https://storage.example.test/download", nil
+}
+
+func TestCourseAttachmentDownloadUsesLessonLabel(t *testing.T) {
+	storage := &namedCourseAttachmentStorage{}
+	s := &courseLooseSrv{DaoServant: &base.DaoServant{Ds: &namedCourseAttachmentData{}}, oss: storage}
+	req := &model.CourseAttachmentReq{BaseInfo: model.BaseInfo{User: permissionUser(1, authz.CourseView)}, ID: 1}
+	if response, err := s.CourseAttachment(req); err != nil || response.SignedURL != "https://storage.example.test/inline" || storage.filename != "" {
+		t.Fatalf("inline attachment: %+v, %v, filename=%q", response, err, storage.filename)
+	}
+	req.Download = true
+	response, err := s.CourseAttachment(req)
+	if err != nil || response.SignedURL != "https://storage.example.test/download" || storage.filename != "第一课 + 讲义.pdf" || storage.key != courseVideoPrefix+"resources/object.pdf" {
+		t.Fatalf("named attachment: %+v, %v, key=%q filename=%q", response, err, storage.key, storage.filename)
+	}
+	req.User = nil
+	storage.filename = ""
+	if _, err := s.CourseAttachment(req); err != model.ErrNoPermission || storage.filename != "" {
+		t.Fatalf("anonymous download: %v, filename=%q", err, storage.filename)
+	}
+}
+
+func TestCourseDownloadFilename(t *testing.T) {
+	tests := []struct{ label, original, want string }{
+		{"资料", "source.pdf", "资料.pdf"},
+		{"Notes.PDF", "source.pdf", "Notes.PDF"},
+		{"chapter.v2", "source.pdf", "chapter.v2.pdf"},
+		{"a/坏\r\n名.exe", "source.pdf", "a_坏名.exe.pdf"},
+		{"..", "source.pdf", "source.pdf"},
+	}
+	for _, tc := range tests {
+		if got := courseDownloadFilename(tc.label, tc.original, "resources/object.pdf"); got != tc.want {
+			t.Errorf("label %q: got %q, want %q", tc.label, got, tc.want)
+		}
 	}
 }

@@ -1,0 +1,21 @@
+/* V2 has no consistent dismiss event across challenge types. Make retry/cancel
+   available even when the provider closes its own panel without notifying us. */
+.write-captcha-cancel {
+  position: fixed;
+  z-index: 2147483647;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  color: #fff;
+  background: #20242c;
+  font: inherit;
+  cursor: pointer;
+}
+
+.write-captcha-cancel:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}

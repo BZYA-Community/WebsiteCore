@@ -10,11 +10,12 @@ import (
 	"strings"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
+	"github.com/BZYA-Community/WebsiteCore/internal/textcontent"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -24,19 +25,19 @@ import (
 )
 
 type auditSrv struct {
-	api.UnimplementedAuditServant
 	*base.DaoServant
 	oss core.ObjectStorageService
 }
 
 func (s *auditSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 // ListAuditPosts 审核队列
 func (s *auditSrv) ListAuditPosts(req *web.AdminAuditPostsReq) (*web.AdminAuditPostsResp, error) {
 	limit, offset := req.PageSize, (req.Page-1)*req.PageSize
-	posts, total, err := s.Ds.ListAuditPosts(&ms.User{Model: &ms.Model{ID: req.Uid}}, req.Status, offset, limit)
+	actor := &ms.User{Model: &ms.Model{ID: req.Uid}}
+	posts, total, err := s.Ds.ListAuditPosts(actor, req.Status, offset, limit)
 	if err != nil {
 		logrus.Errorf("Ds.ListAuditPosts err: %s", err)
 		return nil, web.ErrGetPostsFailed
@@ -44,13 +45,13 @@ func (s *auditSrv) ListAuditPosts(req *web.AdminAuditPostsReq) (*web.AdminAuditP
 	// Capture revisions before reading mutable content. If an edit races the
 	// following reads, the decision carries an old revision and is rejected,
 	// rather than pairing an old project body with its new approvable task.
-	tasks := make(map[int64]*ms.ReviewTask, len(posts))
-	for _, post := range posts {
-		task, err := s.Ds.ReviewTaskForTarget(&ms.User{Model: &ms.Model{ID: req.Uid}}, ms.ReviewPost, post.ID)
-		if err != nil {
-			return nil, reviewError(err)
-		}
-		tasks[post.ID] = task
+	targets := make([]core.ReviewTarget, len(posts))
+	for i, post := range posts {
+		targets[i] = core.ReviewTarget{Kind: ms.ReviewPost, ID: post.ID}
+	}
+	tasks, err := s.Ds.ReviewTasksForTargets(actor, targets)
+	if err != nil {
+		return nil, reviewError(err)
 	}
 	formated, err := s.Ds.MergePosts(posts)
 	if err != nil {
@@ -61,13 +62,13 @@ func (s *auditSrv) ListAuditPosts(req *web.AdminAuditPostsReq) (*web.AdminAuditP
 	for _, post := range formated {
 		postIDs = append(postIDs, post.ID)
 	}
-	projects, err := s.Ds.GetAuditProjects(&ms.User{Model: &ms.Model{ID: req.Uid}}, postIDs)
+	projects, err := s.Ds.GetAuditProjects(actor, postIDs)
 	if err != nil {
 		logrus.Errorf("Ds.GetAuditProjects err: %s", err)
 		return nil, web.ErrGetProjectsFailed
 	}
 	for _, post := range formated {
-		post.ReviewTask = tasks[post.ID]
+		post.ReviewTask = tasks[core.ReviewTarget{Kind: ms.ReviewPost, ID: post.ID}]
 		post.Project = projects[post.ID]
 	}
 	return (*web.AdminAuditPostsResp)(joint.PageRespFrom(formated, req.Page, req.PageSize, total)), nil
@@ -83,11 +84,7 @@ func (s *auditSrv) AuditPostAction(req *web.AdminAuditPostReq) error {
 	if err != nil {
 		return web.ErrGetPostFailed
 	}
-	if req.Action == "approve" {
-		s.PushPostToSearch(post)
-	} else if err := s.DeleteSearchPost(post); err != nil {
-		logrus.WithError(err).Error("remove rejected post from search")
-	}
+	s.PushPostToSearch(post)
 	cache.OnExpireIndexTweetEvent(post.UserID)
 	s.notifyAuditResult(post, req.Action == "approve", req.Reason)
 	return nil
@@ -142,6 +139,9 @@ func auditPostSummary(ds core.DataService, post *ms.Post) string {
 
 // markdownSummaryText 去除Markdown语法标记提取摘要文本(通知等纯文本场景)
 func markdownSummaryText(s string) string {
+	// Captions and slot identifiers belong to the illustration, not the
+	// card excerpt. The original body remains intact for content review.
+	s = textcontent.WithoutIllustrations(s, nil)
 	s = strings.ReplaceAll(s, "```", "")
 	lines := strings.Split(s, "\n")
 	kept := make([]string, 0, len(lines))
@@ -164,7 +164,8 @@ var commentMentionRegex = regexp.MustCompile(`@([a-zA-Z0-9][a-zA-Z0-9_\-]{0,29})
 // ListAuditComments 评论审核队列(评论与回复合并)
 func (s *auditSrv) ListAuditComments(req *web.AdminAuditCommentsReq) (*web.AdminAuditCommentsResp, error) {
 	limit, offset := req.PageSize, (req.Page-1)*req.PageSize
-	rows, total, err := s.Ds.ListAuditComments(&ms.User{Model: &ms.Model{ID: req.Uid}}, req.Status, offset, limit)
+	actor := &ms.User{Model: &ms.Model{ID: req.Uid}}
+	rows, total, err := s.Ds.ListAuditComments(actor, req.Status, offset, limit)
 	if err != nil {
 		logrus.Errorf("Ds.ListAuditComments err: %s", err)
 		return nil, web.ErrGetPostsFailed
@@ -172,13 +173,20 @@ func (s *auditSrv) ListAuditComments(req *web.AdminAuditCommentsReq) (*web.Admin
 	userIds := make([]int64, 0, len(rows))
 	commentIds := make([]int64, 0, len(rows))
 	courseCommentIds := make([]int64, 0, len(rows))
-	for _, row := range rows {
+	kinds := [...]string{ms.ReviewComment, ms.ReviewReply, ms.ReviewCourseQuestion, ms.ReviewCourseAnswer}
+	targets := make([]core.ReviewTarget, len(rows))
+	for i, row := range rows {
+		targets[i] = core.ReviewTarget{Kind: kinds[row.CommentType], ID: row.ID}
 		userIds = append(userIds, row.UserID)
 		if row.CommentType == 0 {
 			commentIds = append(commentIds, row.ID)
 		} else if row.CommentType == 2 {
 			courseCommentIds = append(courseCommentIds, row.ID)
 		}
+	}
+	tasks, err := s.Ds.ReviewTasksForTargets(actor, targets)
+	if err != nil {
+		return nil, reviewError(err)
 	}
 	users, _ := s.Ds.GetUsersByIDs(userIds)
 	userMap := make(map[int64]*ms.User, len(users))
@@ -189,6 +197,8 @@ func (s *auditSrv) ListAuditComments(req *web.AdminAuditCommentsReq) (*web.Admin
 	mediaMap := make(map[int64][]*web.PostContentItem, len(commentIds))
 	if len(commentIds) > 0 {
 		if contents, err := s.Ds.GetCommentContentsByIDs(commentIds); err == nil {
+			// 存库是对象键, 审核界面直接渲染图片/视频 (#227)
+			dbr.FormatCommentContents(contents)
 			for _, c := range contents {
 				mediaMap[c.CommentID] = append(mediaMap[c.CommentID], &web.PostContentItem{Content: c.Content, Type: c.Type, Sort: c.Sort})
 				switch c.Type {
@@ -209,6 +219,8 @@ func (s *auditSrv) ListAuditComments(req *web.AdminAuditCommentsReq) (*web.Admin
 	courseMediaMap := make(map[int64][]*web.PostContentItem, len(courseCommentIds))
 	if len(courseCommentIds) > 0 {
 		if contents, err := s.Ds.GetCourseCommentContentsByIDs(courseCommentIds); err == nil {
+			// 存库是对象键, 审核界面直接渲染图片/视频 (#227)
+			dbr.FormatCourseCommentContents(contents)
 			for _, c := range contents {
 				courseMediaMap[c.CommentID] = append(courseMediaMap[c.CommentID], &web.PostContentItem{Content: c.Content, Type: c.Type, Sort: c.Sort})
 				switch c.Type {
@@ -225,8 +237,9 @@ func (s *auditSrv) ListAuditComments(req *web.AdminAuditCommentsReq) (*web.Admin
 		}
 	}
 	items := make([]*web.AdminAuditCommentItem, 0, len(rows))
-	for _, row := range rows {
+	for i, row := range rows {
 		item := &web.AdminAuditCommentItem{
+			ReviewTask:  tasks[targets[i]],
 			ID:          row.ID,
 			CommentType: int(row.CommentType),
 			PostID:      row.PostID,
@@ -252,11 +265,6 @@ func (s *auditSrv) ListAuditComments(req *web.AdminAuditCommentsReq) (*web.Admin
 		}
 		if u, exist := userMap[row.UserID]; exist {
 			item.User = &web.AdminAuditUserBrief{ID: u.ID, Nickname: u.Nickname, Username: u.Username}
-		}
-		kinds := []string{ms.ReviewComment, ms.ReviewReply, ms.ReviewCourseQuestion, ms.ReviewCourseAnswer}
-		item.ReviewTask, err = s.Ds.ReviewTaskForTarget(&ms.User{Model: &ms.Model{ID: req.Uid}}, kinds[row.CommentType], row.ID)
-		if err != nil {
-			return nil, reviewError(err)
 		}
 		items = append(items, item)
 	}
@@ -318,6 +326,7 @@ func (s *auditSrv) AuditCommentAction(req *web.AdminAuditCommentReq) error {
 		s.notifyCommentAuditResult(reply.UserID, true, post.ID, auditBriefText(reply.Content), req.Reason, approved)
 		onCommentActionEvent(post.ID, comment.ID, _commentActionAudit)
 	}
+	// Put owns the search gate; an ineligible parent removes its stale document.
 	s.PushPostToSearch(post)
 	return nil
 }
@@ -455,18 +464,25 @@ func commentBrief(ds core.DataService, comment *ms.Comment) string {
 // ListAuditNicknames 昵称审核队列
 func (s *auditSrv) ListAuditNicknames(req *web.AdminAuditNicknamesReq) (*web.AdminAuditNicknamesResp, error) {
 	limit, offset := req.PageSize, (req.Page-1)*req.PageSize
-	users, total, err := s.Ds.ListAuditNicknames(&ms.User{Model: &ms.Model{ID: req.Uid}}, offset, limit)
+	actor := &ms.User{Model: &ms.Model{ID: req.Uid}}
+	users, total, err := s.Ds.ListAuditNicknames(actor, offset, limit)
 	if err != nil {
 		logrus.Errorf("Ds.ListAuditNicknames err: %s", err)
 		return nil, web.ErrGetPostsFailed
 	}
+	targets := make([]core.ReviewTarget, len(users))
+	for i, user := range users {
+		targets[i] = core.ReviewTarget{Kind: ms.ReviewNickname, ID: user.ID}
+	}
+	tasks, err := s.Ds.ReviewTasksForTargets(actor, targets)
+	if err != nil {
+		return nil, reviewError(err)
+	}
 	items := make([]*web.AdminAuditNicknameItem, 0, len(users))
-	for _, u := range users {
-		task, err := s.Ds.ReviewTaskForTarget(&ms.User{Model: &ms.Model{ID: req.Uid}}, ms.ReviewNickname, u.ID)
-		if err != nil {
-			return nil, reviewError(err)
-		}
-		items = append(items, &web.AdminAuditNicknameItem{ReviewTask: task,
+	for i, u := range users {
+		task := tasks[targets[i]]
+		items = append(items, &web.AdminAuditNicknameItem{
+			ReviewTask:      task,
 			UserID:          u.ID,
 			Username:        u.Username,
 			Nickname:        u.Nickname,
@@ -498,22 +514,29 @@ func (s *auditSrv) AuditNicknameAction(req *web.AdminAuditNicknameReq) error {
 
 func (s *auditSrv) ListAuditAvatars(req *web.AdminAuditAvatarsReq) (*web.AdminAuditAvatarsResp, error) {
 	limit, offset := req.PageSize, (req.Page-1)*req.PageSize
-	users, total, err := s.Ds.ListAuditAvatars(&ms.User{Model: &ms.Model{ID: req.Uid}}, offset, limit)
+	actor := &ms.User{Model: &ms.Model{ID: req.Uid}}
+	users, total, err := s.Ds.ListAuditAvatars(actor, offset, limit)
 	if err != nil {
 		logrus.Errorf("Ds.ListAuditAvatars err: %s", err)
 		return nil, web.ErrGetPostsFailed
 	}
+	targets := make([]core.ReviewTarget, len(users))
+	for i, user := range users {
+		targets[i] = core.ReviewTarget{Kind: ms.ReviewAvatar, ID: user.ID}
+	}
+	tasks, err := s.Ds.ReviewTasksForTargets(actor, targets)
+	if err != nil {
+		return nil, reviewError(err)
+	}
 	items := make([]*web.AdminAuditAvatarItem, 0, len(users))
-	for _, u := range users {
-		task, err := s.Ds.ReviewTaskForTarget(&ms.User{Model: &ms.Model{ID: req.Uid}}, ms.ReviewAvatar, u.ID)
-		if err != nil {
-			return nil, reviewError(err)
-		}
-		items = append(items, &web.AdminAuditAvatarItem{ReviewTask: task,
+	for i, u := range users {
+		task := tasks[targets[i]]
+		items = append(items, &web.AdminAuditAvatarItem{
+			ReviewTask:    task,
 			UserID:        u.ID,
 			Username:      u.Username,
-			Avatar:        u.Avatar,
-			PendingAvatar: task.Snapshot,
+			Avatar:        dbr.ObjectURL(u.Avatar),
+			PendingAvatar: dbr.ObjectURL(task.Snapshot),
 			CreatedOn:     u.CreatedOn,
 		})
 	}
@@ -530,10 +553,12 @@ func (s *auditSrv) AuditAvatarAction(req *web.AdminAuditAvatarReq) error {
 	if err != nil {
 		return xerror.ServerError
 	}
-	onChangeUsernameEvent(user.ID, user.Username)
 	brief, content := "头像审核通过", "你的新头像已通过审核并生效。"
 	if req.Action == "reject" {
+		onChangeUsernameEvent(user.ID, user.Username)
 		brief, content = "头像审核未通过", "你的头像变更未通过审核。原因："+auditBriefText(req.Reason)
+	} else {
+		expireAvatarCaches(user.ID, user.Username)
 	}
 	onCreateMessageEvent(&ms.Message{ReceiverUserID: user.ID, Type: ms.MsgTypeSystem, Brief: brief, Content: content})
 	return nil
@@ -567,17 +592,24 @@ func (s *auditSrv) ListAuditLogs(req *web.AdminAuditLogsReq) (*web.AdminAuditLog
 
 // usernamesOf 批量获取用户名(宽松处理失败 缺失的用户名显示空)
 func usernamesOf(ds core.DataService, ids []int64) map[int64]string {
-	res := make(map[int64]string, len(ids))
+	seen := make(map[int64]bool, len(ids))
+	uniqueIDs := make([]int64, 0, len(ids))
 	for _, id := range ids {
-		if id <= 0 {
-			continue
+		if id > 0 && !seen[id] {
+			uniqueIDs = append(uniqueIDs, id)
+			seen[id] = true
 		}
-		if _, exist := res[id]; exist {
-			continue
-		}
-		if user, err := ds.GetUserByID(id); err == nil && user != nil {
-			res[id] = user.Username
-		}
+	}
+	res := make(map[int64]string, len(uniqueIDs))
+	if len(uniqueIDs) == 0 {
+		return res
+	}
+	users, err := ds.GetUsersByIDs(uniqueIDs)
+	if err != nil {
+		return res
+	}
+	for _, user := range users {
+		res[user.ID] = user.Username
 	}
 	return res
 }
@@ -590,7 +622,7 @@ func logUserIDs(logs []*ms.AuditLog) []int64 {
 	return ids
 }
 
-func newAuditSrv(s *base.DaoServant, oss core.ObjectStorageService) api.Audit {
+func newAuditSrv(s *base.DaoServant, oss core.ObjectStorageService) *auditSrv {
 	return &auditSrv{
 		DaoServant: s,
 		oss:        oss,

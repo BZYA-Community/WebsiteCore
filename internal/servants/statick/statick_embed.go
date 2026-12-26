@@ -2,8 +2,7 @@
 // Use of this source code is governed by a MIT style
 // license that can be found in the LICENSE file.
 
-//go:build !(slim && embed)
-// +build !slim !embed
+//go:build !(slim && embed) && !starisle
 
 package statick
 
@@ -16,7 +15,7 @@ import (
 
 // RegisterWebStatick register web static assets route
 func RegisterWebStatick(e *gin.Engine) {
-	routeWebStatic(e, "/", "/index.html", "/favicon.ico", "/logo.png", "/sw.js", "/manifest.json", "/assets/*filepath")
+	routeWebStatic(e, "/", "/index.html", "/favicon.ico", "/logo.png", "/icon.svg", "/icons/*filepath", "/sw.js", "/manifest.json", "/assets/*filepath")
 }
 
 func routeWebStatic(e *gin.Engine, paths ...string) {

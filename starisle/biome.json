@@ -1,0 +1,12 @@
+{
+  "extends": ["../web/biome.json"],
+  "files": {
+    "ignore": [
+      "service-dist/**",
+      "dist/**",
+      "node_modules/**",
+      "src/icons.json",
+      "tsconfig.check.json"
+    ]
+  }
+}

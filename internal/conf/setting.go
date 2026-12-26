@@ -56,12 +56,13 @@ type loggerOtlponf struct {
 }
 
 type httpServerConf struct {
-	RunMode        string
-	HttpIp         string
-	HttpPort       string
-	ReadTimeout    time.Duration
-	WriteTimeout   time.Duration
-	TrustedProxies []string `mapstructure:"trusted_proxies"`
+	RunMode              string
+	HttpIp               string
+	HttpPort             string
+	ReadTimeout          time.Duration
+	WriteTimeout         time.Duration
+	TrustedProxies       []string `mapstructure:"trusted_proxies"`
+	MessageStreamOrigins []string `mapstructure:"message_stream_origins"`
 }
 
 // Addr returns the configured HTTP listen address.
@@ -192,16 +193,19 @@ func (s *databaseConf) GetMaxOpenConns() int {
 type postgresConf map[string]string
 
 type objectStorageConf struct {
-	RetainInDays int
-	TempDir      string
+	RetainInDays   int
+	TempDir        string
+	LegacyURLBases []string `mapstructure:"legacy_url_bases"`
 }
 
 type aliOSSConf struct {
-	AccessKeyID     string
-	AccessKeySecret string
-	Endpoint        string
-	Bucket          string
-	Domain          string
+	MediaBaseURL     string `mapstructure:"media_base_url"`
+	DownloadEndpoint string `mapstructure:"download_endpoint"`
+	AccessKeyID      string
+	AccessKeySecret  string
+	Endpoint         string
+	Bucket           string
+	Domain           string
 }
 
 type localossConf struct {
@@ -238,8 +242,18 @@ type AuditConf struct {
 // OperatorConf 默认运维账号配置: 账号不存在时按配置创建，
 // 存在时密码以配置为准(不一致则重置)；该段缺省或留空则不干预
 type OperatorConf struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	// Optional immutable account ID. When set, group and badge administration
+	// belongs exclusively to this account, independently of site operations.
+	IdentityOwnerID int64  `json:"identity_owner_id"`
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+}
+
+func IdentityOwnerID() int64 {
+	if OperatorSetting == nil {
+		return 0
+	}
+	return OperatorSetting.IdentityOwnerID
 }
 
 type WebProfileConf struct {

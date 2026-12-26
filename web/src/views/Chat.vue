@@ -1,6 +1,8 @@
 <template>
-    <div>
-        <main-nav :title="t('message.chat.title')" />
+    <div class="chat-view">
+        <div>
+            <main-nav :title="t('message.chat.title')" />
+        </div>
         <div class="chat-page">
             <!--
                 vue-advanced-chat 为 Web Component:
@@ -51,7 +53,7 @@
                 <!-- eslint-enable vue/no-deprecated-slot-attribute -->
             </vue-advanced-chat>
             <n-alert
-                v-if="activeRoomId && activeRoomId !== '0' && !canSend"
+                v-if="activeRoomId && activeRoomId !== '0' && !canSend && canSendTip"
                 class="chat-tip"
                 type="warning"
                 :bordered="false"
@@ -89,7 +91,6 @@ const {
     onFetchMessages,
     onSendMessage,
     openPeerRoom,
-    startPolling,
 } = useChatRooms();
 
 // 组件文案中文化(computed 以响应 locale 切换)
@@ -107,17 +108,35 @@ const textMessages = computed(() => ({
     IS_TYPING: t('message.chat.isTyping'),
 }));
 
-// 配色对齐站点(亮/暗两套由 theme prop 切换, 这里覆盖容器背景与气泡主色)
-const chatStyles = computed(() => {
-    const dark = storeMain.theme === 'dark';
-    return {
-        general: {
-            backgroundInput: dark ? '#2c2c32' : '#ffffff',
-        },
-        footer: {
-            background: dark ? '#18181c' : '#f8f8f8',
-        },
-    };
+const chatStyles = computed(() => storeMain.theme === 'dark' ? {
+    general: { backgroundInput: 'var(--dark-raised)', colorPlaceholder: '#aaa' },
+    header: { background: 'var(--dark-surface)' },
+    footer: {
+        background: 'var(--dark-surface)',
+        backgroundReply: 'var(--dark-hover)',
+        backgroundTagActive: 'var(--dark-hover)',
+        backgroundTag: 'var(--dark-canvas)',
+    },
+    content: { background: 'var(--dark-canvas)' },
+    sidemenu: {
+        background: 'var(--dark-surface)',
+        backgroundHover: 'var(--dark-hover)',
+        backgroundActive: 'var(--dark-raised)',
+        borderColorSearch: 'var(--dark-line)',
+    },
+    dropdown: { background: 'var(--dark-raised)', backgroundHover: 'var(--dark-hover)' },
+    message: {
+        background: 'var(--dark-surface)',
+        backgroundMe: 'var(--dark-raised)',
+        backgroundDeleted: 'var(--dark-hover)',
+        backgroundSelected: 'var(--dark-line)',
+        backgroundReactionHover: 'var(--dark-hover)',
+    },
+    room: { colorMessage: '#aaa', colorTimestamp: '#aaa' },
+    emoji: { background: 'var(--dark-raised)' },
+} : {
+    general: { backgroundInput: '#ffffff' },
+    footer: { background: '#f8f8f8' },
 });
 
 // ?to=<user_id> 进入: 直接打开与某人的会话(无私信入口传 nickname/avatar 种子信息)
@@ -139,30 +158,25 @@ onMounted(async () => {
     await loadContacts();
     loadingRooms.value = false;
     openFromRoute();
-    startPolling();
 });
 </script>
 
 <style lang="less" scoped>
-.chat-page {
-    position: relative;
-    // 100vh 减去顶栏; 聊天窗铺满剩余高度
-    height: calc(100vh - 62px);
-
-    .chat-tip {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 10;
-        justify-content: center;
-    }
+.chat-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
 }
 
-@media screen and (max-width: 821px) {
-    .chat-page {
-        // 移动端顶栏更矮
-        height: calc(100vh - 54px);
+.chat-page {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+
+    .chat-tip {
+        justify-content: center;
     }
 }
 </style>

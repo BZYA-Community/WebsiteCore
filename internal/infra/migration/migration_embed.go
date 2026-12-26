@@ -9,6 +9,7 @@ package migration
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -20,6 +21,8 @@ import (
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/sirupsen/logrus"
 )
 
@@ -38,10 +41,21 @@ func Run() error {
 	)
 
 	dbName = (*conf.PostgresSetting)["DBName"]
-	db, err = sql.Open("pgx", conf.PostgresSetting.Dsn())
+	pgcfg, err := pgx.ParseConfig(conf.PostgresSetting.Dsn())
 	if err != nil {
-		return fmt.Errorf("initial db for migration failed: %w", err)
+		return fmt.Errorf("parse migration database config: %w", err)
 	}
+	bases, err := conf.MigrationObjectURLBases()
+	if err != nil {
+		return err
+	}
+	rawBases, err := json.Marshal(bases)
+	if err != nil {
+		return fmt.Errorf("encode storage bases: %w", err)
+	}
+	pgcfg.RuntimeParams["websitecore.object_url_bases"] = string(rawBases)
+	db = stdlib.OpenDB(*pgcfg)
+	defer db.Close()
 
 	migrationsTable := conf.DatabaseSetting.TablePrefix + "schema_migrations"
 	srcDriver, err = iofs.New(migration.Files, "postgres")

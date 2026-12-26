@@ -61,6 +61,14 @@ func (s *courseAdminSrv) CourseUploadComplete(req *web.CourseUploadCompleteReq) 
 	return &web.CourseUploadCompleteResp{AttachmentID: a.ID, Name: a.Name, FileSize: a.FileSize, MimeType: a.MimeType, Kind: strings.TrimPrefix(a.Purpose, "course_")}, nil
 }
 
+func courseUploadRouteGroups() []routeGroup {
+	return []routeGroup{
+		enabledWhen(publicGroup("courseUpload", []route{
+			rawPut("/v1/course/upload/:id", putLocalCourseUpload),
+		}), conf.CoursesEnabled),
+	}
+}
+
 // This route uses a short-lived, method-bound upload capability issued only to
 // a current course uploader. The DAO rechecks that account before accepting bytes.
 func putLocalCourseUpload(c *gin.Context) {

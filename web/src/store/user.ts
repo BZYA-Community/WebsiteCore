@@ -17,6 +17,8 @@ export const useStoreUser = defineStore('user', () => {
   const userInfo = ref<Partial<Item.UserInfo> & ReturnType<typeof emptyUser>>(emptyUser());
   const guestPermissions = ref<string[]>([]);
   const userLogined = computed(() => userInfo.value.id > 0);
+  const needsPhoneVerification = computed(() => userInfo.value.oauth_phone_required === true
+    && userInfo.value.phone_verified !== true);
   const subject = computed(() => userLogined.value ? userInfo.value : { permissions: guestPermissions.value });
   let initialized = false;
   let loading: Promise<void> | undefined;
@@ -38,6 +40,19 @@ export const useStoreUser = defineStore('user', () => {
     localStorage.removeItem(TOKEN_KEY);
     userInfo.value = emptyUser();
     initialized = false;
+  }
+
+  async function establishSession(token: string) {
+    localStorage.setItem(TOKEN_KEY, token);
+    try {
+      const session = await fetchUserInfo(token);
+      if (!session?.id || localStorage.getItem(TOKEN_KEY) !== token) throw new Error('Session unavailable');
+      updateUserinfo(session);
+      return session;
+    } catch (err) {
+      if (localStorage.getItem(TOKEN_KEY) === token) userLogout();
+      throw err;
+    }
   }
 
   async function loadSession(force = false): Promise<void> {
@@ -73,5 +88,5 @@ export const useStoreUser = defineStore('user', () => {
     }
   }
 
-  return { userInfo, userLogined, hasPermission, hasAnyPermission, updateUserinfo, userLogout, loadSession };
+  return { userInfo, userLogined, needsPhoneVerification, hasPermission, hasAnyPermission, updateUserinfo, userLogout, establishSession, loadSession };
 });

@@ -2,7 +2,7 @@
   "card": {
     "unknownTeacher": "Unknown Teacher",
     "commentCount": "{count} questions",
-    "deleteConfirm": "Delete course \"{title}\"? Its lessons and Q&A will also be permanently deleted."
+    "deleteConfirm": "Delete course 「{title}」? Its lessons and Q&A will also be permanently deleted."
   },
   "comment": {
     "auditing": "Under Review",
@@ -40,7 +40,7 @@
     "createCourse": "New Course",
     "noSearchResult": "No matching courses found",
     "noGroups": "No course categories yet",
-    "deleteGroupConfirm": "Delete category \"{name}\"? Remove its courses and child categories first.",
+    "deleteGroupConfirm": "Delete category 「{name}」? Remove its courses and child categories first.",
     "editGroup": "Edit category",
     "groupName": "Category name",
     "sortOrder": "Sort Order",
@@ -80,7 +80,7 @@
     "name": "Lesson title",
     "attachments": "Lesson attachments",
     "noAttachments": "No attachments for this lesson",
-    "deleteConfirm": "Delete lesson \"{title}\" and its attachment links?",
+    "deleteConfirm": "Delete lesson 「{title}」 and its attachment links?",
     "uploadHelp": "Regular attachments: up to {attachmentLimit}. Course resources: up to {resourceLimit}. Save the lesson after uploading to publish it without content review.",
     "fileName": "Attachment name",
     "addAttachment": "Add attachment (≤{limit})",

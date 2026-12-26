@@ -138,8 +138,8 @@ func TestAliyunSMSOverridesEncryptCredentialsAndRequireRestart(t *testing.T) {
 			continue
 		}
 		count++
-		if !item.PendingRestart {
-			t.Fatalf("SMS setting did not require restart: %s", item.Key)
+		if item.Active || !item.PendingRestart {
+			t.Fatalf("SMS setting must remain inactive until restart: %s", item.Key)
 		}
 		if item.Key == "sms_aliyun.access_key_id" || item.Key == "sms_aliyun.access_key_secret" {
 			if !item.Configured || item.Value != nil || item.EffectiveValue != nil {
@@ -168,6 +168,18 @@ func TestAliyunSMSOverridesEncryptCredentialsAndRequireRestart(t *testing.T) {
 	sms := conf.SmsAliyunSetting
 	if !conf.VerificationAvailable() || sms.AccessKeyID != "synthetic-sms-id" || sms.AccessKeySecret != "synthetic-sms-secret" || sms.SignName != "测试签名" || sms.TemplateCode != "SMS_synthetic" {
 		t.Fatal("persisted SMS settings did not become effective after restart")
+	}
+	values, err = svc.GetValues(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values.HasPendingRestart {
+		t.Fatal("applied SMS settings still require restart")
+	}
+	for _, item := range values.Items {
+		if strings.HasPrefix(item.Key, "sms_aliyun.") && (item.PendingRestart || !item.Active) {
+			t.Fatalf("applied SMS setting is not active: %s", item.Key)
+		}
 	}
 }
 

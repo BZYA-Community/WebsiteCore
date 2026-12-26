@@ -6,12 +6,12 @@ package web
 
 import (
 	"errors"
+	"html"
 	"io"
 	"net/url"
 	"strings"
 	"unicode/utf8"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -20,6 +20,8 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
+	"github.com/BZYA-Community/WebsiteCore/internal/moderation"
+	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
 	"github.com/BZYA-Community/WebsiteCore/pkg/utils"
@@ -38,30 +40,38 @@ var _uploadAttachmentTypeMap = map[string]ms.AttachmentType{
 	"attachment":    ms.AttachmentTypeOther,
 }
 
-const projectPostTag = "项目"
-const projectTitleMaxLength = 30
-const projectURLMaxLength = 2048
+const (
+	projectPostTag        = "项目"
+	projectTitleMaxLength = 30
+	projectIntroMaxLength = 800
+	projectURLMaxLength   = 2048
+)
+
+// Older clients create a repository preview. Typed works also support a
+// complete write-up without a repository (e.g. a paper).
+func projectTextLimits(kind string) (int, int) {
+	if kind == "project" || kind == "paper" {
+		return 120, 30000
+	}
+	return projectTitleMaxLength, projectIntroMaxLength
+}
 
 type privSrv struct {
-	api.UnimplementedPrivServant
 	*base.DaoServant
 
-	oss core.ObjectStorageService
+	oss     core.ObjectStorageService
+	captcha captchaVerifier
 }
 
-type privChain struct {
-	api.UnimplementedPrivChain
-}
-
-func (s *privChain) ChainCreateTweet() (res gin.HandlersChain) {
+func createTweetRouteChain() gin.HandlersChain {
 	if cfg.If("UseAuditHook") {
-		res = gin.HandlersChain{chain.AuditHook()}
+		return gin.HandlersChain{chain.AuditHook()}
 	}
-	return
+	return nil
 }
 
 func (s *privSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize(), chain.UploadBodyLimit()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *privSrv) ThumbsDownTweetReply(req *web.TweetReplyThumbsReq) error {
@@ -151,16 +161,61 @@ func (s *privSrv) PinTopic(req *web.PinTopicReq) (*web.PinTopicResp, error) {
 }
 
 func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAttachmentResp, error) {
+	return s.uploadAttachment(req, "community")
+}
+
+func (s *privSrv) UploadImageHost(req *web.UploadImageHostReq) (*web.UploadImageHostResp, error) {
+	image, err := s.uploadAttachment(&req.UploadAttachmentReq, dbr.AttachmentPurposeImageHost)
+	if err != nil {
+		return nil, err
+	}
+	return &web.UploadImageHostResp{URL: image.Content, Width: image.ImgWidth, Height: image.ImgHeight}, nil
+}
+
+func (s *privSrv) uploadAttachment(req *web.UploadAttachmentReq, purpose string) (*web.UploadAttachmentResp, error) {
 	defer req.File.Close()
 
-	// 生成随机路径
+	persistent := purpose == dbr.AttachmentPurposeImageHost
+	prefix := req.UploadType
+	if persistent {
+		prefix = "public/image/hosted"
+	}
 	randomPath := uuid.Must(uuid.NewV4()).String()
-	ossSavePath := req.UploadType + "/" + generatePath(randomPath[:8]) + "/" + randomPath[9:] + req.FileExt
-	// NOTE: 注意这里将req.File Wrap到一个io.Reader的实例对象中是为了避免下游接口去主动调Close，req.File本身是实现了
-	// io.Closer接口的，有的下游接口会断言传参是否实现了io.Closer接口，如果实现了会主动去调，我们这里因为下文中可能还要继续
-	// 使用req.File所以应避免下游Close，否则会出现潜在的bug，比如这里的场景就是传一个超大的图片(>10MB)可能就会触发bug了。
+	ossSavePath := prefix + "/" + generatePath(randomPath[:8]) + "/" + randomPath[9:] + req.FileExt
+	attachment := &ms.Attachment{
+		Model:    &ms.Model{},
+		Purpose:  purpose,
+		MimeType: req.ContentType,
+		Verified: true,
+		UserID:   req.Uid,
+		FileSize: req.FileSize,
+		Content:  ossSavePath,
+		Type:     _uploadAttachmentTypeMap[req.UploadType],
+	}
+	if attachment.Type == ms.AttachmentTypeImage {
+		config, err := attachmentImageConfig(req.File)
+		if err != nil {
+			return nil, web.ErrFileUploadFailed
+		}
+		if persistent {
+			if err := validateHostedImage(req.Context, req.File, config); err != nil {
+				return nil, err
+			}
+			if conf.AIModerationEnabled() {
+				if err := reviewHostedImage(req.Context, req.File); err != nil {
+					return nil, err
+				}
+			}
+		}
+		attachment.ImgWidth, attachment.ImgHeight = config.Width, config.Height
+		if _, err := req.File.Seek(0, io.SeekStart); err != nil {
+			return nil, web.ErrFileUploadFailed
+		}
+	}
+
+	// The request owns the multipart file, even if the storage adapter closes its reader.
 	data := io.NopCloser(req.File)
-	objectUrl, err := s.oss.PutObject(ossSavePath, data, req.FileSize, req.ContentType, false)
+	objectURL, err := s.oss.PutObject(ossSavePath, data, req.FileSize, req.ContentType, persistent)
 	if err != nil {
 		logrus.Errorf("oss.putObject err: %s", err)
 		return nil, web.ErrFileUploadFailed
@@ -170,7 +225,7 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		if !stored {
 			// Only this request's server-generated key can be safely discarded.
 			key := ossSavePath
-			if cfg.If("OSS:TempDir") {
+			if !persistent && cfg.If("OSS:TempDir") {
 				key = conf.ObjectStorage.TempDirSlash() + key
 			}
 			if err := s.oss.DeleteObject(key); err != nil {
@@ -179,26 +234,11 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		}
 	}()
 
-	// 构造附件Model
-	attachment := &ms.Attachment{
-		Model:    &ms.Model{},
-		Purpose:  "community",
-		MimeType: req.ContentType,
-		Verified: true,
-		UserID:   req.Uid,
-		FileSize: req.FileSize,
-		Content:  objectUrl,
-		Type:     _uploadAttachmentTypeMap[req.UploadType],
-	}
-	if attachment.Type == ms.AttachmentTypeImage {
-		config, err := attachmentImageConfig(req.File)
-		if err != nil {
-			return nil, web.ErrFileUploadFailed
-		}
-		attachment.ImgWidth, attachment.ImgHeight = config.Width, config.Height
-	}
 	attachment.ID, err = s.Ds.CreateAttachment(attachment)
 	if err != nil {
+		if persistent && errors.Is(err, authz.ErrDenied) {
+			return nil, web.ErrNoPermission
+		}
 		logrus.Errorf("Ds.CreateAttachment err: %s", err)
 		return nil, web.ErrFileUploadFailed
 	}
@@ -210,7 +250,7 @@ func (s *privSrv) UploadAttachment(req *web.UploadAttachmentReq) (*web.UploadAtt
 		ImgWidth:  attachment.ImgWidth,
 		ImgHeight: attachment.ImgHeight,
 		Type:      attachment.Type,
-		Content:   attachment.Content,
+		Content:   dbr.ObjectURL(objectURL),
 	}, nil
 }
 
@@ -229,8 +269,15 @@ func (s *privSrv) DownloadAttachment(req *web.DownloadAttachmentReq) (*web.Downl
 	if !s.CanViewTweet(req.User, post) {
 		return nil, web.ErrNoPermission
 	}
-	// 签发附件下载链接
+	if content.Type != ms.ContentTypeAttachment && content.Type != ms.ContentTypeChargeAttachment {
+		return nil, web.ErrInvalidDownloadReq
+	}
+	// Course files use the course-specific authorization and cannot be
+	// given capabilities by a community post attachment.
 	objectKey := s.oss.ObjectKey(content.Content)
+	if !communityDownloadKey(objectKey) {
+		return nil, web.ErrInvalidDownloadReq
+	}
 	signedURL, err := s.oss.SignURL(objectKey, 60)
 	if err != nil {
 		logrus.Errorf("client.SignURL err: %v", err)
@@ -244,19 +291,17 @@ func (s *privSrv) DownloadAttachment(req *web.DownloadAttachmentReq) (*web.Downl
 // validTweetContents 校验推文内容分块: 至少含一个非空白内容块;
 // 标题+正文文本总长不超过站点配置上限(Markdown长文类型不在此限)
 func validTweetContents(contents []*web.PostContentItem) error {
-	hasContent := false
+	if err := validateContentBlocks(contents); err != nil {
+		return err
+	}
 	textLen := 0
 	for _, item := range contents {
-		if strings.TrimSpace(item.Content) == "" {
+		if item == nil || strings.TrimSpace(item.Content) == "" {
 			continue
 		}
-		hasContent = true
 		if item.Type == ms.ContentTypeTitle || item.Type == ms.ContentTypeText {
 			textLen += utf8.RuneCountInString(item.Content)
 		}
-	}
-	if !hasContent {
-		return web.ErrPostContentsEmpty
 	}
 	if maxLen := conf.WebProfileSetting.DefaultTweetMaxLength; maxLen > 0 && textLen > maxLen {
 		return web.ErrPostContentsTooLong
@@ -267,6 +312,15 @@ func validTweetContents(contents []*web.PostContentItem) error {
 func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, error) {
 	if req.User == nil || !req.User.HasPermission("post.create") {
 		return nil, web.ErrNoPermission
+	}
+	for _, raw := range req.Tags {
+		tag := strings.TrimSpace(raw)
+		if tag == "" {
+			continue
+		}
+		if err := requireVisibleName(tag); err != nil {
+			return nil, err
+		}
 	}
 	if hasProjectPostTag(req.Tags) {
 		if !conf.ProjectsEnabled() {
@@ -279,15 +333,14 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 		return nil, err
 	}
 
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Post, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
+
 	// Validate references before publishing them; they may be shared elsewhere.
-	validContents := make([]*web.PostContentItem, 0, len(req.Contents))
-	for _, item := range req.Contents {
-		if err := item.Check(s.Ds); err != nil {
-			// 属性非法
-			logrus.Infof("contents check err: %s", err)
-			continue
-		}
-		validContents = append(validContents, item)
+	validContents, err := checkedDiscussionContents(s.Ds, req.Contents)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := persistMediaContents(s.oss, validContents); err != nil {
@@ -316,8 +369,11 @@ func (s *privSrv) CreateTweet(req *web.CreateTweetReq) (*web.CreateTweetResp, er
 			Sort:    item.Sort,
 		})
 	}
-	post, err := s.Ds.CreatePostWithContents(post, postContents)
+	post, err = s.Ds.CreatePostWithContents(post, postContents)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreatePostWithContents err: %s", err)
 		return nil, web.ErrCreatePostFailed
 	}
@@ -367,18 +423,38 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		return nil, web.ErrNoPermission
 	}
 	title, intro := strings.TrimSpace(req.Title), strings.TrimSpace(req.Intro)
-	if utf8.RuneCountInString(title) > projectTitleMaxLength {
-		return nil, web.ErrProjectTitleTooLong
-	}
-	if title == "" || intro == "" || utf8.RuneCountInString(intro) > 800 {
+	kind := req.Kind
+	if kind != "" && kind != "project" && kind != "paper" {
 		return nil, web.ErrProjectInputInvalid
 	}
-	parsedURL, err := url.ParseRequestURI(strings.TrimSpace(req.URL))
-	if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.Host == "" {
-		return nil, web.ErrProjectInputInvalid.WithDetails("项目链接必须是有效的 http(s) 地址")
+	projectURL := strings.TrimSpace(req.URL)
+	repository, valid := core.ParseProjectRepository(projectURL)
+	if valid {
+		projectURL = repository.URL()
+	} else if kind == "" || (kind == "project" && projectURL != "") {
+		return nil, web.ErrProjectInputInvalid.WithDetails("请输入 GitHub 或 Codeberg 仓库地址")
 	}
-	if utf8.RuneCountInString(parsedURL.String()) > projectURLMaxLength {
-		return nil, web.ErrProjectInputInvalid.WithDetails("项目链接不能超过2048字")
+	if kind != "" && !core.ValidWorkContent(kind, projectURL, intro) {
+		return nil, web.ErrProjectInputInvalid.WithDetails("请填写正文，论文链接需使用 HTTPS")
+	}
+	if !valid && (title == "" || intro == "") {
+		return nil, web.ErrProjectInputInvalid.WithDetails("请填写标题和正文")
+	}
+	if title == "" && valid {
+		title = repositoryProjectTitle(repository)
+	}
+	if err := requireVisibleName(title); err != nil {
+		return nil, err
+	}
+	if err := validateTextFormatting(intro, html.UnescapeString(intro), req.URL); err != nil {
+		return nil, err
+	}
+	maxTitle, maxIntro := projectTextLimits(kind)
+	if utf8.RuneCountInString(title) > maxTitle {
+		return nil, web.ErrProjectTitleTooLong
+	}
+	if utf8.RuneCountInString(intro) > maxIntro {
+		return nil, web.ErrProjectInputInvalid
 	}
 	projectTags := make([]string, 0, len(req.Tags))
 	seenTags := make(map[string]bool, len(req.Tags))
@@ -386,6 +462,9 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		tag := strings.TrimSpace(raw)
 		if tag == "" || seenTags[tag] {
 			continue
+		}
+		if err := requireVisibleName(tag); err != nil {
+			return nil, err
 		}
 		if utf8.RuneCountInString(tag) > 32 {
 			return nil, web.ErrProjectInputInvalid.WithDetails("项目标签不能超过32字")
@@ -400,6 +479,20 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	if err != nil {
 		return nil, err
 	}
+	if repository.Provider == core.RepositoryCodeberg {
+		description, err := codebergProjectDescription(req.Context, repository)
+		if err != nil {
+			return nil, err
+		}
+		if intro == "" {
+			intro = description
+		}
+	} else if valid && intro == "" {
+		intro = githubProjectDescription(req.Context, repository)
+	}
+	if err := validateTextFormatting(intro, html.UnescapeString(intro)); err != nil {
+		return nil, err
+	}
 	if err := persistMediaContents(s.oss, mediaContents); err != nil {
 		return nil, web.ErrCreateProjectFailed
 	}
@@ -410,14 +503,26 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 	post := &ms.Post{UserID: req.User.ID, Tags: projectPostTag, IP: req.ClientIP, IPLoc: utils.GetIPLoc(req.ClientIP), Visibility: ms.PostVisitPublic}
 	contents := []*ms.PostContent{
 		{Content: title, Type: ms.ContentTypeTitle, Sort: 100},
-		{Content: req.Images[0], Type: ms.ContentTypeImage, Sort: 101},
 		{Content: "project:pending", Type: ms.ContentTypeLink, Sort: 102},
 	}
+	if len(images) > 0 {
+		contents = append(contents, &ms.PostContent{Content: images[0].URL, Type: ms.ContentTypeImage, Sort: 101})
+	}
 	project, post, err := s.Ds.CreateProject(req.User, &core.ProjectCreateInput{
-		Project: &ms.Project{CreatorID: req.User.ID, Title: title, Intro: intro, URL: parsedURL.String()},
+		CreatorRole: req.CreatorRole, Invites: req.Invites,
+		Project: &ms.Project{CreatorID: req.User.ID, Subject: req.Subject, Kind: kind, Title: title, Intro: intro, URL: projectURL},
 		Images:  images, Tags: tags, Post: post, Contents: contents,
 	})
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
+		if errors.Is(err, authz.ErrDenied) {
+			return nil, web.ErrNoPermission
+		}
+		if errors.Is(err, authz.ErrInvalid) {
+			return nil, xerror.InvalidParams
+		}
 		logrus.Errorf("Ds.CreateProject err: %s", err)
 		return nil, web.ErrCreateProjectFailed
 	}
@@ -425,7 +530,11 @@ func (s *privSrv) CreateProject(req *web.CreateProjectReq) (*web.CreateProjectRe
 		s.PushPostToSearch(post)
 	}
 	onProjectCreated(req.User)
-	return formatCreatedProject(project, req.User, images, tags), nil
+	response := formatCreatedProject(project, req.User, images, tags, s.oss)
+	if req.CreatorRole != "" {
+		response.Members[0].Role = req.CreatorRole
+	}
+	return response, nil
 }
 
 var onProjectCreated = func(user *ms.User) {
@@ -444,17 +553,42 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		return nil, web.ErrProjectInputInvalid
 	}
 	title, intro := strings.TrimSpace(req.Title), strings.TrimSpace(req.Intro)
-	if utf8.RuneCountInString(title) > projectTitleMaxLength {
-		return nil, web.ErrProjectTitleTooLong
+	projectURL := strings.TrimSpace(req.URL)
+	if err := validateTextFormatting(title, intro, html.UnescapeString(intro), projectURL); err != nil {
+		return nil, err
 	}
-	if title == "" || intro == "" || utf8.RuneCountInString(intro) > 800 {
+	repository, valid := core.ParseProjectRepository(projectURL)
+	if valid {
+		projectURL = repository.URL()
+		if title == "" {
+			title = repositoryProjectTitle(repository)
+		}
+	} else if req.Kind == "" {
+		parsed, err := url.ParseRequestURI(projectURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
+			return nil, web.ErrProjectInputInvalid.WithDetails("项目链接必须是有效的 http(s) 地址")
+		}
+		if strings.EqualFold(strings.TrimSuffix(parsed.Hostname(), "."), "codeberg.org") {
+			return nil, web.ErrProjectInputInvalid.WithDetails("请输入 Codeberg 仓库的 HTTPS 根地址")
+		}
+		projectURL = parsed.String()
+	}
+	if req.Kind != "" && !core.ValidWorkContent(req.Kind, projectURL, intro) {
 		return nil, web.ErrProjectInputInvalid
 	}
-	parsedURL, err := url.ParseRequestURI(strings.TrimSpace(req.URL))
-	if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.Host == "" {
-		return nil, web.ErrProjectInputInvalid.WithDetails("项目链接必须是有效的 http(s) 地址")
+	maxTitle, maxIntro := projectTextLimits(req.Kind)
+	if utf8.RuneCountInString(title) > maxTitle {
+		return nil, web.ErrProjectTitleTooLong
 	}
-	if utf8.RuneCountInString(parsedURL.String()) > projectURLMaxLength {
+	if title != "" {
+		if err := requireVisibleName(title); err != nil {
+			return nil, err
+		}
+	}
+	if title == "" || (projectURL == "" && intro == "") || utf8.RuneCountInString(intro) > maxIntro {
+		return nil, web.ErrProjectInputInvalid
+	}
+	if utf8.RuneCountInString(projectURL) > projectURLMaxLength {
 		return nil, web.ErrProjectInputInvalid.WithDetails("项目链接不能超过2048字")
 	}
 	projectTags := make([]string, 0, len(req.Tags))
@@ -463,6 +597,9 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 		tag := strings.TrimSpace(raw)
 		if tag == "" || seenTags[tag] {
 			continue
+		}
+		if err := requireVisibleName(tag); err != nil {
+			return nil, err
 		}
 		if utf8.RuneCountInString(tag) > 32 {
 			return nil, web.ErrProjectInputInvalid.WithDetails("项目标签不能超过32字")
@@ -477,19 +614,31 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 	if err != nil {
 		return nil, err
 	}
+	if repository.Provider == core.RepositoryCodeberg {
+		if _, err := codebergProjectDescription(req.Context, repository); err != nil {
+			return nil, err
+		}
+	}
 	tags := make([]*ms.ProjectTag, 0, len(projectTags))
 	for _, tag := range projectTags {
 		tags = append(tags, &ms.ProjectTag{Name: tag})
 	}
 	input := &core.ProjectUpdateInput{
-		Project: &ms.Project{Model: &dbr.Model{ID: req.ID}, Title: title, Intro: intro, URL: parsedURL.String()},
+		Subject: req.Subject,
+		Project: &ms.Project{Model: &dbr.Model{ID: req.ID}, Kind: req.Kind, Title: title, Intro: intro, URL: projectURL},
 		Images:  images, Tags: tags,
 		PersistMedia: func() error { return persistMediaContents(s.oss, mediaContents) },
 	}
 	project, err := s.Ds.UpdateProject(req.User, input)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		if errors.Is(err, authz.ErrDenied) {
 			return nil, web.ErrNoPermission
+		}
+		if errors.Is(err, authz.ErrInvalid) {
+			return nil, web.ErrProjectInputInvalid
 		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, web.ErrProjectNotExist
@@ -504,19 +653,17 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 // Match the existing visibility/review cache and search synchronization path.
 var onProjectUpdated = func(s *privSrv, post *ms.Post) {
 	cache.OnExpireIndexTweetEvent(post.UserID)
-	if post.Visibility == ms.PostVisitPrivate || post.AuditStatus != ms.PostAuditApproved {
-		if err := s.DeleteSearchPost(post); err != nil {
-			logrus.WithError(err).Error("remove edited project post from search")
-		}
-	} else {
-		s.PushPostToSearch(post)
-	}
+	s.PushPostToSearch(post)
 }
 
-func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*ms.ProjectImage, tags []*ms.ProjectTag) *web.CreateProjectResp {
+func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*ms.ProjectImage, tags []*ms.ProjectTag, storage core.ObjectStorageService) *web.CreateProjectResp {
 	imageURLs := make([]string, 0, len(images))
 	for _, image := range images {
-		imageURLs = append(imageURLs, image.URL)
+		formatted := dbr.ObjectURL(image.URL)
+		if formatted == image.URL && !strings.HasPrefix(formatted, "https://") && !strings.HasPrefix(formatted, "http://") {
+			formatted = storage.ObjectURL(image.URL)
+		}
+		imageURLs = append(imageURLs, formatted)
 	}
 	tagNames := make([]string, 0, len(tags))
 	for _, tag := range tags {
@@ -524,6 +671,7 @@ func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*m
 	}
 	creator := creatorUser.Format()
 	return (*web.CreateProjectResp)(&ms.ProjectFormated{
+		Kind: project.Kind, AuditStatus: project.AuditStatus,
 		ID: project.ID, CreatorID: project.CreatorID, Creator: creator, PostID: project.PostID,
 		Title: project.Title, Intro: project.Intro, URL: project.URL, Images: imageURLs, Tags: tagNames,
 		Members: []*ms.ProjectMemberFormated{{User: creator, Role: "owner"}}, FollowCount: project.FollowCount,
@@ -611,6 +759,9 @@ func (s *privSrv) DeleteCommentReply(req *web.DeleteCommentReplyReq) error {
 }
 
 func (s *privSrv) CreateCommentReply(req *web.CreateCommentReplyReq) (_ *web.CreateCommentReplyResp, xerr error) {
+	if err := requireVisibleText(req.Content); err != nil {
+		return nil, err
+	}
 	var (
 		post     *ms.Post
 		comment  *ms.Comment
@@ -636,6 +787,10 @@ func (s *privSrv) CreateCommentReply(req *web.CreateCommentReplyReq) (_ *web.Cre
 	if post.IsLock > 0 {
 		return nil, web.ErrNoPermission
 	}
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Comment, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
+
 	// Review and publication counters depend on the explicit exemption permission.
 	needAudit := conf.AuditSetting.Enabled && !user.HasPermission("content.publish_unreviewed") && post.Visibility != ms.PostVisitPrivate
 
@@ -656,6 +811,9 @@ func (s *privSrv) CreateCommentReply(req *web.CreateCommentReplyReq) (_ *web.Cre
 
 	reply, err = s.Ds.CreateCommentReply(reply)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		return nil, web.ErrCreateReplyFailed
 	}
 
@@ -751,20 +909,9 @@ func (s *privSrv) HighlightComment(req *web.HighlightCommentReq) (*web.Highlight
 }
 
 func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentResp, error) {
-	// Validate references before publishing them; they may be shared elsewhere.
-	validContents := make([]*web.PostContentItem, 0, len(req.Contents))
-	for _, item := range req.Contents {
-		if err := item.Check(s.Ds); err != nil {
-			logrus.Infof("comment contents check err: %s", err)
-			continue
-		}
-		validContents = append(validContents, item)
+	if err := validateContentBlocks(req.Contents); err != nil {
+		return nil, err
 	}
-
-	if err := persistMediaContents(s.oss, validContents); err != nil {
-		return nil, xerror.ServerError
-	}
-
 	// 加载Post
 	post, err := s.Ds.GetPostByID(req.PostID)
 	if err != nil {
@@ -786,6 +933,20 @@ func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentRe
 	if post.CommentCount >= conf.AppSetting.MaxCommentCount {
 		return nil, web.ErrMaxCommentCount
 	}
+	if err := checkWriteCaptcha(req.RequestContext, s.captcha, postcaptcha.Comment, req.CaptchaVerifyParam); err != nil {
+		return nil, err
+	}
+
+	// Validate references before publishing them; they may be shared elsewhere.
+	validContents, err := checkedDiscussionContents(s.Ds, req.Contents)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := persistMediaContents(s.oss, validContents); err != nil {
+		return nil, xerror.ServerError
+	}
+
 	// Review and publication counters depend on the explicit exemption permission.
 	// 私密帖子仅作者可见 无需审核
 	needAudit := conf.AuditSetting.Enabled && !user.HasPermission("content.publish_unreviewed") && post.Visibility != ms.PostVisitPrivate
@@ -811,6 +972,9 @@ func (s *privSrv) CreateComment(req *web.CreateCommentReq) (*web.CreateCommentRe
 	}
 	comment, err = s.Ds.CreateCommentWithContents(comment, commentContents)
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Errorf("Ds.CreateCommentWithContents err:%s", err)
 		return nil, web.ErrCreateCommentFailed
 	}
@@ -910,19 +1074,16 @@ func (s *privSrv) VisibleTweet(req *web.VisibleTweetReq) (*web.VisibleTweetResp,
 	}
 	post, err = s.Ds.SetPostVisibilityForReview(req.User, post.ID, ms.PostVisibleT(req.Visibility.ToVisibleValue()))
 	if err != nil {
+		if errors.Is(err, moderation.ErrForbiddenWord) {
+			return nil, errAIModerationForbidden
+		}
 		logrus.Warnf("s.Ds.SetPostVisibilityForReview: %s", err)
 		return nil, web.ErrVisblePostFailed
 	}
 	cache.OnExpireIndexTweetEvent(post.UserID)
 
-	// 搜索索引同步: 仅已过审的非私密帖保留在索引中
-	if post.Visibility == ms.PostVisitPrivate || post.AuditStatus != ms.PostAuditApproved {
-		if err := s.DeleteSearchPost(post); err != nil {
-			logrus.Errorf("s.DeleteSearchPost err: %s", err)
-		}
-	} else {
-		s.PushPostToSearch(post)
-	}
+	// 搜索索引同步: Put 统一处理已过审且可见性在搜索白名单内的帖子。
+	s.PushPostToSearch(post)
 
 	return &web.VisibleTweetResp{
 		Visibility: req.Visibility,
@@ -938,12 +1099,12 @@ func (s *privSrv) StickTweet(req *web.StickTweetReq) (*web.StickTweetResp, error
 	if !req.User.HasPermission("content.manage") {
 		return nil, web.ErrNoPermission
 	}
-	newStatus := 1 - post.IsTop
-	if err = s.Ds.StickPost(post); err != nil {
+	status, err := s.Ds.StickPost(post)
+	if err != nil {
 		return nil, web.ErrStickPostFailed
 	}
 	return &web.StickTweetResp{
-		StickStatus: newStatus,
+		StickStatus: status,
 	}, nil
 }
 
@@ -970,12 +1131,12 @@ func (s *privSrv) LockTweet(req *web.LockTweetReq) (*web.LockTweetResp, error) {
 	if post.UserID != req.User.ID && !req.User.HasPermission("content.manage") {
 		return nil, web.ErrNoPermission
 	}
-	newStatus := 1 - post.IsLock
-	if err := s.Ds.LockPost(post); err != nil {
+	status, err := s.Ds.LockPost(post)
+	if err != nil {
 		return nil, web.ErrLockPostFailed
 	}
 	return &web.LockTweetResp{
-		LockStatus: newStatus,
+		LockStatus: status,
 	}, nil
 }
 
@@ -1193,13 +1354,14 @@ func (s *privSrv) deletePostCollection(collection *ms.PostCollection) error {
 	return nil
 }
 
-func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) api.Priv {
+func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) *privSrv {
+	gate, err := postcaptcha.Default()
+	if err != nil {
+		logrus.Fatalf("Invalid publishing CAPTCHA configuration: %s", err)
+	}
 	return &privSrv{
 		DaoServant: s,
 		oss:        oss,
+		captcha:    gate,
 	}
-}
-
-func newPrivChain() api.PrivChain {
-	return &privChain{}
 }

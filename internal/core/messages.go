@@ -13,10 +13,16 @@ import (
 
 var ErrWhisperOnePending = errors.New("recipient must reply before another whisper")
 
+type UnreadMessageCounts struct {
+	Count        int64 `json:"count"`
+	WhisperCount int64 `json:"whisper_count"`
+}
+
 // MessageService 消息服务
 type MessageService interface {
 	CreateMessage(msg *ms.Message) (*ms.Message, error)
 	GetUnreadCount(userID int64) (int64, error)
+	GetUnreadMessageCounts(userID int64) (UnreadMessageCounts, error)
 	GetMessageByID(id int64) (*ms.Message, error)
 	ReadMessage(message *ms.Message) error
 	ReadAllMessage(userId int64) error

@@ -78,6 +78,7 @@ func (g *CourseGroup) Delete(db *gorm.DB) error {
 
 // Course 课程: 无状态流转, 创建即上线; 删除为硬删除
 type Course struct {
+	CompletionCertificate string `gorm:"->" json:"-"`
 	*Model
 	GroupID      int64  `json:"group_id"`
 	TeacherID    int64  `json:"teacher_id"`
@@ -91,19 +92,37 @@ type Course struct {
 }
 
 // CourseFormated 课程输出(含分组名与老师信息)
+// CourseShelf is the current viewer's catalog metadata. It never contains
+// assessment questions, answer keys or any other student's progress.
+type CourseShelf struct {
+	CourseID     int64 `json:"-"`
+	Saved        bool  `json:"saved"`
+	Started      bool  `json:"started"`
+	Lessons      int64 `json:"lessons"`
+	Passed       int64 `json:"passed"`
+	LastLessonID int64 `json:"last_lesson_id"`
+	HasFinal     bool  `json:"has_final"`
+	Completed    bool  `json:"completed"`
+	Certificate  bool  `json:"certificate"`
+}
+
 type CourseFormated struct {
-	ID           int64         `json:"id"`
-	GroupID      int64         `json:"group_id"`
-	GroupName    string        `json:"group_name"`
-	TeacherID    int64         `json:"teacher_id"`
-	TeacherIntro string        `json:"teacher_intro"`
-	Teacher      *UserFormated `json:"teacher"`
-	Title        string        `json:"title"`
-	Intro        string        `json:"intro"`
-	Cover        string        `json:"cover"`
-	PlayCount    int64         `json:"play_count"`
-	CommentCount int64         `json:"comment_count"`
-	CreatedOn    int64         `json:"created_on"`
+	// Old catalogs kept a single protected recording on the course. Expose
+	// only availability. CourseVideo still authorizes each signed request.
+	HasCourseVideo bool          `json:"has_course_video,omitempty" gorm:"-"`
+	Shelf          *CourseShelf  `json:"shelf,omitempty" gorm:"-"`
+	ID             int64         `json:"id"`
+	GroupID        int64         `json:"group_id"`
+	GroupName      string        `json:"group_name"`
+	TeacherID      int64         `json:"teacher_id"`
+	TeacherIntro   string        `json:"teacher_intro"`
+	Teacher        *UserFormated `json:"teacher"`
+	Title          string        `json:"title"`
+	Intro          string        `json:"intro"`
+	Cover          string        `json:"cover"`
+	PlayCount      int64         `json:"play_count"`
+	CommentCount   int64         `json:"comment_count"`
+	CreatedOn      int64         `json:"created_on"`
 }
 
 func (c *Course) Format() *CourseFormated {
@@ -111,17 +130,18 @@ func (c *Course) Format() *CourseFormated {
 		return &CourseFormated{}
 	}
 	return &CourseFormated{
-		ID:           c.Model.ID,
-		GroupID:      c.GroupID,
-		TeacherID:    c.TeacherID,
-		TeacherIntro: c.TeacherIntro,
-		Teacher:      &UserFormated{},
-		Title:        c.Title,
-		Intro:        c.Intro,
-		Cover:        c.Cover,
-		PlayCount:    c.PlayCount,
-		CommentCount: c.CommentCount,
-		CreatedOn:    c.CreatedOn,
+		HasCourseVideo: c.VideoURL != "",
+		ID:             c.Model.ID,
+		GroupID:        c.GroupID,
+		TeacherID:      c.TeacherID,
+		TeacherIntro:   c.TeacherIntro,
+		Teacher:        &UserFormated{},
+		Title:          c.Title,
+		Intro:          c.Intro,
+		Cover:          ObjectURL(c.Cover),
+		PlayCount:      c.PlayCount,
+		CommentCount:   c.CommentCount,
+		CreatedOn:      c.CreatedOn,
 	}
 }
 

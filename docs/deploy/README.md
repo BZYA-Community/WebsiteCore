@@ -1,6 +1,6 @@
 # Deployment Guides
 
-This directory covers everything needed to run WebsiteCore, from a laptop development stack to a public production server.
+This directory covers everything needed to run Starisle, from a laptop development stack to a public production server.
 
 ## Pick a path
 
@@ -9,6 +9,8 @@ This directory covers everything needed to run WebsiteCore, from a laptop develo
 | Run the project locally for development | [local.md](local.md) |
 | Understand `config.yaml`, feature flags, and admin-managed settings | [configuration.md](configuration.md) |
 | Set up PostgreSQL, run migrations, take backups | [database.md](database.md) |
+| Refresh Redis or enable the SQL workbench | [ops-tools.md](ops-tools.md) |
+| Enable automated word-list and multimodal moderation | [ai-moderation.md](ai-moderation.md) |
 | Configure object storage (LocalOSS / AliOSS, CORS, direct uploads) | [object-storage.md](object-storage.md) |
 | Enable SMS verification (phone binding) | [sms.md](sms.md) |
 | Deploy to a server (recommended: native binary + Dockerized dependencies) | [production.md](production.md) |
@@ -17,11 +19,11 @@ This directory covers everything needed to run WebsiteCore, from a laptop develo
 
 ## Architecture at a glance
 
-A WebsiteCore installation is a single Go binary plus three infrastructure services:
+A Starisle installation is a single Go binary plus three infrastructure services:
 
 ```text
                      +----------------------------+
-   browser --------> | WebsiteCore binary         |
+   browser --------> | Starisle binary         |
                      | (Gin API + embedded Vue SPA)|
                      +----+--------+--------+-----+
                           |        |        |

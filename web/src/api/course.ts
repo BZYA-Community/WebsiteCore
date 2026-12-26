@@ -116,8 +116,8 @@ export const updateCourseLesson = (data: LessonInput & { id: number }): Promise<
   request({ method: 'post', url: '/v1/admin/course/lesson/update', data });
 export const deleteCourseLesson = (id: number): Promise<unknown> =>
   request({ method: 'post', url: '/v1/admin/course/lesson/delete', data: { id } });
-export const getCourseAttachment = (id: number): Promise<{ signed_url: string }> =>
-  request({ method: 'get', url: '/v1/course/attachment', params: { id } });
+export const getCourseAttachment = (id: number, download = false): Promise<{ signed_url: string }> =>
+  request({ method: 'get', url: '/v1/course/attachment', params: download ? { id, download: true } : { id } });
 
 interface CourseUploadTicket {
   attachment_id: number;

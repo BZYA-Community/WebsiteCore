@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>WebsiteCore</h1>
+  <h1>Starisle · 星屿</h1>
   <p>
     基于 <a href="https://github.com/rocboss/paopao-ce">paopao-ce</a> 深度定制的微社区系统<br>
     Go + Vue3 全栈 · 身份组权限 · 内容审核 · B站式站内私信
@@ -52,7 +52,7 @@ WebsiteCore 是一个自托管的微社区/论坛系统：Go 后端（Gin + GORM
 
 | 层 | 技术 |
 | --- | --- |
-| 后端 | Go · Gin · GORM · Redis(rueidis) · go-mir(接口代码生成) · golang-migrate(数据库迁移) |
+| 后端 | Go · Gin · GORM · Redis(rueidis) · golang-migrate(数据库迁移) |
 | 前端 | Vue 3 · Vite · Naive UI · Pinia · vue-i18n(国际化) · vue-advanced-chat(私信) · md-editor-v3(长文) · Artplayer |
 | 依赖服务 | PostgreSQL · Redis · Meilisearch(可选) |
 
@@ -106,14 +106,13 @@ make run TAGS='embed'   # 启动后端并内嵌前端
 
 ```bash
 make run          # 后端开发模式(go run)
-make gen-mir      # 接口代码再生成: mirc/ -> auto/(勿手改生成物)
 make gen-enum     # 枚举代码再生成
 make test         # 测试
 cd web && npm run dev    # 前端开发服务
 cd web && npm run i18n:check   # 语言包校验(缺失/未使用/中英结构一致性)
 ```
 
-新增 API 的标准流程：在 `mirc/web/v1/` 声明接口签名 → `make gen-mir` 生成路由骨架 → 在 `internal/servants/web/` 实现业务。数据库结构变更在 `scripts/migration/postgres/` 按编号新增 `NNNN_name.{up,down}.sql`。完整开发指南见 [docs/development.md](docs/development.md)。
+新增 API 的标准流程：在 `internal/servants/web/routes.go` 的集中路由表中登记路由，受保护接口同时在 `internal/servants/chain/permissions.go` 增加授权策略，然后在 `internal/servants/web/` 实现业务。数据库结构变更在 `scripts/migration/postgres/` 按编号新增 `NNNN_name.{up,down}.sql`。完整开发指南见 [docs/development.md](docs/development.md)。
 
 ### 前端国际化 (i18n)
 
@@ -130,10 +129,8 @@ cd web && npm run i18n:check   # 语言包校验(缺失/未使用/中英结构�
 ## 目录结构
 
 ```
-├── auto/          # go-mir 生成的路由/接口代码(勿手改)
 ├── cmd/           # 命令入口(serve/migrate/version)
 ├── internal/      # 后端实现: conf(配置) core(接口) dao(数据层) servants(HTTP层) service(装配) sitesetting(后台设置)
-├── mirc/          # mir 接口声明(API 的唯一事实来源)
 ├── pkg/           # 通用工具库
 ├── scripts/       # 迁移 SQL、端到端/视觉验证脚本、服务单元
 ├── web/           # Vue3 前端

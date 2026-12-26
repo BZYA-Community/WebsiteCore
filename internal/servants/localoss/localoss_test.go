@@ -3,6 +3,7 @@ package localoss
 import (
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -105,5 +106,61 @@ func TestLocalDownloadAuthorizationAndHeaders(t *testing.T) {
 	conf.JWTSetting = nil
 	if storage.VerifyLocalOSSSign("/oss/x", expires, storage.LocalOSSSign("/oss/x", expires)) {
 		t.Fatal("empty signing key accepted")
+	}
+}
+
+func TestLocalOSSNamedDownload(t *testing.T) {
+	oldJWT, oldLocal := conf.JWTSetting, conf.LocalOSSSetting
+	conf.JWTSetting, conf.LocalOSSSetting = nil, nil
+	t.Cleanup(func() { conf.JWTSetting, conf.LocalOSSSetting = oldJWT, oldLocal })
+	if err := json.Unmarshal([]byte(`{"Secret":"local-test-key-only"}`), &conf.JWTSetting); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	config, err := json.Marshal(map[string]string{"SavePath": root, "Bucket": "bucket", "Domain": "storage.example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(config, &conf.LocalOSSSetting); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := storage.MustLocalossService()
+	const key = "attachment/course/resources/document.pdf"
+	const filename = "第一课 + 讲义.pdf"
+	payload := "%PDF-1.7\nfixture"
+	if _, err := s.PutObject(key, strings.NewReader(payload), int64(len(payload)), "application/pdf", true); err != nil {
+		t.Fatal(err)
+	}
+	engine := gin.New()
+	RouteLocalOSS(engine)
+	get := func(u *url.URL) *httptest.ResponseRecorder {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, u.RequestURI(), nil))
+		return rec
+	}
+	raw, err := s.SignDownloadURL(key, 60, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := get(u)
+	disposition, params, err := mime.ParseMediaType(rec.Header().Get("Content-Disposition"))
+	if rec.Code != http.StatusOK || rec.Body.String() != payload || err != nil || disposition != "attachment" || params["filename"] != filename {
+		t.Fatalf("named download status=%d body=%q disposition=%q params=%v error=%v", rec.Code, rec.Body, disposition, params, err)
+	}
+	query := u.Query()
+	query.Set("download", "other.pdf")
+	u.RawQuery = query.Encode()
+	if w := get(u); w.Code != http.StatusForbidden {
+		t.Fatalf("modified filename not rejected: %d", w.Code)
+	}
+	query.Del("download")
+	u.RawQuery = query.Encode()
+	if w := get(u); w.Code != http.StatusForbidden {
+		t.Fatalf("removed filename not rejected: %d", w.Code)
 	}
 }

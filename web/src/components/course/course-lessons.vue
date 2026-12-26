@@ -126,6 +126,7 @@ import { useI18n } from 'vue-i18n';
 import { useStoreUser } from '@/store/user';
 import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
+import { hasUnsafeTextFormat, nameInputError } from '@/utils/text-input';
 import { getCourseLessons, createCourseLesson, updateCourseLesson, deleteCourseLesson, uploadCourseFile, type CourseItem, type CourseLesson, type UploadedCourseFile } from '@/api/course';
 
 const props = withDefaults(defineProps<{ course: CourseItem; managing?: boolean }>(), { managing: false });
@@ -175,7 +176,10 @@ function editLesson(lesson?: CourseLesson) {
 }
 async function saveLesson() {
   if (!canManage.value || busy.value) return;
-  if (!draft.title.trim() || draft.attachments.some((file) => !file.name.trim())) { error.value = t('course.lesson.inputRequired'); return; }
+  const textError = nameInputError(draft.title)
+    || draft.attachments.map(file => nameInputError(file.name)).find(Boolean)
+    || (hasUnsafeTextFormat(draft.intro) ? 'errors.codes.E30029' : undefined);
+  if (textError) { error.value = t(textError); return; }
   saving.value = true; error.value = '';
   try {
     const data = { course_id: props.course.id, title: draft.title.trim(), intro: draft.intro, sort: draft.sort || 0, attachments: draft.attachments.map((file) => ({ attachment_id: file.attachment_id, name: file.name.trim(), kind: file.kind })) };

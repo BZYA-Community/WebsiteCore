@@ -6,6 +6,7 @@ package storage
 
 import (
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
@@ -16,7 +17,11 @@ import (
 )
 
 func MustAliossService() (core.ObjectStorageService, core.VersionInfo) {
-	client, err := oss.New(conf.AliOSSSetting.Endpoint, conf.AliOSSSetting.AccessKeyID, conf.AliOSSSetting.AccessKeySecret)
+	endpoint := conf.AliOSSSetting.Endpoint
+	if !strings.Contains(endpoint, "://") {
+		endpoint = "https://" + endpoint
+	}
+	client, err := oss.New(endpoint, conf.AliOSSSetting.AccessKeyID, conf.AliOSSSetting.AccessKeySecret)
 	if err != nil {
 		logrus.Fatalf("storage.MustAliossService create client err: %s", err)
 	}
@@ -24,6 +29,18 @@ func MustAliossService() (core.ObjectStorageService, core.VersionInfo) {
 	bucket, err := client.Bucket(conf.AliOSSSetting.Bucket)
 	if err != nil {
 		logrus.Fatalf("storage.MustAliossService create bucket err: %s", err)
+	}
+
+	var signedBucket *oss.Bucket
+	if endpoint := conf.AliOSSSetting.DownloadEndpoint; endpoint != "" {
+		download, err := oss.New(endpoint, conf.AliOSSSetting.AccessKeyID, conf.AliOSSSetting.AccessKeySecret)
+		if err != nil {
+			logrus.Fatalf("create public AliOSS signing client: %s", err)
+		}
+		signedBucket, err = download.Bucket(conf.AliOSSSetting.Bucket)
+		if err != nil {
+			logrus.Fatalf("create public AliOSS signing bucket: %s", err)
+		}
 	}
 
 	domain := conf.GetOssDomain()
@@ -54,6 +71,7 @@ func MustAliossService() (core.ObjectStorageService, core.VersionInfo) {
 	obj := &aliossServant{
 		OssCreateService: cs,
 		bucket:           bucket,
+		signedBucket:     signedBucket,
 		domain:           conf.GetOssDomain(),
 	}
 	return obj, obj

@@ -140,7 +140,7 @@
                     :model-value="prepareMdRender(md.content)"
                     :theme="editorTheme"
                     no-mermaid
-                    no-katex
+                    no-html
                 />
             </div>
 
@@ -739,6 +739,7 @@ onMounted(() => {
         margin-left: 6px;
     }
     .project-summary {
+        overflow-wrap: anywhere;
         margin: 10px 0 4px;
         padding: 18px 20px;
         border: 1px solid rgba(24, 160, 88, 0.25);
@@ -846,10 +847,11 @@ onMounted(() => {
 }
 .dark {
     .detail-item {
-        background: #18181c;
+        background: var(--dark-surface);
 
         .project-summary {
-            background: rgba(24, 160, 88, 0.1);
+            background: var(--dark-hover);
+            border-color: var(--dark-line);
         }
     }
 }

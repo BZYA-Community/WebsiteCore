@@ -63,6 +63,9 @@ func setupSetting(suite []string, noDefault bool) error {
 		cfg.Use(suite, noDefault)
 	}
 
+	// Until an operator explicitly configures the model, hold publications
+	// without sending students' work to an external endpoint.
+	vp.SetDefault("ai_moderation.publications", "queue")
 	objects := map[string]any{
 		"App":               &AppSetting,
 		"Cache":             &CacheSetting,
@@ -100,7 +103,15 @@ func setupSetting(suite []string, noDefault bool) error {
 		"courses":           &CourseSetting,
 		"projects":          &ProjectSetting,
 		"account_verify":    &AccountVerifySetting,
+		"write_captcha":     &WriteCaptchaSetting,
+		"account_security":  &AccountSecuritySetting,
+		"github_oauth":      &GitHubOAuthSetting,
+		"codeberg_oauth":    &CodebergOAuthSetting,
+		"irc_login":         &IRCLoginSetting,
+		"github_network":    &GitHubNetworkSetting,
 		"uploads":           &UploadSetting,
+		"ai_moderation":     AIModerationSetting,
+		"ops_sql":           &OpsSQLSetting,
 	}
 	for k, v := range objects {
 		err := vp.UnmarshalKey(k, v)
@@ -109,6 +120,9 @@ func setupSetting(suite []string, noDefault bool) error {
 		}
 	}
 
+	if IdentityOwnerID() < 0 {
+		return errors.New("Operator.IdentityOwnerID must be zero or a positive account ID")
+	}
 	if err := WebServerSetting.ValidateTrustedProxies(); err != nil {
 		return err
 	}
@@ -133,6 +147,9 @@ func setupSetting(suite []string, noDefault bool) error {
 	if err := AuditSetting.NormalizeReviewSettings(); err != nil {
 		return err
 	}
+	if err := AIModerationSetting.Validate(); err != nil {
+		return err
+	}
 
 	CacheSetting.CientSideCacheExpire *= time.Second
 	EventManagerSetting.MaxIdleTime *= time.Second
@@ -147,6 +164,10 @@ func setupSetting(suite []string, noDefault bool) error {
 	// Validate critical security settings
 	if JWTSetting.Secret == "" {
 		return errors.New("JWT Secret is not set. Generate one with: openssl rand -base64 32\nSet it in custom/config.yaml under JWT.Secret")
+	}
+
+	if err := validatePrivateMedia(); err != nil {
+		return err
 	}
 
 	return nil

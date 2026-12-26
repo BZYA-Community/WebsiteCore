@@ -9,6 +9,7 @@ WebServer: # Web服务
   ReadTimeout: 60
   WriteTimeout: 60
   trusted_proxies: [] # Explicit reverse proxy IPs/CIDRs only.
+  message_stream_origins: [] # Leave empty for same-origin UI; list exact HTTPS UI origins for split deployments.
 JWT: # 鉴权加密
   Secret: ""   # 必填! 运行前生成: openssl rand -hex 24 (留空启动会直接报错退出)
   Issuer: paopao-api
@@ -23,8 +24,13 @@ Postgres: # PostgreSQL数据库 (与 docker-compose.dev.yml 对齐)
 Meili: # Meili搜索配置
   Host: 127.0.0.1:7700
   Index: paopao-data
-  ApiKey: paopao-meilisearch
+  ApiKey: "" # Set the Meilisearch API key for this deployment.
   Secure: False
+# ObjectStorage:
+#   legacy_url_bases: [] # Exact owned historical HTTP(S) storage URL bases, ending in /
+# AliOSS:
+#   media_base_url: "" # Optional site HTTPS origin for private bucket public media
+#   download_endpoint: "" # HTTPS public-region OSS endpoint for signed browser reads
 LocalOSS: # 本地文件OSS存储配置
   SavePath: custom/data/oss
   Secure: False
@@ -33,3 +39,61 @@ LocalOSS: # 本地文件OSS存储配置
 Redis:
   InitAddress:
   - 127.0.0.1:6379
+
+ai_moderation:
+  enabled: false
+  api_url: https://api.openai.com/v1/chat/completions
+  api_key: ""
+  api_key_env: WEBSITECORE_AI_MODERATION_KEY
+  api_key_file: ""
+  models: [gpt-5.4-mini]
+
+ops_sql:
+  dsn: "" # Dedicated PostgreSQL login, enabled only when provisioned.
+
+# Alibaba Cloud CAPTCHA 2.0 for posts, comments and replies (opt-in).
+write_captcha:
+  provider: "off" # set to aliyun to enable
+  region: cn
+  prefix: ""
+  post_scene_id: ""
+  comment_scene_id: ""
+  sms_scene_id: "" # required when phone verification and write_captcha are enabled
+  login_scene_id: ""
+  register_scene_id: ""
+  traffic_scene_id: ""
+  traffic_requests_per_minute: 0
+  access_key_id: ""
+  access_key_secret: ""
+  ekey: "" # optional Base64 scene key; set for Alibaba V3 encrypted mode
+  security_token: "" # only for temporary STS credentials
+  allow_test_result: false # isolated debug tests only
+
+# Optional account login security. Set the full browser origin with no trailing slash.
+account_security:
+  passkey_origin: "" # e.g. https://forum.example.com
+  passkey_rp_id: "" # e.g. forum.example.com
+  totp_encryption_key: "" # openssl rand -base64 32; keep a secure backup
+
+github_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: "" # http://127.0.0.1:8008/v1/auth/github/callback
+  client_secret_file: "" # filesystem path, e.g. custom/github-oauth.secret
+
+codeberg_oauth:
+  enabled: false
+  client_id: ""
+  callback_url: "" # http://127.0.0.1:8008/v1/auth/codeberg/callback
+  client_secret_file: "" # filesystem path, e.g. custom/codeberg-oauth.secret
+
+irc_login:
+  enabled: false
+  nickname: ""
+  account: ""
+  password_file: ""
+  realname: ""
+
+github_network:
+  dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
+  public_proxies: ['https://gh-proxy.org']

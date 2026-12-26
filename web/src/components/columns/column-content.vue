@@ -49,7 +49,14 @@ async function download(index: number) {
   window.open(result.signed_url, '_blank', 'noopener,noreferrer');
 }
 </script>
-<style scoped>
-.column-content { overflow-wrap: anywhere; min-width: 0; }
+<style lang="less" scoped>
+.column-content {
+    overflow-wrap: anywhere; 
+    min-width: 0;
+
+    .md-editor {
+        --md-bk-color: transparent;
+    }
+}
 .column-files { margin: 16px 0; }
 </style>

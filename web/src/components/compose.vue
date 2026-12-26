@@ -312,8 +312,8 @@ import {
   CreateOutline,
 } from '@vicons/ionicons5';
 import { createPost } from '@/api/post';
-import { parsePostTag, redirectPostEasterEgg } from '@/utils/content';
-import { openExternalLink } from '@/utils/external-link';
+import { parsePostTag } from '@/utils/content';
+import { textInputError } from '@/utils/text-input';
 import type { MentionOption, UploadFileInfo, UploadInst } from 'naive-ui';
 import { VisibilityEnum, PostItemTypeEnum } from '@/utils/IEnum';
 import { storeToRefs } from 'pinia';
@@ -451,11 +451,6 @@ const changeContent = (v: string) => {
   } else {
     content.value = v;
   }
-  redirectPostEasterEgg(v, (url) => {
-    if (!openExternalLink(router, url, {
-      trustedDomains: profile.value.trustedExternalDomains,
-    })) window.location.assign(url);
-  });
 };
 const setUploadType = (type: string) => {
   if (processingVideo.value || fileQueue.value.some((file) => file.status === 'uploading' || file.status === 'pending')) return;
@@ -541,10 +536,8 @@ const removeUpload = ({ file }: any) => {
 // 发布动态
 const submitPost = () => {
   if (processingVideo.value || fileQueue.value.some((file) => file.status !== 'finished')) return;
-  if (content.value.trim().length === 0) {
-    window.$message.warning(t('compose.contentRequired'));
-    return;
-  }
+  const error = textInputError(content.value);
+  if (error) return window.$message.warning(t(error));
 
   // 解析用户at及tag
   let { tags, users } = parsePostTag(content.value);
@@ -669,10 +662,16 @@ onMounted(() => {
                 display: flex;
                 align-items: center;
                 .text-statistic {
+                    flex: 0 0 20px;
                     margin-right: 8px;
                     width: 20px;
                     height: 20px;
                     transform: rotate(180deg);
+
+                    // Keep the ring out of the text line box before rotation.
+                    svg {
+                        display: block;
+                    }
                 }
             }
         }
@@ -715,7 +714,7 @@ onMounted(() => {
 }
 .dark {
     .compose-wrap {
-        background-color: rgba(16, 16, 20, 0.75);
+        background-color: var(--dark-surface);
     }
 }
 </style>

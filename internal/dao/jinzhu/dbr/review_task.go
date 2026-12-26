@@ -8,6 +8,7 @@ const (
 	ReviewCourseAnswer   = "course_answer"
 	ReviewNickname       = "nickname"
 	ReviewAvatar         = "avatar"
+	ReviewAbout          = "about"
 	ReviewPending        = "pending"
 	ReviewCompleted      = "completed"
 	ReviewCancelled      = "cancelled"
@@ -30,6 +31,13 @@ type ReviewTask struct {
 	CompletedOn        int64  `json:"completed_on"`
 	CreatedOn          int64  `json:"created_on"`
 	ModifiedOn         int64  `json:"modified_on"`
+	AIDiscussion       bool   `gorm:"column:ai_discussion;not null;default:false" json:"-"`
+	HandoffReason      string `gorm:"column:handoff_reason;not null;default:''" json:"handoff_reason,omitempty"`
+	AIModel            string `gorm:"column:ai_model;size:160;not null;default:''" json:"-"`
+	AIRequired         bool   `gorm:"column:ai_required;not null;default:false" json:"ai_required"`
+	AILeaseToken       string `gorm:"column:ai_lease_token" json:"-"`
+	AIRetryOn          int64  `gorm:"column:ai_retry_on" json:"-"`
+	AIAttempts         int    `gorm:"column:ai_attempts" json:"-"`
 }
 
 // ReviewTaskEvent is append-only assignment/decision history. Timeout counts

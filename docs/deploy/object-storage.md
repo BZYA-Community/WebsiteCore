@@ -11,8 +11,10 @@ If neither flag is set, `LocalOSS` is used automatically. All settings below are
 
 ## How uploads flow
 
-- **Backend-proxied** (no browser CORS involved): avatars generated at registration, tweet image/file attachments (`POST /v1/attachment/upload`). The browser uploads to the app; the app calls `PutObject` server-side.
+- **Backend-proxied** (no browser CORS involved): avatars generated at registration, tweet image/file attachments (`POST /v1/attachment`), and image hosting (`POST /v1/image-host`). The browser uploads to the app, which writes the file to object storage.
 - **Browser-direct** (requires bucket CORS): course video upload. With `AliOSS` enabled the backend issues a signed PostObject policy and the browser uploads **straight to your bucket**; with `LocalOSS` it falls back to proxy mode through `POST /v1/admin/course/video`.
+
+Image hosting requires a signed-in account with `image_host.upload`. Grant it through an identity group. The endpoint accepts a multipart `file` in PNG, JPEG, GIF, or static WebP up to `uploads.attachment_max_bytes` and 24 megapixels. It stores the original image under `public/image/hosted/` and returns a public `data.url`, with the image dimensions in `data.width` and `data.height`.
 
 ## LocalOSS
 
@@ -30,7 +32,7 @@ Object URLs are built as `http(s)://{Domain}/oss/{Bucket}/{objectKey}` and serve
 - path traversal outside `SavePath` is rejected;
 - objects under `attachment/` require a valid, unexpired HMAC-signed URL (issued by the backend via `SignURL`, 60 s validity for downloads) — they are not publicly accessible.
 
-Make sure `SavePath` exists and is writable by the service user; include it in your backups (see [database.md](database.md), "Also back up").
+Make sure `SavePath` exists and is writable by the service user; include it in your backups (see [database.md](database.md), 「Also back up」).
 
 ## AliOSS
 
@@ -38,7 +40,7 @@ Make sure `SavePath` exists and is writable by the service user; include it in y
 
 | Item | Requirement |
 | --- | --- |
-| Bucket | Read/write ACL "public read, private write" (avatars and images must be publicly readable; `attachment/` objects stay protected by signed URLs) |
+| Bucket | Read/write ACL 「public read, private write」 (avatars and images must be publicly readable; `attachment/` objects stay protected by signed URLs) |
 | AccessKey | Create a **RAM sub-account** with OSS permissions scoped to this bucket only — never use the root account's AK |
 | Endpoint | Region endpoint, e.g. `oss-cn-beijing.aliyuncs.com`. If the app runs on an ECS in the same region, use the **internal** endpoint (`oss-cn-beijing-internal.aliyuncs.com`) — free traffic, lower latency |
 | Domain | Public object domain: either the bucket's external domain `{bucket}.oss-cn-{region}.aliyuncs.com`, or a custom/CDN domain bound to the bucket in the OSS console (CNAME resolved) |
@@ -112,6 +114,37 @@ ObjectStorage:
 
 The startup log tells you which mode is active (`use OSS:Direct feature` / `OSS:TempDir` / `OSS:Retention`).
 
+## Object keys and private buckets
+
+Structured storage fields store an object key or keep an external URL unchanged. The default read paths preserve public-bucket and LocalOSS deployments. For a private AliOSS bucket, enable the opt-in site redirect for previously public media, using the API origin and a browser-reachable **public** OSS region endpoint:
+
+```yaml
+ObjectStorage:
+  legacy_url_bases:
+    - https://old-storage.example.com/
+    # LocalOSS paths include the bucket: https://old-forum.example.com/oss/paopao/
+AliOSS:
+  media_base_url: https://forum.example.com
+  download_endpoint: https://oss-cn-beijing.aliyuncs.com
+```
+
+Leave `media_base_url` empty for an existing public bucket. `AliOSS.Endpoint` may remain the internal endpoint for server-side writes. The download endpoint is used when signing links for browsers. The site URL must reach the backend at `/v1/media/object/*`; do not cache redirect responses at a CDN or reverse proxy.
+
+When enabled, avatars and other already-public image/video namespaces use a stable site URL. Each request gets a fresh, 5-minute HTTPS OSS URL; the route accepts only site-issued tokens for public namespaces. Tokens are bearer links, as the original public object links were. This route does **not** support `attachment/`: post attachments and restricted course files continue through their existing authenticated, permission-checked APIs. A site signing-secret rotation invalidates previously issued media links; normal page reloads obtain new links.
+
+### Upgrade and verify before changing bucket ACL
+
+1. Back up PostgreSQL and inventory the exact historical storage origins. Set `legacy_url_bases` **before** upgrading; the current configured storage base is included automatically. Use only URLs you control, with a terminating slash and any required path prefix. Do not put credentials or wildcards in this list.
+2. Upgrade normally. Migration `0041_object_keys` runs after `0040`, changes only known, safe object paths on trusted bases, and preserves external references and non-media blocks. Read `p_objectkey_migration_unmatched` for unmapped fields from trusted bases. Its rollback restores only a field still holding the migrated value, including active avatar review snapshots.
+3. Test in staging against a private bucket: confirm current and migrated avatars, covers, inline media, post downloads and course media; confirm unprivileged users cannot obtain restricted links. Audit legacy Markdown or HTML that embeds raw OSS addresses; the structured-field migration does not rewrite arbitrary prose. Keep the production bucket unchanged until all such references have compatible links and private-bucket tests pass.
+4. Only then apply the bucket permission change through your normal release process. If you need to roll back the application, restore any required storage visibility first. Take a database backup before rolling back the migration; the down script uses and removes its migration log.
+
+### Signed URLs and expiry
+
+Course video and lesson attachments are signed for `courseVideoSignExpireSec` (3600 s). Signing happens per request, after the caller's permission check (`CourseVideo`, `CourseAttachment` both require `authz.CourseView`), so a user without permission never receives a URL for a restricted resource.
+
+A lecture longer than the TTL needs the player to re-request the resource when playback fails; the frontend does this on the video element's error path. Increasing the TTL is not a substitute, because a longer TTL widens the window in which a leaked URL still works.
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |
@@ -119,7 +152,7 @@ The startup log tells you which mode is active (`use OSS:Direct feature` / `OSS:
 | Console: `blocked by CORS policy ... No 'Access-Control-Allow-Origin'` | Bucket has no CORS rule — see section 3. Verify with a preflight: `curl -i -X OPTIONS "https://{bucket}.{endpoint}/" -H "Origin: {your-origin}" -H "Access-Control-Request-Method: POST"` |
 | Video upload returns `400` with `x-oss-ec: 0002-00000703` | PostObject form is missing/misplacing the signature. Required fields: `key`, `policy`, `OSSAccessKeyId`, `Signature` (V1 signature, capital S), `success_action_status`, and `file` **last** |
 | Video upload returns `403 InvalidAccessKeyId` / `SignatureDoesNotMatch` | Wrong AK in config, or `AccessKeySecret` mismatched with the ID; RAM user lacks OSS write permission on the bucket |
-| Uploaded images 403 when opened | Bucket ACL is private-read; set "public read, private write" or bind a CDN with proper auth |
+| Uploaded images 403 when opened | Bucket is private; verify the configured site signer and that the resource uses a supported site URL |
 | Avatar generation fails at registration (500, `avatar.Generate err` in logs) | Storage backend unreachable or not writable: LocalOSS `SavePath` missing/read-only, or AliOSS credentials/bucket wrong |
 | Object URLs point at `127.0.0.1` in production | `LocalOSS.Domain` still the dev value — set it to the public domain (and `Secure: true` for https) |
 | Direct upload offered but you expected proxy | Course video direct mode activates only with the `AliOSS` feature; `LocalOSS` deployments always proxy through the backend |

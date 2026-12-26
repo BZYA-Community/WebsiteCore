@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """侧栏830px视口重叠验证: 按站点能力计算菜单数量，用户卡片不得压在菜单上."""
-import json, os, urllib.request
+import json
+import os
+import urllib.request
+
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("WEBSITE_BASE_URL", "http://127.0.0.1:8008").rstrip("/")
@@ -19,6 +22,27 @@ def login(username, password):
 def site_capabilities():
     with urllib.request.urlopen(API_BASE + "/v1/site/profile") as resp:
         return json.loads(resp.read())["data"]
+
+def expected_menu_count(site, subject, signed_in):
+    # The columns link is public. The rest follow the sidebar's route permissions.
+    permissions = set(subject.get("permissions") or [])
+
+    def can(*keys):
+        return bool(subject.get("is_operator") or permissions.intersection(keys))
+
+    count = 1
+    if can("post.view"):
+        count += 2 + int(bool(site.get("projects_enabled")))
+    if site.get("courses_enabled") and can("course.catalog"):
+        count += 1
+    if signed_in:
+        count += 2  # Profile and settings
+        count += sum((
+            can("image_host.upload"), can("profile.edit"), can("community.interact"),
+            can("site.manage"), can("user.manage", "identity.manage"),
+            can("content.review", "audit.view_all"),
+        ))
+    return count
 
 def measure(page):
     return page.evaluate("""() => {
@@ -46,11 +70,7 @@ def main():
     if not token and username and password:
         token = login(username, password)
     capabilities = site_capabilities()
-    courses_count = int(bool(capabilities.get("courses_enabled")))
-    projects_count = int(bool(capabilities.get("projects_enabled")))
-    expected_count = 2 + courses_count + projects_count
-    if token:
-        expected_count = 9 + courses_count + projects_count
+    endpoint = "/v1/user/info" if token else "/v1/identity"
     fails = 0
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -59,7 +79,10 @@ def main():
             if token:
                 ctx.add_init_script("localStorage.setItem('PAOPAO_TOKEN', '%s')" % token)
             page = ctx.new_page()
-            page.goto(BASE + "/", wait_until="domcontentloaded")
+            with page.expect_response("**" + endpoint) as session:
+                page.goto(BASE + "/", wait_until="domcontentloaded")
+            subject = session.value.json()["data"]
+            expected_count = expected_menu_count(capabilities, subject, bool(token))
             page.wait_for_selector(".sidebar-wrap .user-wrap", timeout=10000)
             page.wait_for_timeout(800)
             m = measure(page)
@@ -71,11 +94,14 @@ def main():
                 m["labels"][-1] if m["labels"] else "?", m["lastItem"]["bottom"], m["card"]["top"],
                 gap, "重叠!" if overlap else "无重叠",
                 m["menuScrollable"], m["menuOverflow"]))
-            if overlap or not ok_count: fails += 1
+            if overlap or not ok_count:
+                fails += 1
             page.screenshot(path=os.path.join(SHOTS, "sidebar_%d.png" % h))
             ctx.close()
         browser.close()
     print("RESULT:", "FAIL" if fails else "ALL PASS")
+    if fails:
+        raise SystemExit(1)
 
 if __name__ == "__main__":
     main()

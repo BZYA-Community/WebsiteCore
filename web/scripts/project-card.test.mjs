@@ -32,3 +32,12 @@ for (const count of [0, 1, 2, 4, 6]) {
   }
 }
 console.log('Project card cover rendering passed for 0, 1, 2, 4 and 6 images.');
+
+const repository = { owner: 'example', name: 'site', url: 'https://github.com/example/site' };
+const githubTree = render({
+  project: { images: [], title: 'site', creator: {}, tags: [], intro: '', url: repository.url },
+  repository,
+  t: (key) => key,
+}, []);
+assert.equal(walk(githubTree, (node) => node.type === 'github-repository-card').length, 1);
+assert.equal(walk(githubTree, (node) => node.props?.class === 'project-gallery').length, 0);

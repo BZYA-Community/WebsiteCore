@@ -40,6 +40,15 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:7.4.11
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -57,17 +66,64 @@ jobs:
       - name: Syntax check (build)
         run: go build ./...
 
+      - name: Prepare restricted SQL workbench test role
+        run: |
+          docker exec -i '${{ job.services.postgres.id }}' psql -X -v ON_ERROR_STOP=1 -U postgres -d websitecore_test <<'SQL'
+          CREATE ROLE websitecore_ops_test LOGIN PASSWORD 'websitecore_ops_test';
+          CREATE SCHEMA ops_workbench_test AUTHORIZATION websitecore_ops_test;
+          ALTER ROLE websitecore_ops_test SET search_path TO ops_workbench_test;
+          SQL
+
       # 单元测试(干净检出、无 config.yaml 的环境下也必须全绿, 见 #11)
       - name: Unit tests
         run: go test ./...
         env:
           TEST_POSTGRES_DSN: host=127.0.0.1 user=postgres password=postgres dbname=websitecore_test port=5432 sslmode=disable
+          TEST_REDIS_ADDR: 127.0.0.1:6379
+          WEBSITECORE_OPS_TEST_REDIS: 127.0.0.1:6379
+          WEBSITECORE_OPS_TEST_POSTGRES: host=127.0.0.1 user=websitecore_ops_test password=websitecore_ops_test dbname=websitecore_test port=5432 sslmode=disable
+          WEBSITECORE_UI_BUNDLE_TEST_POSTGRES: postgres://postgres:postgres@127.0.0.1:5432/websitecore_test?sslmode=disable
 
       - name: Install golangci-lint
         run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
 
       - name: Code quality (golangci-lint)
         run: golangci-lint run ./...
+
+      - name: Run isolated Starisle API smoke tests
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          STARISLE_SMOKE_DB: starisle_service_smoke_ci
+        run: |
+          export STARISLE_SMOKE_PG_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$STARISLE_SMOKE_PG_PASSWORD"
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<SQL
+          CREATE ROLE paopao LOGIN PASSWORD '$STARISLE_SMOKE_PG_PASSWORD';
+          CREATE DATABASE starisle_service_smoke_ci OWNER paopao;
+          SQL
+          export STARISLE_SMOKE_BINARY="$RUNNER_TEMP/community.test"
+          go test -c -o "$STARISLE_SMOKE_BINARY" ./internal/servants/web
+          python3 scripts/test_starisle.py
+          python3 scripts/check_starisle_extensions.py
+
+      - name: Setup Node for the Starisle build
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: starisle/yarn.lock
+
+      - name: Check the opt-in Starisle bundle and embedded routes
+        run: |
+          corepack enable
+          yarn --cwd starisle install --frozen-lockfile
+          yarn --cwd starisle format:check
+          yarn --cwd starisle lint
+          yarn --cwd starisle i18n:check
+          yarn --cwd starisle typecheck
+          yarn --cwd starisle build
+          go test -tags 'embed migration starisle' ./internal/servants/statick
+          CGO_ENABLED=0 go build -trimpath -tags 'embed migration starisle' -o "$RUNNER_TEMP/websitecore-starisle" .
 
   frontend:
     name: Frontend Check
@@ -93,16 +149,17 @@ jobs:
         run: yarn install --frozen-lockfile
 
       - name: Code quality (ESLint)
-        run: npm run lint
+        run: yarn lint
 
       - name: i18n locale packs (missing/unused/parity)
-        run: npm run i18n:check
+        run: yarn i18n:check
 
       - name: Frontend regression tests
         run: |
           yarn test:permissions
           yarn test:media
           yarn test:compose
+          yarn test:captcha
           yarn test:auth
           yarn test:courses
           yarn test:sidebar
@@ -113,7 +170,7 @@ jobs:
           yarn test:external-link
 
       - name: Syntax check (build)
-        run: npm run build
+        run: yarn build
 
       - name: Setup Python for browser BVT
         uses: actions/setup-python@v5
@@ -127,6 +184,18 @@ jobs:
 
       - name: Projects production browser BVT (fixture API)
         run: python scripts/project-browser.test.py
+
+      - name: GitHub profile README browser BVT (fixture API)
+        run: python scripts/github-profile-browser.test.py
+
+      - name: Content overflow browser BVT (fixture API)
+        run: python scripts/content-overflow.test.py
+
+      - name: Auth dialog browser BVT (fixture API)
+        run: python scripts/auth-browser.test.py
+
+      - name: Sidebar browser BVT (fixture API)
+        run: python scripts/sidebar-theme.test.py
 
       - name: Upload browser BVT failure artifacts
         if: failure()

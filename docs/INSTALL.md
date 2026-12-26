@@ -1,6 +1,6 @@
 # Installation Guide
 
-This guide covers the recommended ways to run WebsiteCore in development, evaluation, and self-hosted deployments. For a project overview, see [README.md](../README.md); for the full operations library, see [deploy/README.md](deploy/README.md).
+This guide covers the recommended ways to run Starisle in development, evaluation, and self-hosted deployments. For a project overview, see [README.md](../README.md); for the full operations library, see [deploy/README.md](deploy/README.md).
 
 ## Choose an Installation Path
 
@@ -13,7 +13,7 @@ This guide covers the recommended ways to run WebsiteCore in development, evalua
 
 ### For source-based development
 
-- Go `1.24+`
+- Go `1.26.6+` (see [`go.mod`](../go.mod))
 - Node.js `20.19+` or `22.12+`
 - Yarn `1.x`
 - Docker with Compose (for the local PostgreSQL / Redis / Meilisearch stack)
@@ -23,7 +23,6 @@ This guide covers the recommended ways to run WebsiteCore in development, evalua
 - `config.yaml.sample` - canonical configuration template (overrides over embedded defaults)
 - `docker-compose.dev.yml` - local PostgreSQL / Redis / Meilisearch dev stack
 - `scripts/migration/postgres/` - versioned migration SQL
-- `scripts/paopao-postgres.sql` - PostgreSQL bootstrap schema
 
 <a id="run-from-source"></a>
 
@@ -44,7 +43,7 @@ This guide covers the recommended ways to run WebsiteCore in development, evalua
    openssl rand -hex 24   # put the output into JWT.Secret
    ```
 
-3. Create the database schema from the embedded migrations:
+3. Initialize the empty PostgreSQL database with the embedded migrations:
 
    ```sh
    make migrate
@@ -144,14 +143,14 @@ make run TAGS='embed'
 
 ## Configuration Basics
 
-At startup, WebsiteCore reads either:
+At startup, Starisle reads either:
 
 1. `./custom/config.yaml`
 2. `./config.yaml`
 
 The first file found is used.
 
-Important: the external file is no longer expected to carry every runtime knob. WebsiteCore loads embedded defaults first, then overlays your local config file. A complete reference for every section and feature flag is in [deploy/configuration.md](deploy/configuration.md).
+Important: the external file is no longer expected to carry every runtime knob. Starisle loads embedded defaults first, then overlays your local config file. A complete reference for every section and feature flag is in [deploy/configuration.md](deploy/configuration.md).
 
 Recommended split:
 
@@ -257,5 +256,5 @@ For production-oriented deployment references, see:
 ## Operational Notes
 
 - For long-running deployments, it is reasonable to run the backend under a process manager and place Nginx in front of the application.
-- SMS uses Alibaba Cloud SMS. Select `account_verify.mode: phone` and configure `SmsAliyun` credentials, an approved signature, and a template using `${code}`; enable `Sms` for admin UI management. See [deploy/sms.md](deploy/sms.md). Juhe settings are no longer used. Missing SMS configuration makes phone verification unavailable.
+- SMS uses Alibaba Cloud SMS. Select `account_verify.mode: phone` and configure `SmsAliyun` credentials, an approved signature, and a template using `${code}`; no `Sms` feature flag is required. See [deploy/sms.md](deploy/sms.md). Juhe settings are no longer used. Missing SMS configuration makes phone verification unavailable.
 - The repository includes multiple runtime combinations; keep your selected `Features` set aligned with the infrastructure you actually provision.

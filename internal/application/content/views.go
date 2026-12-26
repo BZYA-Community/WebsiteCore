@@ -211,12 +211,12 @@ func (s *Views) RelationTypFrom(me *ms.User, username string) (res *cs.VistUser,
 		Username: username,
 	}
 	// visit by self
-	if me != nil && me.Username == username {
+	if me != nil && me.Username == username && activeProfileUser(me) {
 		res.UserId = me.ID
 		return
 	}
 	he, xerr := s.store.GetUserByUsername(username)
-	if xerr != nil || he == nil || he.Model == nil || he.ID <= 0 {
+	if xerr != nil || !activeProfileUser(he) {
 		return nil, fmt.Errorf("get user failed with username: %s", username)
 	}
 	res.UserId = he.ID
@@ -232,4 +232,8 @@ func (s *Views) RelationTypFrom(me *ms.User, username string) (res *cs.VistUser,
 		res.RelTyp = cs.RelationGuest
 	}
 	return
+}
+
+func activeProfileUser(user *ms.User) bool {
+	return user != nil && user.Model != nil && user.ID > 0 && user.IsDel == 0 && user.Status == ms.UserStatusNormal
 }

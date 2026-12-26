@@ -5,6 +5,7 @@
 package jinzhu
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -41,6 +42,7 @@ func newUserManageService(db *gorm.DB, ums core.UserMetricServantA) core.UserMan
 			fmt.Sprintf("%s.phone", _user_),
 			fmt.Sprintf("%s.status", _user_),
 			fmt.Sprintf("%s.avatar", _user_),
+			fmt.Sprintf("%s.github_avatar_id", _user_),
 			fmt.Sprintf("%s.is_admin", _user_),
 			fmt.Sprintf("%s.roles", _user_),
 			fmt.Sprintf("%s.is_operator", _user_),
@@ -77,7 +79,25 @@ func (s *userManageSrv) UserProfileByName(username string) (res *cs.UserProfile,
 		Where(s._userProfileWhere, username).
 		Select(s._userProfileColoumns).
 		First(&res).Error
+	if err == nil {
+		res.Avatar = dbr.AvatarReference(res.Avatar, res.GitHubAvatarID)
+	}
 	return
+}
+
+// PublicUserGitHubID checks the account and its GitHub binding in one uncached
+// query. An active local account without a binding has GitHub ID zero.
+func (s *userManageSrv) PublicUserGitHubID(ctx context.Context, username string) (int64, error) {
+	users := s.db.NamingStrategy.TableName("user")
+	links := s.db.NamingStrategy.TableName("account_github")
+	var row struct {
+		GitHubID int64 `gorm:"column:github_id"`
+	}
+	err := s.db.WithContext(ctx).Table(users+" AS account").Select("COALESCE(link.github_user_id, 0) AS github_id").
+		Joins("LEFT JOIN "+links+" AS link ON link.user_id = account.id").
+		Where("account.username = ? AND account.status = ? AND account.is_del = 0", username, ms.UserStatusNormal).
+		Take(&row).Error
+	return row.GitHubID, err
 }
 
 func (s *userManageSrv) GetUserByPhone(phone string) (*ms.User, error) {

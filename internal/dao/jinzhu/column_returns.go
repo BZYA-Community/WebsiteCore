@@ -6,6 +6,7 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"gorm.io/gorm"
 )
 
@@ -26,7 +27,7 @@ func returnedColumn(db *gorm.DB, actor *ms.User, id int64) (*ms.Column, error) {
 	row.Title, row.Summary, row.Body = submission.Title, submission.Summary, submission.Body
 	row.Attachments, row.Submission = submission.Attachments, submission
 	row.Cover = ""
-	return row, nil
+	return dbr.FormatColumn(row), nil
 }
 
 func (s *columnSrv) GetReturnedColumn(actor *ms.User, id int64) (*ms.Column, error) {
