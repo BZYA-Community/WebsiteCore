@@ -1,63 +1,60 @@
 # Configuration Reference
 
-Starisle is configured through three layers, applied in this order (later layers win):
+[Secrets](#required-secrets) · [Runtime features](#the-features-section) · [Servers](#servers) · [Search](#search-meili-tweetsearch) · [Uploads](#upload-limits-uploads) · [Contact verification](#contact-verification-account_verify) · [Moderation](#content-moderation-audit-and-ai_moderation) · [Operator](#bootstrap-operator-account-operator) · [账号登录与验证](#账号登录与验证)
+
+WebsiteCore applies three configuration layers in order. Later layers take precedence.
 
 ```text
 1. Embedded defaults    internal/conf/config.yaml, compiled into the binary
-2. External YAML file   ./custom/config.yaml, or ./config.yaml if that does not exist
-3. Admin site settings  stored in the database, edited at /#/admin/settings
+2. External YAML file   ./config.yaml, or ./custom/config.yaml if the first is absent
+3. Admin site settings  stored in the database, edited in the default web client at /#/admin/settings
 ```
 
-The external YAML file therefore only needs to contain the keys you want to change. Ports, databases, and feature selection stay file-based; most product and operational settings are managed in the admin UI and persisted to the database (they are re-applied to the in-memory configuration at every startup).
+The [loader](../../internal/conf/setting.go) searches relative to the working directory and merges **one** external file over the embedded defaults. Start from [config.yaml.sample](../../config.yaml.sample). Ports, databases and feature selection stay file-based. At startup the service reapplies registered overrides from the database. Use the default web client to edit them.
 
 ## Required secrets
 
-Two values must be set before first launch:
+Set `JWT.Secret` before migration. Configure a separate encryption key before saving secrets through the admin UI.
 
 | Key | Generate with | Consequence if missing |
 | --- | --- | --- |
-| `JWT.Secret` | `openssl rand -hex 24` | The process exits at startup. |
+| `JWT.Secret` | `openssl rand -hex 24` | Both `migrate` and `serve` exit during initialization. |
 | `AdminSettings.EncryptionKey` | a long random string | Secrets saved through the admin UI (search API keys, storage secrets, SMS AccessKey ID/Secret) cannot be encrypted or read back. |
 
 `EncryptionKey` is hashed with SHA-256 into a 32-byte AES key; every field marked as secret in the admin UI is stored in the database as AES-GCM ciphertext with an `enc:v1:` prefix. Rotating it makes previously stored secrets unreadable — re-enter them in the admin UI after a rotation.
 
 ## The `Features` section
 
-`Features` selects capability bundles (「feature suites」). `Default` is applied on every start; additional suites can be activated per-run with CLI flags.
+`Features.Default` selects the runtime features used by a normal start.
 
 ```yaml
 Features:
   Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
 ```
 
-Runtime overrides:
-
-```sh
-./paopao serve                                  # default suite
-./paopao serve --no-default-features --features develop   # only the named suite
-```
-
-Feature names are case-insensitive. Every feature recognized by the codebase, grouped by domain:
+The embedded `Features.Default` is empty. The example above comes from the root sample. Keep all needed entries when replacing this list. The `serve` command accepts additional features through `--features`, or a replacement list with `--no-default-features --features`. Only names defined in your YAML can be used as named suites.
 
 | Domain | Feature names | Notes |
 | --- | --- | --- |
-| Sub-services | `Web`, `Docs`, `Pprof`, `Metrics` | `Web` (port 8008) is the main API and serves the SPA |
-| Frontend | `Frontend:Web`, `Frontend:EmbedWeb` | `EmbedWeb` serves the frontend compiled into the binary (`embed` build tag) |
+| Sub-services | `Web`, `Docs`, `Docs:OpenAPI`, `Pprof`, `Metrics` | `Web` runs the API. The docs viewer requires both docs flags and the `docs` build tag |
+| Frontend | `Frontend:Web`, `Frontend:EmbedWeb` | `Frontend:EmbedWeb` mounts the [selected client](../INSTALL.md#build-tags-and-features) on the API listener |
 | Database | `Postgres` | the only supported database |
 | Search | `Meili` | Meilisearch is the recommended engine; without it, search falls back to PostgreSQL `ILIKE` |
-| Cache index | `BigCacheIndex`, `SimpleCacheIndex`, `RedisCacheIndex` | timeline caching strategy |
-| Object storage | `LocalOSS`, `AliOSS` | enable exactly one (defaults to `LocalOSS`); sub-features `OSS:TempDir`, `OSS:Retention` control upload staging |
+| Cache index | `BigCacheIndex`, `SimpleCacheIndex`, `RedisCacheIndex` | Legacy index adapters. See the active Redis cache below |
+| Object storage | `LocalOSS`, `AliOSS` | Select one explicitly. Sub-features `OSS:TempDir`, `OSS:Retention` control upload staging |
 | SMS settings | None required | Alibaba Cloud SMS uses complete `SmsAliyun` settings; see [sms.md](sms.md) |
 | Logging | `LoggerFile`, `LoggerOtlp` | |
-| Observability | `Sentry`, `Pyroscope` | |
+| Observability | `Sentry`, `Pyroscope` | Pyroscope needs the `pyroscope` build tag |
 | Migration | `Migration` | auto-migrate schema at startup; requires a binary built with the `migration` tag |
 | Registration | `Web:DisallowUserRegister` | closes public registration |
 
-The full maturity/support matrix is in [../features-status.md](../features-status.md).
+The [sample](../../config.yaml.sample) selects `Meili` but leaves `Meili.ApiKey` blank. For registration, `WebProfile.AllowUserRegister` advertises availability to the UI. To close registration on the server, add `Web:DisallowUserRegister` alongside `Web` and set `WebProfile.AllowUserRegister: false` for the UI.
+
+The feature matrix is in [../features-status.md](../features-status.md).
 
 ## Configuration sections
 
-All sections below are defined in `internal/conf/setting.go`; defaults live in `internal/conf/config.yaml`. Only the sections relevant to your enabled features need to appear in your external `config.yaml`.
+The [configuration package](../../internal/conf/) defines and validates these sections. Defaults live in [config.yaml](../../internal/conf/config.yaml). Only the sections relevant to your enabled features need to appear in your external `config.yaml`.
 
 ### Servers
 
@@ -68,10 +65,12 @@ Each sub-service has its own HTTP server block (`RunMode`, `HttpIp`, `HttpPort`,
 | `WebServer` | 8008 | main API + SPA (the only port users need) |
 | `FrontendWebServer` | 8006 | standalone frontend static server (`Frontend:Web`) |
 | `DocsServer` | 8011 | OpenAPI docs (`docs` build tag) |
-| `PprofServer` | 6060 | pprof (`Pprof` feature) |
+| `PprofServer` | 6060 | pprof (`Pprof` feature and `pprof` build tag) |
 | `MetricsServer` | 6080 | Prometheus metrics (`Metrics` feature) |
 
-Keep every port except `WebServer` bound to `127.0.0.1` or an internal interface in production.
+The embedded HTTP settings bind to `0.0.0.0`. Restrict auxiliary listeners to loopback or an internal interface. Behind a host proxy, bind `WebServer` to loopback too.
+
+`WebServer.message_stream_origins` defaults to `[]` for same-origin WebSockets. For a separate UI add its exact browser origin with scheme and port. HTTP is accepted only on loopback. See [message routing](../development.md#message-websocket).
 
 `WebServer.trusted_proxies` defaults to `[]`. With that default, client IP limits use the TCP peer address and ignore `X-Forwarded-For` and `X-Real-IP`. If an actual reverse proxy sits in front of the service, list only its IP addresses or narrowly scoped CIDRs:
 
@@ -131,6 +130,8 @@ Meili:
 
 `TweetSearch` tunes the async indexing bridge: `MaxUpdateQPS` (10-10000, default 100) and `MinWorker` (5-1000, default 10). The `Meili` values are also editable in the admin UI (search group). When the `Meili` feature is not enabled, search falls back to direct PostgreSQL `ILIKE` fuzzy matching — no external search service required.
 
+An enabled but misconfigured Meilisearch service can fail to index or search. For the development key see [local setup](local.md#2-configure). On upgrade, if the server adds the `audit_status` filter to an existing index, call `GET /v1/sync/index` once with a signed-in account that has `site.manage`. This schedules an asynchronous rebuild and removes stale entries. Check logs and verify results after indexing. See the [search policy](../development/backend-structure.md#interface-contracts).
+
 ### Outbound link safety (`WebProfile.TrustedExternalDomains`)
 
 External HTTP(S) links first open a leave-community warning. HTTPS links whose hostname matches a trusted domain, or one of its subdomains, skip the warning. Configure bare registrable hostnames without a scheme, path, port or user information:
@@ -152,17 +153,34 @@ The operator can update the same list live from the admin settings page. HTTP li
 | `LocalOSS` | `SavePath`, `Secure`, `Bucket`, `Domain` |
 | `AliOSS` | `Endpoint`, `AccessKeyID`, `AccessKeySecret`, `Bucket`, `Domain` |
 
-All of these are also manageable from the admin UI (storage group). `LocalOSS.SavePath` defaults to `custom/data/paopao-ce/oss` relative to the working directory — back this directory up. When no storage feature is enabled, `LocalOSS` is used automatically. Full setup guide — including AliOSS bucket/CORS preparation and browser-direct uploads — is in [object-storage.md](object-storage.md).
+The default client exposes registered storage fields under the storage group. Configure `ObjectStorage.legacy_url_bases`, `AliOSS.media_base_url` and `AliOSS.download_endpoint` in YAML. `LocalOSS.SavePath` defaults to `custom/data/paopao-ce/oss` relative to the working directory — back this directory up. Keep `LocalOSS` in the feature list for local serving. The storage adapter falls back to disk, but the Web listener only registers local object routes with the flag enabled. Full setup guide — including AliOSS bucket/CORS preparation and browser-direct uploads — is in [object-storage.md](object-storage.md).
+
+### Upload limits (`uploads`)
+
+[Upload validation](../../internal/conf/uploads.go) accepts positive byte limits up to the defaults below. `GET /v1/site/profile` exposes the four byte limits as `upload_limits`. Match the proxy body limit to the upload path in [object storage](object-storage.md).
+
+| Key | Default and maximum |
+| --- | --- |
+| `attachment_max_bytes` | 15 MiB |
+| `course_attachment_max_bytes` | 50 MiB |
+| `course_resource_max_bytes` | 2 GiB |
+| `video_input_max_bytes` | 30 MiB |
+
+`credential_ttl_seconds` defaults to 3600 and accepts 60–86400 seconds. This controls course upload credentials. Download links have their own lifetimes.
+
+### Contact verification (`account_verify`)
+
+Accounts created with a password use the configured contact verification channel. The default `mode: email` requires `account_verify.aliyun.client_id`, `client_secret` and `sender` for Aliyun Mail. Keep the configured HTTPS `endpoint`. In `mode: phone` configure SMS below. New GitHub and Codeberg accounts require phone verification in either mode. Check `account_verify_mode`, `contact_verification_available` and `phone_verification_available` in `GET /v1/site/profile`.
 
 ### SMS (`SmsAliyun`)
 
-Keys: `AccessKeyID`, `AccessKeySecret`, `SignName`, `TemplateCode`. Select `account_verify.mode: phone` and use an approved template with the single `${code}` variable. The admin settings and SMS sending do not require the legacy `Sms` feature flag. Any missing SMS field makes phone verification unavailable. There is no automatic fallback to another provider. Old `SmsJuhe` and `sms_juhe.*` values are no longer used; configure all four Alibaba Cloud fields and restart after upgrading. See [sms.md](sms.md) for RAM permissions, setup, and delivery checks.
+Configure `AccessKeyID`, `AccessKeySecret`, `SignName` and `TemplateCode` with an approved template that uses only `${code}`. Choose `account_verify.mode: phone` to require phone verification for password signups. The SMS provider can also serve OAuth signups, SMS login and account recovery while regular signups use email. The legacy `Sms` flag is unnecessary. Old Juhe settings have no effect. Restart after changing the four fields and follow the [delivery checks](sms.md).
 
 `account_verify` controls code lifetime (`code_ttl_seconds`, default 300), resend cooldown (`cooldown_seconds`, 60), attempts (`max_attempts`, 5), and sends per account/address over the last 24 hours (`max_daily_sends`, 10). `dev_skip_code` defaults to `false`; only its explicit combination with `App.RunMode: debug` bypasses provider delivery and code matching for local development. Startup rejects it outside debug mode.
 
 ### Caching (`Cache`, `CacheIndex`, `SimpleCacheIndex`, `BigCacheIndex`, `RedisCacheIndex`)
 
-`Cache` sets per-domain Redis TTLs (user info, timelines, comments, unread messages, online users...). The `*CacheIndex` sections configure the public timeline cache selected by the corresponding feature; e.g. `BigCacheIndex` has `MaxIndexPage`, `HardMaxCacheSize` (MB), `ExpireInSecond`.
+The [Web timeline](../../internal/servants/web/loose.go) uses the [Redis application cache](../../internal/dao/cache/web.go) for page snapshots. `Cache.IndexTweetsExpire` controls their TTL in seconds. Other `Cache` entries cover comments, messages and related data. The `*CacheIndex` sections still load and their legacy adapters remain in the codebase. Selecting an index flag does not switch the current timeline handler to one of those adapters.
 
 ### Background workers (`EventManager`, `MetricManager`, `JobManager`)
 
@@ -172,14 +190,22 @@ Worker pool sizes and buffer limits; `JobManager` holds cron expressions (`MaxOn
 
 `Logger.Level` accepts `panic|fatal|error|warn|info|debug|trace`. Each sink section carries its own connection settings; use `release` + `error` level in production.
 
-### Content moderation (`Audit`)
+### Content moderation (`Audit` and `ai_moderation`)
 
 ```yaml
 Audit:
-  Enabled: true   # defaults to true when the section is absent
+  Enabled: true
+  DeadlineHours: 48
+  AssignmentIntervalSeconds: 60
+ai_moderation:
+  enabled: false
+  publications: queue
+  conversations: true
 ```
 
-When enabled, posts/comments/replies/nickname changes from regular users enter a moderation queue and become public only after approval; users with the Mentor role or above are exempt. Every decision is written to an audit log. Editable live from the admin UI (audit group). For a youth-oriented community this should stay enabled.
+These are the root sample values. `Audit.Enabled` controls ordinary review of non-private posts and other covered submissions. `content.publish_unreviewed` can exempt a user from ordinary review. AI-required submissions have a separate gate. Assignment deadlines accept 1–720 hours, and the scan interval accepts 5–3600 seconds.
+
+**The sample holds both publications and covered discussions.** In `queue` mode no worker consumes them. The embedded default for `conversations` is `false` for configurations that omit it. With scoped `auto`, uncertain decisions and repeated failures can pass to manual reviewers. Global automation changes reviewer membership. Read the [moderation guide](ai-moderation.md) before changing scope.
 
 ### Optional product modules (`courses`, `projects`)
 
@@ -190,29 +216,56 @@ projects:
   enabled: true
 ```
 
-`courses.enabled` controls course routes and APIs. `projects.enabled` controls the Projects navigation entry and route, project publishing, and project-specific rendering in the public timeline and post detail pages. Both default to `true` when their section is absent. Disabling Projects also rejects new posts carrying the reserved `项目` tag; existing posts remain ordinary posts and are still accessible through the timeline and their direct links. Project names are limited to 30 Unicode characters. Project tags are stored separately from post tags, and project introductions support Markdown (with raw HTML disabled).
+`courses.enabled` controls course routes and APIs. `projects.enabled` controls the Projects navigation entry and route, project publishing, and project-specific rendering in the public timeline and post detail pages. Both default to `true` when their section is absent. Disabling Projects also rejects new posts carrying the reserved `项目` tag; existing posts remain ordinary posts and are still accessible through the timeline and their direct links. Submissions with `kind: project` or `kind: paper` allow 120 Unicode characters in the title and 30,000 in the introduction. Older requests without a kind use 30 and 800 respectively. Project tags are stored separately from post tags, and project introductions support Markdown (with raw HTML disabled).
 
-Project cards accept GitHub repositories and public Codeberg repositories at `https://codeberg.org/owner/repo`. Codeberg links are verified anonymously through the Codeberg API when you create or edit a project. The request uses direct HTTPS to `codeberg.org`, so the server needs outbound access to that host. Existing GitHub DNS and relay settings apply to GitHub. [Forgejo API documentation](https://forgejo.org/docs/latest/user/api/usage/)
+A typed project may supply a body without a repository. A paper requires a body and accepts an optional HTTPS link. See [publication validation](../../internal/core/projects.go). Project cards accept GitHub repositories and public Codeberg repositories at `https://codeberg.org/owner/repo`. Codeberg links are verified anonymously through the Codeberg API when you create or edit a project. The request uses direct HTTPS to `codeberg.org`, so the server needs outbound access to that host. Existing GitHub DNS and relay settings apply to GitHub. [Forgejo API documentation](https://forgejo.org/docs/latest/user/api/usage/)
 
-These switches are file-based and require a server restart after changing `config.yaml`.
+Restart the service after editing these module switches.
+
+#### Projects database upgrade
+
+After the column migrations `0034_columns` and `0035_column_returns`, run
+`0036_project_module` before enabling Projects. The project migration preserves
+historical external URLs in full, including long signed query strings; its URL
+column is TEXT. The 2048-character limit applies only to newly submitted project
+URLs. Existing post content remains intact during backfill and rollback.
+
+A database that ran the unpublished `0034_project_module`
+is a separate, unsupported automatic-upgrade path; this does not apply to a
+deployment that used the main branch migration for version 35. Before running further migrations on such
+a database, take and verify a backup, inspect its migration version/dirty flag
+and actual tables, and inventory any project-only records created since that
+migration. Prepare and review a data-preserving reconciliation for that specific
+state before proceeding. Do not force the version to 35/36, drop the project
+tables, or blindly run the old down migration: version 34 on main belongs to
+Columns, and rollback deletes project-only metadata, members and follows.
 
 ### Bootstrap operator account (`Operator`)
 
 ```yaml
 Operator:
-  Username: kiana   # empty username disables the mechanism
-  Password: ""      # 6-16 chars
+  Username: ""       # disable provisioning
+  Password: ""
+  IdentityOwnerID: 0
 ```
 
-At every startup the server ensures this account exists with the Operator role and admin flag: it is created if missing (when a password is set), and its password is reset if it no longer matches the config value. Set the password in production, then consider clearing it from the file once the account exists so the password is no longer reset on restart.
+The [startup routine](../../cmd/serve/) uses the username to identify the operator. The embedded and sample username is `kiana`. Set it explicitly before accepting registrations.
+
+- If the username is empty, provisioning is disabled. An absent account is created only with a configured 6–16 character password.
+- If the username already exists, the server sets `is_operator` and removes the account's group memberships **even with a blank password**. A valid nonempty configured password resets a differing password on restart. After initial setup change the password and clear the configured password.
+- `IdentityOwnerID: 0` uses the normal delegation rules. A positive numeric ID reserves group, membership and badge changes for that active account. It grants no other operator powers. See [group administration](../starisle.md#group-administration) for recovery and access checks.
+
+### Operations tools
+
+`ops_sql.dsn` defaults to empty. Configure a separate, restricted PostgreSQL login to enable the SQL workbench. See [运维工具](ops-tools.md) for permitted operations, Redis cache refresh and isolated tests.
 
 ### Frontend profile (`WebProfile`)
 
-Site-level UI knobs: trends bar, attachments/videos allowed, registration allowed, tweet length and ellipsis sizes, default tweet visibility, message polling interval, copyright strings. These are managed in the admin UI (web/profile group); the YAML values only seed the first boot. `AllowUserRegister` is bootstrap-only. The public phone-binding capability is derived from `account_verify.mode` and channel availability; the legacy `WebProfile.AllowPhoneBind` value does not enable an unconfigured SMS channel.
+The public profile includes visibility, post limits, attachment and video options, registration availability, copyright strings and trusted domains. Registered settings can override YAML defaults. `AllowUserRegister` is bootstrap-only. The server calculates phone binding from the active channel and its availability. Setting the legacy `WebProfile.AllowPhoneBind` alone cannot enable it.
 
 ## Admin-managed settings (`/#/admin/settings`)
 
-Settings registered in `internal/sitesetting/registry.go` are grouped in the admin UI as: web/profile, app (general, limits), search (bridge, meili), storage (common + each backend), notifications/sms_aliyun, and audit. The SMS section remains editable before SMS has been configured.
+The default web client's settings page uses the [registry](../../internal/sitesetting/registry.go) for Web profile and GitHub OAuth, application limits, search, storage, SMS and audit settings. The SMS section remains editable before SMS has been configured.
 
 Each setting has an apply mode:
 
@@ -226,25 +279,11 @@ Secret fields (API keys, passwords, `sms_aliyun.access_key_id`, `sms_aliyun.acce
 
 ## Keeping sample and embedded config in sync
 
-`config.yaml.sample` (repository root) is the canonical template for new deployments; `internal/conf/config.yaml` is the embedded default compiled into the binary. When you add or rename a configuration key, update **both** files in the same PR — CI reviewers check for this, and it is an item on the PR template checklist.
+`config.yaml.sample` (repository root) is the canonical template for new deployments; `internal/conf/config.yaml` is the embedded default compiled into the binary. When you add or rename a configuration key, update **both** files in the same PR and check the applicable [PR template](../../.github/PULL_REQUEST_TEMPLATE/).
 
-### Projects database upgrade
+## 账号登录与验证
 
-After the column migrations `0034_columns` and `0035_column_returns`, run
-`0036_project_module` before enabling Projects. The project migration preserves
-historical external URLs in full, including long signed query strings; its URL
-column is TEXT. The 2048-character limit applies only to newly submitted project
-URLs. Existing post content remains intact during backfill and rollback.
-
-A database that already ran the unpublished `0034_project_module` from this PR
-is a separate, unsupported automatic-upgrade path; this does not apply to a
-normal main deployment at version 35. Before running further migrations on such
-a database, take and verify a backup, inspect its migration version/dirty flag
-and actual tables, and inventory any project-only records created since that
-migration. Prepare and review a data-preserving reconciliation for that specific
-state before proceeding. Do not force the version to 35/36, drop the project
-tables, or blindly run the old down migration: version 34 on main belongs to
-Columns, and rollback deletes project-only metadata, members and follows.
+[通行密钥与两步验证](#通行密钥与可选两步验证) · [GitHub](#github-登录注册与绑定) · [Codeberg](#codeberg-登录) · [第三方注册](#第三方注册与手机号验证) · [找回密码与短信登录](#账号找回) · [Libera.Chat](#liberachat-登录)
 
 ### 阿里云验证码 2.0（账号、发帖、评论与高频访问）
 
@@ -359,11 +398,13 @@ github_network:
   public_proxies: ['https://gh-proxy.org']
 ```
 
+每项最多四个候选，按配置顺序尝试。将 `public_proxies` 设为 `[]` 可关闭第三方回退。前缀代理会接收公开 GitHub 资源的 URL。配置在服务启动时读取。[GH-Proxy 前缀格式](https://gh-proxy.com/en/docs/quick-start)
+
 ### 账号找回
 
 配置完整的 [阿里云短信](sms.md) 和 `write_captcha.sms_scene_id` 后，登录窗口会显示「找回账号」。星屿中对应的入口为「忘记密码」。输入用户名和已绑定的手机号，通过人机验证后申请短信。发送接口统一提示。短信验证通过后，已开启两步验证的账号还需提供验证器动态码或一次性恢复码。修改密码、消耗凭证和注销旧会话在同一个事务中完成。之后需重新登录，已有的 TOTP、Passkey 和第三方绑定继续生效。
 
-星屿的「验证码登录」使用上述短信和人机验证配置，要求数据库迁移到 **0075**。登录码只用于登录，与绑定手机、设置初始密码及找回密码的验证码分开。服务端仍按账号、地址和 IP 限制发送频率。
+星屿的「验证码登录」使用上述短信和人机验证配置，依赖 **0075** 引入的验证码用途，部署时请执行全部迁移。登录码只用于登录，与绑定手机、设置初始密码及找回密码的验证码分开。服务端仍按账号、地址和 IP 限制发送频率。
 
 ### Libera.Chat 登录
 
@@ -379,5 +420,3 @@ irc_login:
 ```
 
 用户先在论坛开启两步验证，并在「设置 → 账户安全与登录 → Libera.Chat 账号」绑定已注册的 IRC 账号。之后可从登录窗口生成一次性指令，在已登录的 IRC 客户端私聊机器人，再完成论坛两步验证。机器人通过 Libera.Chat 的 SASL 验证自身身份，并使用服务器提供的 `account` 消息标签确认对方的已注册账号。 [Libera.Chat SASL](https://libera.chat/guides/sasl) [IRCv3 account-tag](https://ircv3.net/specs/extensions/account-tag)
-
-每项最多四个候选，按配置顺序尝试。将 `public_proxies` 设为 `[]` 可关闭第三方回退。前缀代理会接收公开 GitHub 资源的 URL。配置在服务启动时读取。[GH-Proxy 前缀格式](https://gh-proxy.com/en/docs/quick-start)

@@ -1,13 +1,12 @@
 # Public Launch Checklist
 
-Everything that must be true before a Starisle instance accepts traffic from the public internet. Work top to bottom; the sections marked **blocking** will cause real damage or real legal trouble if skipped.
+Use this checklist with the [production guide](production.md) and the [configuration reference](configuration.md). Verify each item against the selected client, enabled features and hosting environment.
 
 ## Network exposure (blocking)
 
 - [ ] The firewall / cloud security group allows inbound traffic on **80 and 443 only** (plus SSH from known addresses).
-- [ ] `WebServer.HttpIp` is `127.0.0.1` and Nginx is the only public entry point.
-- [ ] PostgreSQL, Redis, Meilisearch have **no published ports** beyond `127.0.0.1` (or none at all in a compose network). Verify from outside the server:
-      `nmap -Pn -p 5432,6379,7700,8008,6060,6080,8011 your-server-ip`
+- [ ] The native service binds to `127.0.0.1`, or the container publishes the API on host loopback only. Nginx forwards WebSocket upgrades and `WebServer.trusted_proxies` matches the actual proxy peer.
+- [ ] PostgreSQL, Redis and any Meilisearch listener are restricted to loopback or the private service network. Check the published ports and firewall rules.
 - [ ] Auxiliary servers stay disabled or internal: `Pprof` (6060), `Metrics` (6080), `Docs` (8011) are not reachable from the internet. Pprof in particular allows arbitrary profiling of the live process.
 - [ ] HTTPS is enforced: valid certificate, HTTP redirects to HTTPS, `LocalOSS.Secure: true` and `LocalOSS.Domain` set to the public domain so attachment URLs are https.
 
@@ -18,14 +17,15 @@ Everything that must be true before a Starisle instance accepts traffic from the
 - [ ] Database, Redis (`requirepass`), and Meilisearch (`MEILI_MASTER_KEY`) passwords are strong and unique per service.
 - [ ] `config.yaml` and compose `.env` are mode `600`, owned by the service user, and **never committed to git**.
 - [ ] The Operator bootstrap password has been changed through the UI and removed from `config.yaml`.
-- [ ] No key, token, password, or real phone number appears anywhere in the repository — this is an automatic reject in code review (see the reviewer charter embedded in `.github/workflows/claude-review.yml`).
+- [ ] Live secrets, OAuth callbacks with query strings, private media links and personal data stay out of repository files, screenshots and shared logs.
 
 ## Application hardening
 
 - [ ] `App.RunMode` and `Logger.Level` set to `release` / `error`.
-- [ ] Content moderation is on: `Audit.Enabled: true`. For a youth community this is not optional — regular users' posts, comments, replies, and nickname changes must pass moderation before becoming public.
-- [ ] Decide registration policy: open (`WebProfile.AllowUserRegister`) vs. closed (`Web:DisallowUserRegister` feature). If open, moderation and reporting paths must be staffed.
-- [ ] Phone binding: select `account_verify.mode: phone`, configure all four `SmsAliyun` fields, and restart ([sms.md](sms.md)); no `Sms` feature flag is required. Confirm real receipt and binding with a deployment-owned number. Missing configuration makes the channel unavailable; `dev_skip_code` must remain `false` in production.
+- [ ] Select [moderation scope](ai-moderation.md) and staff manual review, escalation and reports. Keep `Audit.Enabled: true`. With `publications: queue` and global automation off, AI-required work stays pending. Confirm the expected approval path before launch.
+- [ ] Choose registration policy. For closed registration enable `Web:DisallowUserRegister` and set `WebProfile.AllowUserRegister: false`. For open registration test a new account and contact verification.
+- [ ] Configure [email or SMS](configuration.md#contact-verification-account_verify) and verify actual receipt. New GitHub and Codeberg accounts require phone verification even in email mode. Disable `account_verify.dev_skip_code` and `write_captcha.allow_test_result`.
+- [ ] Confirm `Operator.Username` belongs to the intended operator or disable provisioning. Check `Operator.IdentityOwnerID` and group administration on every instance.
 - [ ] Daily private-message cap (`App.MaxWhisperDaily`) and captcha attempt limits are at sane values.
 - [ ] `client_max_body_size` in Nginx matches the largest upload you intend to allow.
 
@@ -47,20 +47,20 @@ Everything that must be true before a Starisle instance accepts traffic from the
 
 ## Operational readiness
 
-- [ ] Database schema is migrated: register + login work, and the logs show no `relation "p_user" does not exist (SQLSTATE 42P01)` (see [database.md](database.md)).
-- [ ] systemd `Restart=always` verified (kill the process, watch it come back).
+- [ ] The [schema version](database.md#running-migrations) matches the binary, the dirty flag is false and account access works as configured.
+- [ ] The systemd or Compose restart policy has been tested in staging.
 - [ ] Logs are being written and rotated (`LoggerFile` under `custom/`, plus journald for the service itself). Consider `LoggerOtlp`/Sentry for centralized error tracking — do not expose their endpoints publicly.
 - [ ] Monitoring in place (uptime check on the homepage; Prometheus scrape of the internal `Metrics` port if enabled).
-- [ ] Upgrade and rollback procedures agreed, using tested release tags as described in [production.md](production.md).
-- [ ] Subscribe to dependency updates: Dependabot runs weekly against the `dev` branch; security fixes flow through the normal PR + review process ([../ci-cd.md](../ci-cd.md)).
+- [ ] Upgrade and rollback procedures agreed, using tested revisions as described in [production.md](production.md).
+- [ ] Review Go and frontend dependency updates. The weekly Dependabot version update job covers Go modules on `dev` ([../ci-cd.md](../ci-cd.md)).
 - [ ] Vulnerability reporting channel published: GitHub private security report, per [../../SECURITY.md](../../SECURITY.md).
 
 ## Launch-day smoke test
 
-1. Register a fresh account from an external network.
-2. Post content as a regular user; confirm it lands in the audit queue (`/#/admin/audit`) and becomes visible only after approval.
-3. Upload an image and a video; confirm URLs are https on your domain.
-4. Search a keyword; confirm Meilisearch returns results.
-5. Send a private message between two test accounts; confirm the permission rules behave (see the whisper matrix in `scripts/test_whisper_matrix.py`).
-6. Log in as Operator; confirm admin pages (`/#/admin/users`, `/#/admin/settings`) load and role changes are logged.
+1. Check sign-in, the registration policy and advertised capabilities at `/v1/site/profile`.
+2. Publish as an ordinary test user. Check pending visibility, the configured decision or handoff and the author's notification.
+3. Upload an image and test a signed course resource with authorized and unauthorized accounts.
+4. Search for a known approved public post. Check that pending and private content stays out of results.
+5. Test messages between an eligible pair and confirm that two ordinary students cannot start a private conversation. Verify unread updates.
+6. Check `/v1/identity` for the operator, group owner and reviewer. Test the selected client's administration pages, including group change logs.
 7. Force a backup, restore it to a scratch instance, and confirm the site comes up.

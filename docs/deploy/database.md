@@ -2,13 +2,7 @@
 
 ## Supported database
 
-| Engine | Status | Default |
-| --- | --- | --- |
-| PostgreSQL | Fully supported, only choice | `postgres:18.6` in the dev stack |
-
-Enable the `Postgres` feature and fill in the config section. MySQL and SQLite support were removed in this fork (2026-09-27 / 2026-09-25 respectively).
-
-For all deployments, PostgreSQL is the only supported database — it is what the development stack and CI-adjacent tooling standardize on.
+WebsiteCore uses PostgreSQL. The [development stack](../../docker-compose.dev.yml) and [CI](../../.github/workflows/ci.yml) both use PostgreSQL 18.6. Leave `Database.TablePrefix` at `p_` with the shipped migrations, which reference those table names directly.
 
 ## Running the database with Docker
 
@@ -23,31 +17,30 @@ For local development, `make deps-up` starts everything (see [local.md](local.md
 
 ### Migrations
 
-The schema is defined by versioned SQL migrations under `scripts/migration/`:
-
-```text
-scripts/migration/
-└── postgres/   0001_initialize_schema ... 0023_remove_friendship   (23 pairs)
-```
-
-Each migration is a pair of `NNNN_name.up.sql` / `NNNN_name.down.sql` files, embedded into the binary at build time (only when the `migration` build tag is present) and executed by [golang-migrate](https://github.com/golang-migrate/migrate). The applied version is tracked in the `p_schema_migrations` table (`Database.TablePrefix` + `schema_migrations`).
+[PostgreSQL migrations](../../scripts/migration/postgres/) ship as numbered `NNNN_name.up.sql` and `NNNN_name.down.sql` pairs. This checkout contains 71 pairs, from `0001_initialize_schema` to [0076_program_image_limit](../../scripts/migration/postgres/0076_program_image_limit.up.sql). The version numbers skip 0027–0029, 0039 and 0071. Use the highest migration in the deployed revision, independent of the file count.
 
 ### Running migrations
 
+Run one of these commands from the working directory containing the intended configuration. Both require `JWT.Secret` and PostgreSQL connection settings.
+
 ```sh
-make migrate
+make migrate         # source checkout, adds the migration build tag
+./paopao migrate     # installed binary built with the migration tag
 ```
 
-This compiles the binary with `-tags migration` and runs the `migrate` subcommand against the database configured in `config.yaml`. Run it:
+On first use, run the migration before serving any requests. Compose creates only the database. On upgrades, back up data and configuration, stop old processes, run the **new** migration command once and check its exit status. When upgrading across migration 0041, inventory [historical storage URLs](object-storage.md#upgrade-and-verify-before-changing-bucket-acl) first.
 
-- once after first deploying (creates the full schema);
-- for each upgrade that ships new migration files, after stopping the old service and before starting the new one.
+The [migration runner](../../internal/infra/migration/) applies pending up migrations through golang-migrate. The [command](../../cmd/migrate/) also reconciles the automatic review policy when publication review requires it. Review the [moderation settings](ai-moderation.md) before running it, including after changing review scope.
 
-A production binary built with `TAGS='embed migration'` can also migrate automatically at startup. Add `"Migration"` to `Features.Default` to run migrations before serving requests. Check the startup logs for migration errors. The explicit `migrate` command exits with an error if the binary lacks the build tag or the migration fails.
+Verify the result in the configured database and schema.
 
-If you apply migrations while the service is running, restart it afterward so PostgreSQL connections discard prepared statements for previous table layouts. For a password login that returns HTTP 503 with app error `23202` after upgrading from before migration `0042_account_security`, check `p_schema_migrations` and confirm the application role can read `p_account_totp`.
+```sql
+SELECT version, dirty FROM p_schema_migrations;
+```
 
-> **Never skip this on a fresh database.** A newly started PostgreSQL instance contains no tables — the compose stack only creates the database itself. If the app runs against an unmigrated database, every request fails with `relation "p_user" does not exist (SQLSTATE 42P01)` (login returns 401, register returns 500). Run `make migrate` (or enable the `Migration` feature) before first use, and again after every upgrade that adds migration files.
+For this revision expect **76** and **false**. If the command failed, the version differs or the database is dirty, keep traffic off and investigate the failure before retrying. Review the migration and recover from a verified backup if necessary. Avoid forcing the version or running down migrations without checking for data loss.
+
+The optional `Migration` runtime feature requests migrations on `serve` with a `migration`-tagged binary. [Startup](../../internal/internal.go) logs migration errors and continues initialization. Use the explicit command for deployments so an error stops the rollout. Restart after changes to discard cached statements. If password login returns 503 with code `23202`, check the schema and access to `p_account_totp`.
 
 ### Adding a migration (contributors)
 
@@ -55,15 +48,12 @@ Schema changes must go through migrations — never edit the production database
 
 1. Create the next-numbered pair: `scripts/migration/postgres/NNNN_name.{up,down}.sql`.
 2. Write a working `down` migration.
-3. Verify locally with a build that carries the tag: `make migrate`, or start the server with `TAGS='migration'` and the `Migration` feature.
+3. Run `make migrate` against a disposable database and verify the new schema version and rollback behavior.
 4. Back up before applying anywhere that holds real data.
 
 ## Connection settings
 
 ```yaml
-Features:
-  Default: [..., "Postgres"]
-
 Postgres:
   User: websitecore
   Password: "<strong password>"
@@ -74,26 +64,27 @@ Postgres:
   SSLMode: disable      # prefer require / verify-full when your setup allows
 ```
 
-`Database.LogLevel` controls GORM query logging (`silent|error|warn|info`); use `error` or `silent` in production. `Database.TablePrefix` defaults to `p_` — if you change it, change it before the first migration, not after.
+`Database.LogLevel` controls GORM query logging (`silent|error|warn|info`); use `error` or `silent` in production.
 
 ## Backup and restore
 
-Back up before every migration and on a daily schedule. Store backups outside the repository with restrictive permissions (mode 600 on Unix).
+Take regular backups and a final backup with writes stopped before migration. Keep them outside the repository. For the [native layout](production.md) with Dockerized PostgreSQL, run the following from the directory containing the Compose file. Use a new, isolated database for the restore drill.
 
 ```sh
-# Backup (custom format, compressed, restorable selectively)
-docker exec <pg-container> pg_dump -U websitecore -Fc websitecore > websitecore-$(date +%F).dump
-chmod 600 websitecore-*.dump
-
-# Restore
-docker exec -i <pg-container> pg_restore -U websitecore -d websitecore --clean --if-exists < websitecore-2026-09-26.dump
+umask 077
+backup="websitecore-$(date +%Y%m%d-%H%M%S).dump"
+docker compose exec -T postgres pg_dump -U websitecore -Fc websitecore > "$backup"
+docker compose exec -T postgres pg_restore --list < "$backup"
 ```
 
-Also back up:
+After checking the dump command succeeded, restore to a fresh database on the test instance. The example assumes that the test Compose project has the same service and role names and that the backup file is available there.
 
-- `config.yaml` (contains connection settings and secrets — store it encrypted);
-- the `LocalOSS` upload directory (`custom/data/paopao-ce/oss` by default) or your object storage bucket;
-- Redis is a cache and can be rebuilt, but phone-verification codes and counters live there — losing it is tolerable, restoring it is not required.
+```sh
+docker compose exec -T postgres createdb -U websitecore websitecore_restore
+docker compose exec -T postgres pg_restore -U websitecore --exit-on-error -d websitecore_restore < "$backup"
+```
+
+Also preserve the matching `config.yaml`, referenced secret files, admin encryption key, TOTP key and LocalOSS data or bucket versions. Redis holds transient state such as rate limits and sign-in challenges. Contact verification records live in PostgreSQL. Plan for interrupted sessions and limits if Redis is lost.
 
 ### Restore drill
 

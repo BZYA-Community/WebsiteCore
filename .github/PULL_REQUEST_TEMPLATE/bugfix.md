@@ -23,11 +23,10 @@
 - [ ] Touched config: `internal/conf/config.yaml` and `config.yaml.sample` updated together
 - [ ] No build artifacts committed
 
-## BVT — frontend (mandatory if `web/` changed)
+## BVT — frontend (for affected clients)
 
-- [ ] `npm run lint` — 0 errors
-- [ ] `npm run i18n:check` and applicable permission/media/course/sidebar/admin regression tests pass
-- [ ] `npm run build` — succeeds
+- [ ] For `web/` changes, the default client passes [web checks](../../docs/development.md#web-client-checks) including lint, locale validation, regressions and build
+- [ ] For `starisle/` changes, the opt-in client passes [Starisle checks](../../docs/starisle.md#build-from-a-clean-checkout) including type checking, build and embedded route tests
 - [ ] No overlapping or overflowing content at the 7 standard viewports (`verify_sidebar_830.py` / `measure_width.py` / screenshots attached)
 
 ## Regression verification

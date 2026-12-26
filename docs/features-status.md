@@ -1,118 +1,59 @@
-# Feature Status
+# Feature flags and runtime settings
 
-Starisle assembles its capabilities from feature flags declared in `config.yaml` under `Features` (see [deploy/configuration.md](deploy/configuration.md)). This page is the authoritative matrix of what each flag does and how well it is supported in this fork.
-
-Status legend:
-
-- **stable** — used in production paths, covered by CI builds and/or verification scripts
-- **works** — functional, less exercised; report issues normally
-- **legacy** — inherited from upstream paopao-ce, kept compiling but not recommended for new deployments
-
-The default suite shipped in `config.yaml.sample`:
+Use [config.yaml.sample](../config.yaml.sample) for a new installation. The sample provides the following runtime selection. The [embedded defaults](../internal/conf/config.yaml) leave the list empty.
 
 ```yaml
 Features:
   Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
 ```
 
-## Sub-services
+Build tags choose which assets or capabilities are compiled. Runtime features choose the listeners and adapters. Separate configuration sections control product behavior. See [installation](INSTALL.md#build-tags-and-features) and [configuration](deploy/configuration.md).
 
-| Feature | Port | Status | Notes |
-| --- | --- | --- | --- |
-| `Web` | 8008 | stable | Main REST API; the core of every deployment |
-| `Frontend:EmbedWeb` | (via Web) | stable | Serves the Vue SPA compiled into the binary (`embed` build tag) |
-| `Frontend:Web` | 8006 | works | Standalone static frontend server |
-| `Docs` | 8011 | works | OpenAPI docs (`docs` build tag); spec still partially reflects upstream |
-| `Pprof` | 6060 | works | Profiling; internal networks only |
-| `Metrics` | 6080 | works | Prometheus endpoint; internal networks only |
+## HTTP services
 
-## Database
+The [service registry](../internal/service/service.go) creates the requested listeners. Ports below are the defaults. Restrict diagnostic listeners to internal interfaces.
 
-| Feature | Status | Notes |
+| Feature | Port | Behavior |
 | --- | --- | --- |
-| `Postgres` | stable | Default and only supported database; dev stack pins PostgreSQL 18.6 |
+| `Web` | 8008 | Gin API, including account, community and administration routes |
+| `Frontend:EmbedWeb` | Web port | Serve the selected Vue client alongside `Web`. The default build uses `web/dist`, the `starisle` tag selects `starisle/service-dist`, and `slim embed` disables static routes. |
+| `Frontend:Web` | 8006 | Serve static assets on a separate listener. Configure the UI's API address and message stream origin when splitting origins. |
+| `Docs` and `Docs:OpenAPI` | 8011 | [OpenAPI viewer](INSTALL.md#enable-api-documentation-locally), requires the `docs` tag |
+| `Pprof` | 6060 | Go profiling at `/debug/pprof/` with the `pprof` build tag |
+| `Metrics` | 6080 | Prometheus at `/metrics` |
 
-MySQL and SQLite support were removed in this fork (2026-09-25).
+## Infrastructure
 
-## Search
-
-| Feature | Status | Notes |
-| --- | --- | --- |
-| `Meili` | stable | Meilisearch; recommended, in the default suite and dev stack (v1.54.0) |
-| SQL fallback | stable | When `Meili` is not enabled, search falls back to PostgreSQL `ILIKE` fuzzy matching — no external service required |
-
-Indexing goes through an async bridge tuned by `TweetSearch` (`MaxUpdateQPS`, `MinWorker`).
-
-## Cache index (public timeline)
-
-| Feature | Status | Notes |
-| --- | --- | --- |
-| `BigCacheIndex` | stable | In-process BigCache; default choice |
-| `SimpleCacheIndex` | works | Minimal in-process index |
-| `RedisCacheIndex` | works | Shared cache across instances; use when running multiple replicas |
-
-## Object storage
-
-| Feature | Status | Notes |
-| --- | --- | --- |
-| `LocalOSS` | stable | Local disk under `custom/`; default fallback |
-| `AliOSS` | works | Alibaba Cloud OSS |
-| `OSS:TempDir` | works | Stage uploads in a temp directory first |
-| `OSS:Retention` | works | Set retain-until metadata on objects |
-
-Enable exactly one backend. When no storage feature is enabled, `LocalOSS` is used automatically. All backends are configurable from the admin UI (storage group).
-
-## Messaging
-
-| Feature | Status | Notes |
-| --- | --- | --- |
-| `Sms` | legacy | Neither the admin settings nor Alibaba Cloud SMS sending require this flag. Phone-number binding uses the applicable account verification mode and complete `SmsAliyun` settings. Missing SMS configuration makes phone verification unavailable. Juhe settings are no longer used. See [deploy/sms.md](deploy/sms.md). |
-
-## Logging
-
-| Feature | Status | Notes |
-| --- | --- | --- |
-| `LoggerFile` | stable | File logs under `custom/`; default choice |
-| `LoggerOtlp` | works | OpenTelemetry Protocol export (logs/traces/metrics) |
-
-## Observability
-
-| Feature | Status | Notes |
-| --- | --- | --- |
-| `Sentry` | works | Error tracking with stack traces |
-| `Pyroscope` | works | Continuous profiling |
-
-## Lifecycle
-
-| Feature | Status | Notes |
-| --- | --- | --- |
-| `Migration` | stable | Auto-apply database migrations at startup; requires the `migration` build tag (the `migrate` subcommand always enables both) |
-| `Web:DisallowUserRegister` | works | Close public registration |
-
-## Optional product modules
-
-These are YAML module switches rather than entries in `Features.Default`.
-
-| Configuration | Status | Notes |
-| --- | --- | --- |
-| `courses.enabled` | stable | Enables course routes and APIs; defaults to `true` when omitted |
-| `projects.enabled` | works | Enables the independent Projects catalog, publishing flow, name/tag search, project followers and linked announcement posts; disabling it rejects project APIs and new posts with the reserved `项目` tag |
-
-## Removed in this fork
-
-| Former feature | Reason |
+| Feature or service | Behavior |
 | --- | --- |
-| `Sqlite3` | Removed 2026-09-25 to slim the binary |
-| `MySQL` | Removed 2026-09-27; PostgreSQL is the sole database |
-| `Zinc` | Removed 2026-09-27; Meilisearch or SQL fallback cover all search needs |
-| `Admin` (standalone 8014) | Removed 2026-09-27; Web 内的 `/v1/admin` 管理面板仍保留 |
-| `SpaceX` (8012) | Removed 2026-09-27; upstream experimental service |
-| `Bot` (8016) | Removed 2026-09-27; upstream bot service |
-| `NativeOBS` (8018) | Removed 2026-09-27; direct upload service |
-| `Mobile` (8020 gRPC) | Removed 2026-09-27; no mobile client in this fork |
-| `MinIO`, `S3`, `COS`, `HuaweiOBS` | Removed 2026-09-27; LocalOSS 与 AliOSS 覆盖存储需求 |
-| `LoggerZinc`, `LoggerMeili`, `LoggerOpenObserve` | Removed 2026-09-27; LoggerFile 与 LoggerOtlp 覆盖日志需求 |
-| `Lightship` (open mode) | Deprecated upstream |
-| `Alipay` / wallet | Platform is non-commercial (2026-09-25) |
-| `Friendship` | Replaced by identity-group messaging rules (2026-09-26) |
-| `Deprecated:OldWeb` | Old frontend removed upstream |
+| PostgreSQL | Only supported database. Keep `Postgres` in the sample suite and configure the connection. |
+| Redis | Required by `serve` for caches, counters and short-lived challenges. Configure `Redis.InitAddress`. |
+| `Migration` | Requests migration during startup. The binary requires the `migration` tag. For deployment, use the [explicit migration command](deploy/database.md#running-migrations) and check the result. |
+| `Meili` | Enables Meilisearch. Set `Meili.ApiKey`. Omit the feature for PostgreSQL keyword search. See [index upgrades](deploy/configuration.md#search-meili-tweetsearch). |
+| `BigCacheIndex`, `SimpleCacheIndex`, `RedisCacheIndex` | Legacy index adapters. The sample lists `BigCacheIndex`, but the [current timeline](../internal/servants/web/loose.go) reads the Redis-backed application cache. |
+| `LocalOSS`, `AliOSS` | Choose one. Keep `LocalOSS` explicit to register local object routes. See [storage](deploy/object-storage.md) for private buckets, staging and course uploads. |
+| `OSS:TempDir`, `OSS:Retention` | General upload staging options. Retention is AliOSS-only. |
+| `LoggerFile`, `LoggerOtlp` | Local logs under `custom/` or OpenTelemetry export |
+| `Sentry`, `Pyroscope` | Error tracking and continuous profiling. Pyroscope requires the `pyroscope` build tag. |
+| `Web:DisallowUserRegister` | Blocks new registrations on the server. Also set `WebProfile.AllowUserRegister: false` to align the UI. |
+
+## Product configuration
+
+| YAML section | Behavior |
+| --- | --- |
+| `courses.enabled`, `projects.enabled` | Default to true. Restart after changes. The [site profile](openapi/openapi.json) advertises both capabilities. |
+| `Operator` | Configures the independent operator and optional [exclusive group owner](starisle.md#group-administration). |
+| `Audit`, `ai_moderation` | Control [ordinary review, AI queues and handoff](deploy/ai-moderation.md). The root sample queues publications and discussions without starting a worker. |
+| `account_verify`, `SmsAliyun`, `write_captcha` | [Email or phone verification](deploy/configuration.md#contact-verification-account_verify), SMS and browser challenges. No `Sms` feature flag is needed. |
+| `account_security`, `github_oauth`, `codeberg_oauth`, `irc_login` | [Optional login methods](deploy/configuration.md#账号登录与验证). Client support varies. |
+| `uploads` | [File size limits](deploy/configuration.md#upload-limits-uploads) and course upload credential lifetime |
+| `ops_sql` | Dedicated login for the operator's [SQL workbench](deploy/ops-tools.md). Empty by default. |
+
+The legacy `UseAuditHook` flag enables a [debug event](../internal/servants/chain/events.go) on post creation. Configure the actual review policy with `Audit` and `ai_moderation`.
+
+## Older configurations
+
+- Migrate away from SQLite, MySQL and Zinc. Use PostgreSQL with optional Meilisearch.
+- The standalone Admin, SpaceX, Bot, NativeOBS and Mobile services have been removed. Administration uses `/v1/admin` on Web. Use the [current upload flow](deploy/object-storage.md#how-uploads-flow).
+- MinIO, S3, COS, HuaweiOBS, LoggerZinc, LoggerMeili and LoggerOpenObserve are absent from the current adapter choices.
+- The old Friendship and payment systems were removed. Messaging uses permissions and trusted contacts. The Starisle [points wallet](starisle.md#access-and-content) tracks community activity and rewards.

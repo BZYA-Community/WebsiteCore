@@ -1,28 +1,20 @@
 # Community framework development baseline
 
-This document records the accepted direction for the modular Starisle refactor. New repository artifacts use English; the product keeps Chinese and English translations.
+The [October 2026 verification](community-verification.md) covers the first five phases. The table pairs the original goals with current operating instructions.
 
-The five phases are implemented and committed for an integrated pull request, with per-feature scopes below. See [verification results and remaining deployment gates](community-verification.md) and the [deployment and browser BVT record](deploy/2026-10-07-bvt.md).
-
-| Phase | Deliverable | Tracking |
+| Phase | Original scope | Current guide |
 | --- | --- | --- |
-| 1 | Dynamic identity groups, explicit permissions, independent operator, immediate revocation, audited management | [Local issue 001](issues/001-identity-permissions.md) |
-| 2 | Optional course module, nested categories, courses and lessons, multiple attachments, moderated Q&A | [Local issue 002](issues/002-course-lessons.md) |
-| 3 | Random review assignment, configurable 48-hour deadline, atomic reassignment and missed-review accounting | [Local issue 003](issues/003-review-assignment.md) |
-| 4 | Exclusive email/phone verification mode, default Aliyun email, secure one-time verification | [Local issue 004](issues/004-contact-verification.md) |
-| 5 | Upload limits, client video compression, file validation, trusted AliOSS/LocalOSS resource uploads | [Local issue 005](issues/005-media-storage.md) |
-| Course UX follow-up | Category directory, direct lesson navigation, dedicated watch page, separate teaching controls | [Local issue 006](issues/006-course-learning-experience.md) |
+| 1 | Identity groups, explicit permissions, independent operators, immediate revocation and audit logs | [Group administration](starisle.md#group-administration) |
+| 2 | Optional courses, nested categories, lessons, attachments and moderated Q&A | [Course configuration](deploy/configuration.md#optional-product-modules-courses-projects) · [Course media](starisle.md#existing-course-media) |
+| 3 | Random review assignment, configurable 48-hour deadline, reassignment and missed-review accounting | [Manual review](starisle.md#manual-review) · [Moderation modes](deploy/ai-moderation.md) |
+| 4 | Email or phone verification with one-time codes | [Contact verification](deploy/configuration.md#contact-verification-account_verify) |
+| 5 | Upload limits, client video compression, file validation and storage in AliOSS or LocalOSS | [Upload limits](deploy/configuration.md#upload-limits-uploads) · [Object storage](deploy/object-storage.md) |
+| Course UX follow-up | Category directory, direct lesson navigation, dedicated watch page and separate teaching controls | [Enrollment and progress](starisle.md#enrollment-and-progress) |
 
-## Confirmed defaults
+## Original defaults
 
-Verification of the configured contact method automatically grants Member identity. Unverified accounts use Guest identity. Groups and permissions are managed in the backend UI. Ordinary administrators have no default review exemption. Anonymous visitors can browse public posts and the course catalog; members can view lessons, publish, upload and initiate messages.
+The original design assigned Guest to unverified accounts and Member after contact verification. Administrators managed groups and permissions in the backend UI and had no default review exemption. Visitors could browse public posts and the course catalog. Members could view lessons, publish, upload and initiate messages. See the [current messaging rules](starisle.md#private-messages) for restrictions on who can contact whom.
 
-Operator accounts are configured separately and cannot be created by assigning a group. Permissions apply at the server, with ownership and content visibility constraints retained. Course questions and replies require review; course uploads do not.
+The server provisioned operators separately from group membership and enforced ownership and visibility checks. Course questions and replies required review. Course uploads were exempt.
 
-The original development baseline permitted replacing obsolete identity semantics without a legacy-role compatibility layer. The [deployment record](deploy/2026-10-07-bvt.md) now documents a migrated installation; subsequent changes must preserve its data and account for schema compatibility.
-
-## Delivery rules
-
-Each feature has its own issue scope, tests, documentation and review boundary. A passing build does not imply that live database, provider or browser behavior has been verified. Verification notes must distinguish those levels. No public issue, PR, deployment or third-party message is created implicitly from a local test result.
-
-Only PostgreSQL is supported by the current runtime. References to a second migration dialect in older contributor templates are obsolete.
+For schema changes, follow the [PostgreSQL migration guide](deploy/database.md#running-migrations) and verify that existing data survives the upgrade.

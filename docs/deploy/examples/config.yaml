@@ -1,99 +1,32 @@
+# Local development with docker-compose.dev.yml and PostgreSQL search.
+# Copy to ./config.yaml and set JWT.Secret before running make migrate.
+App:
+  RunMode: debug
 Features:
-  Default: ["Postgres", "Meili", "LocalOSS", "LoggerFile", "BigCacheIndex", "Friendship", "Frontend:EmbedWeb", "Web"]
-BigCacheIndex: # 使用BigCache缓存泡泡广场消息流
-  MaxIndexPage: 1024            # 最大缓存页数, 必须是2^n, 代表最大同时缓存多少页数据
-  HardMaxCacheSize: 256         # 最大缓存大小(MB), 0表示无限制
-WebServer: # Web服务
-  HttpIp: 0.0.0.0
+  Default: ["Web", "Frontend:EmbedWeb", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
+WebServer:
+  HttpIp: 127.0.0.1
   HttpPort: 8008
-  ReadTimeout: 60
-  WriteTimeout: 60
-  trusted_proxies: [] # Explicit reverse proxy IPs/CIDRs only.
-  message_stream_origins: [] # Leave empty for same-origin UI; list exact HTTPS UI origins for split deployments.
-JWT: # 鉴权加密
-  Secret: ""   # 必填! 运行前生成: openssl rand -hex 24 (留空启动会直接报错退出)
-  Issuer: paopao-api
-  Expire: 86400
-Postgres: # PostgreSQL数据库 (与 docker-compose.dev.yml 对齐)
+JWT:
+  Secret: "" # openssl rand -hex 24
+Operator:
+  Username: "" # Set a dedicated username and password to provision an operator.
+  Password: ""
+Postgres:
   Host: 127.0.0.1
   Port: 5432
   User: paopao
   Password: paopao
-  Dbname: websitecore
-  sslmode: disable
-Meili: # Meili搜索配置
-  Host: 127.0.0.1:7700
-  Index: paopao-data
-  ApiKey: "" # Set the Meilisearch API key for this deployment.
-  Secure: False
-# ObjectStorage:
-#   legacy_url_bases: [] # Exact owned historical HTTP(S) storage URL bases, ending in /
-# AliOSS:
-#   media_base_url: "" # Optional site HTTPS origin for private bucket public media
-#   download_endpoint: "" # HTTPS public-region OSS endpoint for signed browser reads
-LocalOSS: # 本地文件OSS存储配置
-  SavePath: custom/data/oss
-  Secure: False
-  Bucket: paopao
-  Domain: 127.0.0.1:8008
+  DBName: websitecore
+  SSLMode: disable
 Redis:
-  InitAddress:
-  - 127.0.0.1:6379
-
+  InitAddress: ["127.0.0.1:6379"]
+LocalOSS:
+  SavePath: custom/data/paopao-ce/oss
+  Domain: 127.0.0.1:8008
+  Bucket: paopao
+  Secure: false
 ai_moderation:
   enabled: false
-  api_url: https://api.openai.com/v1/chat/completions
-  api_key: ""
-  api_key_env: WEBSITECORE_AI_MODERATION_KEY
-  api_key_file: ""
-  models: [gpt-5.4-mini]
-
-ops_sql:
-  dsn: "" # Dedicated PostgreSQL login, enabled only when provisioned.
-
-# Alibaba Cloud CAPTCHA 2.0 for posts, comments and replies (opt-in).
-write_captcha:
-  provider: "off" # set to aliyun to enable
-  region: cn
-  prefix: ""
-  post_scene_id: ""
-  comment_scene_id: ""
-  sms_scene_id: "" # required when phone verification and write_captcha are enabled
-  login_scene_id: ""
-  register_scene_id: ""
-  traffic_scene_id: ""
-  traffic_requests_per_minute: 0
-  access_key_id: ""
-  access_key_secret: ""
-  ekey: "" # optional Base64 scene key; set for Alibaba V3 encrypted mode
-  security_token: "" # only for temporary STS credentials
-  allow_test_result: false # isolated debug tests only
-
-# Optional account login security. Set the full browser origin with no trailing slash.
-account_security:
-  passkey_origin: "" # e.g. https://forum.example.com
-  passkey_rp_id: "" # e.g. forum.example.com
-  totp_encryption_key: "" # openssl rand -base64 32; keep a secure backup
-
-github_oauth:
-  enabled: false
-  client_id: ""
-  callback_url: "" # http://127.0.0.1:8008/v1/auth/github/callback
-  client_secret_file: "" # filesystem path, e.g. custom/github-oauth.secret
-
-codeberg_oauth:
-  enabled: false
-  client_id: ""
-  callback_url: "" # http://127.0.0.1:8008/v1/auth/codeberg/callback
-  client_secret_file: "" # filesystem path, e.g. custom/codeberg-oauth.secret
-
-irc_login:
-  enabled: false
-  nickname: ""
-  account: ""
-  password_file: ""
-  realname: ""
-
-github_network:
-  dns_resolvers: ['1.1.1.1:53', '8.8.8.8:53']
-  public_proxies: ['https://gh-proxy.org']
+  publications: queue
+  conversations: false # Keep discussion review manual on this local instance.

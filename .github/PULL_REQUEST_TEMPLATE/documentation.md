@@ -1,4 +1,4 @@
-<!-- Documentation PR. Docs-only changes skip CI, so the checks below are on you. -->
+<!-- Documentation PR. CI runs on pull requests. Check the documentation itself below. -->
 
 ## Linked issue
 
@@ -13,5 +13,5 @@
 - [ ] Every link I added or touched resolves (relative paths checked from the file's own directory)
 - [ ] Every command I documented matches the current `Makefile` / `scripts/` / workflows
 - [ ] Version numbers, ports, image tags, and config keys match the code (`go.mod`, `docker-compose.dev.yml`, `internal/conf/`, `config.yaml.sample`)
-- [ ] Language policy respected: docs in English; only root `README_ZH.md` (and the two community charters) in Chinese
+- [ ] Followed the language of the guide and kept the English and Chinese project overviews aligned
 - [ ] No secrets, internal hostnames, or personal data in examples
