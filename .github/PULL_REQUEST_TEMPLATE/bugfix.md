@@ -11,7 +11,7 @@
 ## The fix
 
 <!-- What you changed and why that is the correct fix rather than a workaround.
-     Call out separately: generated code (auto/), migrations, config keys, docs. -->
+     Call out separately: migrations, config keys, docs. -->
 
 ## BVT — backend (see [development guide](../../docs/development.md#build-verification-before-a-pr))
 
@@ -19,7 +19,6 @@
 - [ ] `go vet ./...` clean
 - [ ] `golangci-lint run ./...` clean
 - [ ] `go test ./...` all green
-- [ ] Touched `mirc/`: ran `make gen-mir`, no hand edits in `auto/`
 - [ ] Touched schema: PostgreSQL up/down migration pair, verified with a `migration`-tagged build
 - [ ] Touched config: `internal/conf/config.yaml` and `config.yaml.sample` updated together
 - [ ] No build artifacts committed

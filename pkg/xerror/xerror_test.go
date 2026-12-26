@@ -1,9 +1,22 @@
 package xerror
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 )
+
+func TestHttpStatusCodeUnwrapsErrors(t *testing.T) {
+	status, code := HttpStatusCode(fmt.Errorf("outer: %w", NewError(20007, "denied")))
+	if status != http.StatusForbidden || code != 20007 {
+		t.Fatalf("wrapped error: got HTTP %d and code %d, want HTTP %d and code 20007", status, code, http.StatusForbidden)
+	}
+	status, code = HttpStatusCode(errors.Join(errors.New("other"), NewError(30021, "missing")))
+	if status != http.StatusNotFound || code != 30021 {
+		t.Fatalf("joined error: got HTTP %d and code %d, want HTTP %d and code 30021", status, code, http.StatusNotFound)
+	}
+}
 
 func TestHttpStatusCodeAuthenticationAndPermission(t *testing.T) {
 	for code, want := range map[int]int{

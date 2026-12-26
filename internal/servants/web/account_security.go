@@ -244,32 +244,47 @@ func securityHandler(handler func(*gin.Context) (any, error)) gin.HandlerFunc {
 	}
 }
 
-func registerAccountSecurity(e *gin.Engine, s *accountSecurity, ds core.SecurityService) {
+func accountSecurityRouteGroups(s *accountSecurity, ds core.SecurityService, recoveryCache core.RedisCache) []routeGroup {
 	if s == nil {
-		return
+		return nil
 	}
-	login := e.Group("/v1/auth")
-	login.POST("/totp", securityHandler(s.finishTOTPLogin))
-	registerPasswordRecovery(login, s, ds)
+	recovery := newPasswordRecovery(s, ds, recoveryCache)
+	authRoutes := []route{
+		rawPost("/v1/auth/totp", securityHandler(s.finishTOTPLogin)),
+	}
+	authRoutes = append(authRoutes, passwordRecoveryRoutes(recovery)...)
 	if s.config.WebAuthn != nil {
-		login.POST("/passkey/start", securityHandler(s.beginPasskeyLogin))
-		login.POST("/passkey/finish", securityHandler(s.finishPasskeyLogin))
+		authRoutes = append(authRoutes,
+			rawPost("/v1/auth/passkey/start", securityHandler(s.beginPasskeyLogin)),
+			rawPost("/v1/auth/passkey/finish", securityHandler(s.finishPasskeyLogin)),
+		)
 	}
-	user := e.Group("/v1/user/security", chain.JWT(), chain.Authorize())
-	user.GET("", securityHandler(s.status))
 	password := initialPasswordSetup{security: s, data: ds}
-	user.POST("/password/code", securityHandler(password.sendCode))
-	user.POST("/password", securityHandler(password.finish))
-	user.POST("/totp/start", securityHandler(s.beginTOTP))
-	user.POST("/totp/finish", securityHandler(s.finishTOTP))
-	user.POST("/totp/disable", securityHandler(s.disableTOTP))
+	userRoutes := []route{
+		rawGet("/v1/user/security", securityHandler(s.status)),
+		rawPost("/v1/user/security/password/code", securityHandler(password.sendCode)),
+		rawPost("/v1/user/security/password", securityHandler(password.finish)),
+		rawPost("/v1/user/security/totp/start", securityHandler(s.beginTOTP)),
+		rawPost("/v1/user/security/totp/finish", securityHandler(s.finishTOTP)),
+		rawPost("/v1/user/security/totp/disable", securityHandler(s.disableTOTP)),
+	}
 	if s.config.WebAuthn != nil {
-		user.POST("/passkey/start", securityHandler(s.beginPasskey))
-		user.POST("/passkey/finish", securityHandler(s.finishPasskey))
+		userRoutes = append(userRoutes,
+			rawPost("/v1/user/security/passkey/start", securityHandler(s.beginPasskey)),
+			rawPost("/v1/user/security/passkey/finish", securityHandler(s.finishPasskey)),
+		)
 	}
 	// Existing keys can still be managed when new enrollment is disabled.
-	user.POST("/passkey/rename", securityHandler(s.renamePasskey))
-	user.POST("/passkey/remove", securityHandler(s.removePasskey))
+	userRoutes = append(userRoutes,
+		rawPost("/v1/user/security/passkey/rename", securityHandler(s.renamePasskey)),
+		rawPost("/v1/user/security/passkey/remove", securityHandler(s.removePasskey)),
+	)
+	return []routeGroup{
+		publicGroup("accountSecurityAuth", authRoutes),
+		protectedGroup("accountSecurityUser", func() gin.HandlersChain {
+			return gin.HandlersChain{chain.JWT()}
+		}, userRoutes),
+	}
 }
 
 func currentSecurityUser(c *gin.Context) *ms.User { return c.MustGet("USER").(*ms.User) }

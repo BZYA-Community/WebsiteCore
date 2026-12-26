@@ -6,7 +6,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -14,12 +13,10 @@ import (
 )
 
 type communityLooseSrv struct {
-	api.UnimplementedCommunityLooseServant
 	*base.DaoServant
 }
 type communityPrivSrv struct {
 	oss core.ObjectStorageService
-	api.UnimplementedCommunityPrivServant
 	*base.DaoServant
 }
 
@@ -37,11 +34,11 @@ func communityRequest(c *gin.Context) {
 }
 
 func (*communityLooseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{communityRequest, chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{communityRequest, chain.JwtLoose()}
 }
 
 func (*communityPrivSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{communityRequest, chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{communityRequest, chain.JWT()}
 }
 
 func (s *communityLooseSrv) Feed(r *web.CommunityFeedReq) (*web.CommunityFeedResp, error) {

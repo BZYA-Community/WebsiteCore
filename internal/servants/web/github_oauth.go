@@ -100,20 +100,28 @@ func (s *accountOAuth) available() bool {
 
 // The callback and handoff use browser cookies, a redirect, and a different
 // authentication rule for binding than for signing in. Register them together.
-func registerAccountOAuth(e *gin.Engine, s *accountOAuth) {
-	if s.account == nil {
-		return
+func accountOAuthRouteGroups(s *accountOAuth) []routeGroup {
+	if s == nil || s.account == nil {
+		return nil
 	}
-	auth := e.Group(s.provider.authPath())
-	auth.POST("/start", securityHandler(s.startAuth))
-	e.GET(s.provider.callbackPath, s.receiveCallback)
-	auth.POST("/finish", chain.JwtLoose(), securityHandler(s.finish))
-	user := e.Group(s.provider.userPath(), chain.JWT(), chain.Authorize())
-	user.GET("", securityHandler(s.status))
-	user.POST("/start", securityHandler(s.startBind))
-	user.POST("/unlink", securityHandler(s.unlink))
+	authRoutes := []route{
+		rawPost(s.provider.authPath()+"/start", securityHandler(s.startAuth)),
+		rawGet(s.provider.callbackPath, s.receiveCallback),
+		withChain(rawPost(s.provider.authPath()+"/finish", securityHandler(s.finish)), chain.JwtLoose()),
+	}
+	userRoutes := []route{
+		rawGet(s.provider.userPath(), securityHandler(s.status)),
+		rawPost(s.provider.userPath()+"/start", securityHandler(s.startBind)),
+		rawPost(s.provider.userPath()+"/unlink", securityHandler(s.unlink)),
+	}
 	if s.provider.name == "github" {
-		user.POST("/avatar", securityHandler(s.updateAvatarPreference))
+		userRoutes = append(userRoutes, rawPost(s.provider.userPath()+"/avatar", securityHandler(s.updateAvatarPreference)))
+	}
+	return []routeGroup{
+		publicGroup("oauthAuth-"+s.provider.name, authRoutes),
+		protectedGroup("oauthUser-"+s.provider.name, func() gin.HandlersChain {
+			return gin.HandlersChain{chain.JWT()}
+		}, userRoutes),
 	}
 }
 

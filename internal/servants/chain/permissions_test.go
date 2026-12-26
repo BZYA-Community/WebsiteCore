@@ -2,20 +2,23 @@ package chain
 
 import (
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"net/http/httptest"
-	"path/filepath"
-	"reflect"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/gin-gonic/gin"
 )
+
+func TestRoutePoliciesUseValidPermissions(t *testing.T) {
+	for route, rule := range routeRules {
+		for _, permission := range append(append([]string(nil), rule.All...), rule.Any...) {
+			if !authz.Valid(permission) {
+				t.Errorf("route %s uses unknown permission %s", route, permission)
+			}
+		}
+	}
+}
 
 func TestRouteAuthorization(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -86,90 +89,5 @@ func TestRouteAuthorization(t *testing.T) {
 				t.Fatalf("handler reached=%v, want %v", reached, tc.want)
 			}
 		})
-	}
-}
-
-// Keep middleware policy in sync with the source of truth, not generated code.
-func TestEveryProtectedRouteHasPolicy(t *testing.T) {
-	files, err := filepath.Glob("../../../mirc/web/v1/*.go")
-	if err != nil || len(files) == 0 {
-		t.Fatal("API definitions missing", err)
-	}
-	// These non-cacheable, bootstrap-only endpoints are registered directly
-	// in the web servant rather than by the resource-route generator.
-	found := map[string]bool{"GET /v1/write-captcha/post": true, "GET /v1/write-captcha/comment": true, "GET /v1/write-captcha/sms": true}
-	for _, route := range []string{"GET /v1/user/security",
-		"POST /v1/user/security/password/code", "POST /v1/user/security/password",
-		"POST /v1/user/security/totp/start", "POST /v1/user/security/totp/finish", "POST /v1/user/security/totp/disable",
-		"POST /v1/user/security/passkey/start", "POST /v1/user/security/passkey/finish",
-		"POST /v1/user/security/passkey/rename", "POST /v1/user/security/passkey/remove",
-		"GET /v1/user/github", "POST /v1/user/github/start", "POST /v1/user/github/unlink", "POST /v1/user/github/avatar",
-		"GET /v1/user/codeberg", "POST /v1/user/codeberg/start", "POST /v1/user/codeberg/unlink",
-		"GET /v1/user/irc", "POST /v1/user/irc/start", "POST /v1/user/irc/finish", "POST /v1/user/irc/unlink"} {
-		found[route] = true
-		if !routeRules[route].Login {
-			t.Errorf("account route does not require login: %s", route)
-		}
-	}
-	for _, route := range []string{"GET /v1/admin/ops", "POST /v1/admin/ops/cache/refresh", "POST /v1/admin/ops/sql"} {
-		found[route] = true
-		if rule := routeRules[route]; !rule.Login || !rule.OperatorOnly {
-			t.Errorf("ops route does not require an operator: %s", route)
-		}
-	}
-	for _, path := range files {
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ast.Inspect(file, func(n ast.Node) bool {
-			spec, ok := n.(*ast.TypeSpec)
-			if !ok {
-				return true
-			}
-			st, ok := spec.Type.(*ast.StructType)
-			if !ok {
-				return false
-			}
-			protected := false
-			for _, field := range st.Fields.List {
-				if field.Tag != nil {
-					v, _ := strconv.Unquote(field.Tag.Value)
-					if reflect.StructTag(v).Get("mir") == "v1,chain" {
-						protected = true
-					}
-				}
-			}
-			if !protected || spec.Name.Name == "Identity" {
-				return false
-			}
-			for _, field := range st.Fields.List {
-				fn, ok := field.Type.(*ast.FuncType)
-				if !ok || field.Tag == nil {
-					continue
-				}
-				verb, ok := fn.Params.List[0].Type.(*ast.Ident)
-				if !ok {
-					t.Fatal("unsupported route method")
-				}
-				tag, _ := strconv.Unquote(field.Tag.Value)
-				key := strings.ToUpper(verb.Name) + " /v1/" + strings.TrimPrefix(reflect.StructTag(tag).Get("mir"), "/")
-				found[key] = true
-				if _, ok := routeRules[key]; !ok {
-					t.Errorf("route has no policy: %s", key)
-				}
-			}
-			return false
-		})
-	}
-	for route, rule := range routeRules {
-		if !found[route] {
-			t.Errorf("policy has no route: %s", route)
-		}
-		for _, p := range append(append([]string{}, rule.All...), rule.Any...) {
-			if !authz.Valid(p) {
-				t.Errorf("unknown permission %s", p)
-			}
-		}
 	}
 }

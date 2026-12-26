@@ -1,13 +1,13 @@
 # Backend module structure
 
-The backend keeps its existing Go, Gin, generated HTTP adapters, GORM persistence,
+The backend keeps its existing Go, Gin, HTTP route table, GORM persistence,
 feature suite, and database schema. This refactor concentrates shared behavior
 behind modules that can be exercised without bootstrapping backing services.
 It does not implement feature tickets or change endpoint names and JSON shapes.
 
 ```mermaid
 flowchart TD
-    Routes[Generated HTTP adapters] --> Handlers[servants]
+    Routes[Centralized route table] --> Handlers[servants]
     Routes --> HTTP[transport/httpx]
     Requests[model/web request types] --> HTTP
     Handlers --> Compose[servants/base composition]

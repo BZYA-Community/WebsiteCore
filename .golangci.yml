@@ -10,18 +10,8 @@ linters:
   enable:
     - govet # vet 语法与可疑结构
     - ineffassign # 无效赋值
-  exclusions:
-    # mir 生成代码(auto/)与rpc pb 代码不做质量检查, 仅参与编译
-    rules:
-      - path: (^|/)auto/
-        linters:
-          - govet
-          - ineffassign
 
 formatters:
   enable:
     - gofmt # 格式检查
     - goimports # import 排序与分组
-  exclusions:
-    paths:
-      - (^|/)auto/
