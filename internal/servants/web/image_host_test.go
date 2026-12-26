@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
@@ -81,9 +80,15 @@ func TestImageHostUpload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			storage, data := &imageHostTestStorage{}, &imageHostTestData{err: tc.writeErr}
 			router := gin.New()
-			api.RegisterPrivServant(router, &imageHostTestPriv{
+			srv := &imageHostTestPriv{
 				privSrv: &privSrv{DaoServant: &base.DaoServant{BaseServant: base.NewBaseServant(), Ds: data}, oss: storage},
 				user:    permissionUser(7, tc.permission),
+			}
+			registerRouteGroup(router, routeGroup{
+				name:   "priv",
+				policy: true,
+				chain:  srv.Chain,
+				routes: privRoutes(srv.privSrv),
 			})
 			var body bytes.Buffer
 			writer := multipart.NewWriter(&body)

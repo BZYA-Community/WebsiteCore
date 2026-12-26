@@ -12,7 +12,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 	"github.com/BZYA-Community/WebsiteCore/internal/textcontent"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
@@ -26,7 +25,6 @@ import (
 )
 
 type auditSrv struct {
-	api.UnimplementedAuditServant
 	*base.DaoServant
 	oss core.ObjectStorageService
 }
@@ -624,7 +622,7 @@ func logUserIDs(logs []*ms.AuditLog) []int64 {
 	return ids
 }
 
-func newAuditSrv(s *base.DaoServant, oss core.ObjectStorageService) api.Audit {
+func newAuditSrv(s *base.DaoServant, oss core.ObjectStorageService) *auditSrv {
 	return &auditSrv{
 		DaoServant: s,
 		oss:        oss,

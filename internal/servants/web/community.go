@@ -6,7 +6,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
@@ -14,12 +13,10 @@ import (
 )
 
 type communityLooseSrv struct {
-	api.UnimplementedCommunityLooseServant
 	*base.DaoServant
 }
 type communityPrivSrv struct {
 	oss core.ObjectStorageService
-	api.UnimplementedCommunityPrivServant
 	*base.DaoServant
 }
 

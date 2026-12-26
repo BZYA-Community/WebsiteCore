@@ -5,7 +5,6 @@
 package web
 
 import (
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
@@ -16,13 +15,11 @@ import (
 )
 
 type relaxSrv struct {
-	api.UnimplementedRelaxServant
 	*base.DaoServant
 	wc core.WebCache
 }
 
 type relaxChain struct {
-	api.UnimplementedRelaxChain
 }
 
 func (s *relaxChain) ChainGetUnreadMsgCount() gin.HandlersChain {
@@ -47,13 +44,13 @@ func (s *relaxSrv) GetUnreadMsgCount(req *web.GetUnreadMsgCountReq) (*web.GetUnr
 	return &web.GetUnreadMsgCountResp{}, nil
 }
 
-func newRelaxSrv(s *base.DaoServant, wc core.WebCache) api.Relax {
+func newRelaxSrv(s *base.DaoServant, wc core.WebCache) *relaxSrv {
 	return &relaxSrv{
 		DaoServant: s,
 		wc:         wc,
 	}
 }
 
-func newRelaxChain() api.RelaxChain {
+func newRelaxChain() *relaxChain {
 	return &relaxChain{}
 }

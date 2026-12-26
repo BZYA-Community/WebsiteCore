@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -18,10 +17,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
 	"github.com/gin-gonic/gin"
 )
-
-type unicodeWritePriv struct{ *privSrv }
-
-func (s unicodeWritePriv) Chain() gin.HandlersChain { return nil }
 
 type unicodeWriteData struct{ core.DataService }
 
@@ -49,7 +44,7 @@ func TestUnicodePostValidationThroughHTTP(t *testing.T) {
 	})
 	storage := &sharedAttachmentStorage{}
 	write := &privSrv{DaoServant: &base.DaoServant{Ds: unicodeWriteData{}}, oss: storage}
-	api.RegisterPrivServant(router, unicodeWritePriv{write})
+	registerRouteGroup(router, routeGroup{name: "priv", policy: true, routes: privRoutes(write)})
 	for _, test := range []struct {
 		name     string
 		contents []*model.PostContentItem

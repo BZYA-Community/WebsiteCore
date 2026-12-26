@@ -12,7 +12,6 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -35,21 +34,18 @@ const courseVideoPrefix = "attachment/course/"
 const courseVideoSignExpireSec = 3600
 
 type courseLooseSrv struct {
-	api.UnimplementedCourseLooseServant
 	*base.DaoServant
 
 	oss core.ObjectStorageService
 }
 
 type coursePrivSrv struct {
-	api.UnimplementedCoursePrivServant
 	*base.DaoServant
 
 	oss core.ObjectStorageService
 }
 
 type courseAdminSrv struct {
-	api.UnimplementedCourseAdminServant
 	*base.DaoServant
 
 	oss core.ObjectStorageService
@@ -588,21 +584,21 @@ func (s *courseAdminSrv) DeleteCourse(req *web.DeleteCourseReq) error {
 	return nil
 }
 
-func newCourseLooseSrv(s *base.DaoServant, oss core.ObjectStorageService) api.CourseLoose {
+func newCourseLooseSrv(s *base.DaoServant, oss core.ObjectStorageService) *courseLooseSrv {
 	return &courseLooseSrv{
 		DaoServant: s,
 		oss:        oss,
 	}
 }
 
-func newCoursePrivSrv(s *base.DaoServant, oss core.ObjectStorageService) api.CoursePriv {
+func newCoursePrivSrv(s *base.DaoServant, oss core.ObjectStorageService) *coursePrivSrv {
 	return &coursePrivSrv{
 		DaoServant: s,
 		oss:        oss,
 	}
 }
 
-func newCourseAdminSrv(s *base.DaoServant, oss core.ObjectStorageService) api.CourseAdmin {
+func newCourseAdminSrv(s *base.DaoServant, oss core.ObjectStorageService) *courseAdminSrv {
 	return &courseAdminSrv{
 		DaoServant: s,
 		oss:        oss,

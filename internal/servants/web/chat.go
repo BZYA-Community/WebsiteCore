@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -29,7 +28,6 @@ import (
 const _maxWhisperContentLen = 500
 
 type chatSrv struct {
-	api.UnimplementedChatServant
 	*base.DaoServant
 	ac core.AppCache
 }
@@ -345,7 +343,7 @@ func (s *chatSrv) SendChatMessage(req *web.SendChatMessageReq) (*web.SendChatMes
 	return &web.SendChatMessageResp{MessageID: msg.ID}, nil
 }
 
-func newChatSrv(s *base.DaoServant, ac core.AppCache) api.Chat {
+func newChatSrv(s *base.DaoServant, ac core.AppCache) *chatSrv {
 	return &chatSrv{
 		DaoServant: s,
 		ac:         ac,

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -29,7 +28,6 @@ import (
 )
 
 type coreSrv struct {
-	api.UnimplementedCoreServant
 	*base.DaoServant
 	oss            core.ObjectStorageService
 	captcha        captchaVerifier
@@ -370,7 +368,7 @@ func (s *coreSrv) messagesFromCache(req *web.GetMessagesReq, limit int, offset i
 	return
 }
 
-func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache, security *accountSecurity) api.Core {
+func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache, security *accountSecurity) *coreSrv {
 	cs := conf.CacheSetting
 	gate, err := postcaptcha.Default()
 	if err != nil {

@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"testing"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
@@ -47,10 +46,16 @@ func TestAdminUserPhoneExportDownload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &phoneExportTestData{}
 			router := gin.New()
-			api.RegisterAdminServant(router, &phoneExportTestAdmin{
+			srv := &phoneExportTestAdmin{
 				adminSrv: &adminSrv{DaoServant: &base.DaoServant{BaseServant: base.NewBaseServant(), Ds: data}},
 				user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal,
 					IsOperator: tc.operator, Permissions: []string{authz.UserManage}},
+			}
+			registerRouteGroup(router, routeGroup{
+				name:   "admin",
+				policy: true,
+				chain:  srv.Chain,
+				routes: adminRoutes(srv.adminSrv),
 			})
 			res := httptest.NewRecorder()
 			router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/admin/user/phones/export", nil))

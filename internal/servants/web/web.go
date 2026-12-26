@@ -7,7 +7,6 @@ package web
 import (
 	"sync"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao"
@@ -37,40 +36,42 @@ func routeWeb(e *gin.Engine, github func(*accountSecurity) *accountOAuth) {
 	lazyInitial()
 	ds := base.NewDaoServant()
 	security := newAccountSecurity()
-	api.RegisterCommunityLooseServant(e, &communityLooseSrv{DaoServant: ds})
-	api.RegisterCommunityPrivServant(e, &communityPrivSrv{DaoServant: ds, oss: _oss})
-	api.RegisterColumnsLooseServant(e, &columnsLooseSrv{DaoServant: ds, oss: _oss})
-	api.RegisterColumnsPrivServant(e, &columnsPrivSrv{DaoServant: ds, oss: _oss})
-	api.RegisterIdentityServant(e, &identitySrv{DaoServant: ds})
-	// aways register servants
-	api.RegisterAdminServant(e, newAdminSrv(ds, _wc, _siteSettings))
-	api.RegisterAuditServant(e, newAuditSrv(ds, _oss))
-	api.RegisterCoreServant(e, newCoreSrv(ds, _oss, _wc, security))
+	githubAuth := github(security)
+	codebergAuth := newCodebergOAuth(security)
+	ircAuth := newIRCLogin(security)
+	servants := &webServants{
+		communityLoose: &communityLooseSrv{DaoServant: ds},
+		communityPriv:  &communityPrivSrv{DaoServant: ds, oss: _oss},
+		columnsLoose:   &columnsLooseSrv{DaoServant: ds, oss: _oss},
+		columnsPriv:    &columnsPrivSrv{DaoServant: ds, oss: _oss},
+		identity:       &identitySrv{DaoServant: ds},
+		admin:          newAdminSrv(ds, _wc, _siteSettings),
+		audit:          newAuditSrv(ds, _oss),
+		core:           newCoreSrv(ds, _oss, _wc, security),
+		courseLoose:    newCourseLooseSrv(ds, _oss),
+		coursePriv:     newCoursePrivSrv(ds, _oss),
+		courseAdmin:    newCourseAdminSrv(ds, _oss),
+		chat:           newChatSrv(ds, _ac),
+		relax:          newRelaxSrv(ds, _wc),
+		loose:          newLooseSrv(ds, _ac),
+		priv:           newPrivSrv(ds, _oss),
+		pub:            newPubSrv(ds, security),
+		trends:         newTrendsSrv(ds),
+		followship:     newFollowshipSrv(ds),
+		site:           newSiteSrv(_siteSettings, security, githubAuth, codebergAuth, ircAuth),
+	}
+	servants.registerRoutes(e)
 	if conf.CoursesEnabled() {
-		api.RegisterCourseLooseServant(e, newCourseLooseSrv(ds, _oss))
-		api.RegisterCoursePrivServant(e, newCoursePrivSrv(ds, _oss))
-		api.RegisterCourseAdminServant(e, newCourseAdminSrv(ds, _oss))
 		e.PUT("/v1/course/upload/:id", putLocalCourseUpload)
 	}
-	api.RegisterChatServant(e, newChatSrv(ds, _ac))
 	registerMessageStream(e, _ds)
 	registerWriteCaptcha(e)
 	registerAccountSecurity(e, security, _ds)
-	githubAuth := github(security)
 	registerAccountOAuth(e, githubAuth)
-	codebergAuth := newCodebergOAuth(security)
 	registerAccountOAuth(e, codebergAuth)
-	ircAuth := newIRCLogin(security)
 	registerIRCLogin(e, ircAuth)
 	registerPublicMedia(e, _oss)
 	registerOpsTools(e, conf.MustGormDB(), conf.MustRedisClient(), conf.OpsSQLSetting)
-	api.RegisterRelaxServant(e, newRelaxSrv(ds, _wc), newRelaxChain())
-	api.RegisterLooseServant(e, newLooseSrv(ds, _ac))
-	api.RegisterPrivServant(e, newPrivSrv(ds, _oss), newPrivChain())
-	api.RegisterPubServant(e, newPubSrv(ds, security))
-	api.RegisterTrendsServant(e, newTrendsSrv(ds))
-	api.RegisterFollowshipServant(e, newFollowshipSrv(ds))
-	api.RegisterSiteServant(e, newSiteSrv(_siteSettings, security, githubAuth, codebergAuth, ircAuth))
 	// shedule jobs if need
 	scheduleJobs()
 	scheduleReviewJobs()

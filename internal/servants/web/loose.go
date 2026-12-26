@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -29,7 +28,6 @@ import (
 )
 
 type looseSrv struct {
-	api.UnimplementedLooseServant
 	*base.DaoServant
 	ac                       core.AppCache
 	githubProfiles           *publicGitHubProfiles
@@ -628,7 +626,7 @@ func (s *looseSrv) TweetDetail(req *web.TweetDetailReq) (*web.TweetDetailResp, e
 	return (*web.TweetDetailResp)(postFormated), nil
 }
 
-func newLooseSrv(s *base.DaoServant, ac core.AppCache) api.Loose {
+func newLooseSrv(s *base.DaoServant, ac core.AppCache) *looseSrv {
 	cs := conf.CacheSetting
 	return &looseSrv{
 		DaoServant:               s,

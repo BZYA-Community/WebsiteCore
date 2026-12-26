@@ -7,7 +7,6 @@ package web
 import (
 	"fmt"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
@@ -20,7 +19,6 @@ import (
 )
 
 type trendsSrv struct {
-	api.UnimplementedTrendsServant
 	*base.DaoServant
 	ac                core.AppCache
 	indexTrendsExpire int64
@@ -67,7 +65,7 @@ func (s *trendsSrv) trendsFromCache(req *web.GetIndexTrendsReq, limit int, offse
 	return
 }
 
-func newTrendsSrv(s *base.DaoServant) api.Trends {
+func newTrendsSrv(s *base.DaoServant) *trendsSrv {
 	cs := conf.CacheSetting
 	return &trendsSrv{
 		DaoServant:        s,
