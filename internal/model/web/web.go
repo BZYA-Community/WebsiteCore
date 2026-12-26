@@ -10,7 +10,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/transport/httpx"
 	"github.com/BZYA-Community/WebsiteCore/pkg/app"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
-	"github.com/alimy/mir/v5"
 	"github.com/gin-gonic/gin"
 )
 
@@ -38,7 +37,7 @@ func (s *SimpleInfo) SetUserId(id int64) {
 	s.Uid = id
 }
 
-func BasePageReqFrom(c *gin.Context) (*BasePageReq, mir.Error) {
+func BasePageReqFrom(c *gin.Context) (*BasePageReq, error) {
 	uid, ok := httpx.UserIdFrom(c)
 	if !ok {
 		return nil, xerror.UnauthorizedTokenError
@@ -51,7 +50,7 @@ func BasePageReqFrom(c *gin.Context) (*BasePageReq, mir.Error) {
 	}, nil
 }
 
-func (r *BasePageReq) Bind(c *gin.Context) mir.Error {
+func (r *BasePageReq) Bind(c *gin.Context) error {
 	uid, ok := httpx.UserIdFrom(c)
 	if !ok {
 		return xerror.UnauthorizedTokenError

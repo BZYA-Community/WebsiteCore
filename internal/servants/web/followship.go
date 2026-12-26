@@ -5,7 +5,6 @@
 package web
 
 import (
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
@@ -18,12 +17,11 @@ import (
 )
 
 type followshipSrv struct {
-	api.UnimplementedFollowshipServant
 	*base.DaoServant
 }
 
 func (s *followshipSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{chain.JwtLoose()}
 }
 
 func (s *followshipSrv) ListFollowings(r *web.ListFollowingsReq) (*web.ListFollowingsResp, error) {
@@ -132,7 +130,7 @@ func followNotification(user *ms.User, receiverID int64) *ms.Message {
 	}
 }
 
-func newFollowshipSrv(s *base.DaoServant) api.Followship {
+func newFollowshipSrv(s *base.DaoServant) *followshipSrv {
 	return &followshipSrv{
 		DaoServant: s,
 	}

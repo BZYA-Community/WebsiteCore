@@ -3,7 +3,6 @@ package web
 import (
 	"strings"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
@@ -16,22 +15,20 @@ import (
 )
 
 type columnsLooseSrv struct {
-	api.UnimplementedColumnsLooseServant
 	*base.DaoServant
 	oss core.ObjectStorageService
 }
 type columnsPrivSrv struct {
-	api.UnimplementedColumnsPrivServant
 	*base.DaoServant
 	oss core.ObjectStorageService
 }
 
 func (s *columnsLooseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{chain.JwtLoose()}
 }
 
 func (s *columnsPrivSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *columnsLooseSrv) Columns(r *web.ColumnsReq) (*web.ColumnsResp, error) {

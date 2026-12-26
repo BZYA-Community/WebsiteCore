@@ -23,7 +23,7 @@ Two jobs run in parallel on `ubuntu-latest`:
 | Prepare embed dir | `mkdir -p web/dist` (so `embed` builds compile without frontend assets) |
 | Syntax check | `go build ./...` |
 | Unit tests | `go test ./...` |
-| Code quality | `golangci-lint@v2.14.0 run ./...` (config: `.golangci.yml` — govet and ineffassign; generated `auto/` excluded from lint) |
+| Code quality | `golangci-lint@v2.14.0 run ./...` (config: `.golangci.yml` — govet and ineffassign) |
 
 **frontend** (working directory `web/`)
 

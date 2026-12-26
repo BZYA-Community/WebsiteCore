@@ -15,8 +15,8 @@ func JWT() gin.HandlerFunc      { return authenticate(true) }
 func JwtLoose() gin.HandlerFunc { return authenticate(false) }
 
 func authenticate(required bool) gin.HandlerFunc {
-	users := userManageService()
 	return func(c *gin.Context) {
+		users := userManageService()
 		header := c.GetHeader("Authorization")
 		if header == "" && !required {
 			c.Next()

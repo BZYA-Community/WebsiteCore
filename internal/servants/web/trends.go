@@ -7,7 +7,6 @@ package web
 import (
 	"fmt"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
@@ -20,7 +19,6 @@ import (
 )
 
 type trendsSrv struct {
-	api.UnimplementedTrendsServant
 	*base.DaoServant
 	ac                core.AppCache
 	indexTrendsExpire int64
@@ -28,7 +26,7 @@ type trendsSrv struct {
 }
 
 func (s *trendsSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *trendsSrv) GetIndexTrends(req *web.GetIndexTrendsReq) (res *web.GetIndexTrendsResp, _ error) {
@@ -67,12 +65,15 @@ func (s *trendsSrv) trendsFromCache(req *web.GetIndexTrendsReq, limit int, offse
 	return
 }
 
-func newTrendsSrv(s *base.DaoServant) api.Trends {
-	cs := conf.CacheSetting
+func newTrendsSrv(s *base.DaoServant) *trendsSrv {
+	var indexTrendsExpire int64
+	if cs := conf.CacheSetting; cs != nil {
+		indexTrendsExpire = cs.IndexTrendsExpire
+	}
 	return &trendsSrv{
 		DaoServant:        s,
 		ac:                _ac,
-		indexTrendsExpire: cs.IndexTrendsExpire,
+		indexTrendsExpire: indexTrendsExpire,
 		prefixTrends:      conf.PrefixIdxTrends,
 	}
 }

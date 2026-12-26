@@ -8,7 +8,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/pkg/app"
 	"github.com/BZYA-Community/WebsiteCore/pkg/xerror"
-	"github.com/alimy/mir/v5"
 	"github.com/cockroachdb/errors"
 	"github.com/getsentry/sentry-go"
 	sentrygin "github.com/getsentry/sentry-go/gin"
@@ -86,7 +85,7 @@ func bindAny(c *gin.Context, obj any) error {
 		} else {
 			errs = append(errs, &xerror.ValidError{Message: err.Error()})
 		}
-		return mir.NewError(xerror.InvalidParams.StatusCode(), xerror.InvalidParams.WithDetails(errs.Errors()...))
+		return xerror.InvalidParams.WithDetails(errs.Errors()...)
 	}
 	hydrate(c, obj)
 	return nil
@@ -97,7 +96,7 @@ func bindAnySentry(c *gin.Context, obj any) error {
 	var errs xerror.ValidErrors
 	err := c.ShouldBind(obj)
 	if err != nil {
-		xerr := mir.NewError(xerror.InvalidParams.StatusCode(), xerror.InvalidParams.WithDetails(errs.Error()))
+		xerr := xerror.InvalidParams.WithDetails(errs.Error())
 		if hub != nil {
 			hub.CaptureException(errors.Wrap(xerr, "bind object"))
 		}

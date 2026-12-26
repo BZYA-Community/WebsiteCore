@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
@@ -98,7 +97,7 @@ func TestAuthCaptchaRunsBeforeAccountAccess(t *testing.T) {
 					srv.captcha = fixture
 
 					r := gin.New()
-					api.RegisterPubServant(r, srv)
+					registerRouteGroup(r, publicGroup("pub", pubRoutes(srv)))
 					// For allowed registration, deliberately stop at normal password
 					// validation after the account lookup; no storage is required.
 					body := `{"username":"testuser","password":"short","captcha_verify_param":"` + tc.proof + `"}`
