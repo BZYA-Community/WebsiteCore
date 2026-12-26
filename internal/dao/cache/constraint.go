@@ -7,14 +7,5 @@ import (
 )
 
 var (
-	_ tweetsCache = (*bigCacheTweetsCache)(nil)
-
 	_ core.RedisCache = (*redisCache)(nil)
-	_ tweetsCache     = (*redisCacheTweetsCache)(nil)
-
-	_ core.CacheIndexService = (*noneCacheIndexServant)(nil)
-	_ core.VersionInfo       = (*noneCacheIndexServant)(nil)
-
-	_ core.CacheIndexService = (*simpleCacheIndexServant)(nil)
-	_ core.VersionInfo       = (*simpleCacheIndexServant)(nil)
 )

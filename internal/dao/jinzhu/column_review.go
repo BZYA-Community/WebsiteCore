@@ -106,12 +106,6 @@ func reviewResultText(status int, reason string) string {
 	return "未通过：" + reason
 }
 
-// Policy changes and task reconciliation both use the same policy lock. Keep the
-// submitted content recoverable while invalidating its pending publication.
-func cancelRevokedColumnSubmissionsTx(tx *gorm.DB) error {
-	return cancelRevokedColumnSubmissionsForTx(tx, 0)
-}
-
 func cancelRevokedColumnSubmissionsForTx(tx *gorm.DB, userID int64) error {
 	if !tx.Migrator().HasTable(&ms.Column{}) {
 		return nil

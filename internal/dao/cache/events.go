@@ -11,7 +11,6 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
-	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/infra/events"
 	"github.com/RoaringBitmap/roaring/roaring64"
 	"github.com/alimy/tryst/event"
@@ -29,32 +28,11 @@ type expireIndexTweetsEvent struct {
 	keysPattern []string
 }
 
-type expireHotsTweetsEvent struct {
-	event.UnimplementedEvent
-	ac         core.AppCache
-	keyPattern string
-}
-
-type expireFollowTweetsEvent struct {
-	event.UnimplementedEvent
-	tweet      *ms.Post
-	ac         core.AppCache
-	keyPattern string
-}
-
 type cacheObjectEvent struct {
 	event.UnimplementedEvent
 	ac     core.AppCache
 	key    string
 	data   any
-	expire int64
-}
-
-type cacheUserInfoEvent struct {
-	event.UnimplementedEvent
-	ac     core.AppCache
-	key    string
-	data   *ms.User
 	expire int64
 }
 
@@ -83,30 +61,6 @@ func OnExpireIndexTweetEvent(userId int64) {
 			conf.PrefixIdxTweetsFollowing + "*",
 			fmt.Sprintf("%s%d:*", conf.PrefixUserTweets, userId),
 		},
-	})
-}
-
-func OnExpireHotsTweetEvent() {
-	events.OnEvent(&expireHotsTweetsEvent{
-		ac:         _appCache,
-		keyPattern: conf.PrefixHotsTweets + "*",
-	})
-}
-
-func onExpireFollowTweetEvent(tweet *ms.Post) {
-	events.OnEvent(&expireFollowTweetsEvent{
-		tweet:      tweet,
-		ac:         _appCache,
-		keyPattern: conf.PrefixFollowingTweets + "*",
-	})
-}
-
-func onCacheUserInfoEvent(key string, data *ms.User) {
-	events.OnEvent(&cacheUserInfoEvent{
-		key:    key,
-		data:   data,
-		ac:     _appCache,
-		expire: conf.CacheSetting.UserInfoExpire,
 	})
 }
 
@@ -172,39 +126,6 @@ func (e *expireIndexTweetsEvent) Action() (err error) {
 	// logrus.Debug("expireIndexTweetsEvent action running")
 	for _, pattern := range e.keysPattern {
 		e.ac.DelAny(pattern)
-	}
-	return
-}
-
-func (e *expireHotsTweetsEvent) Name() string {
-	return "expireHotsTweetsEvent"
-}
-
-func (e *expireHotsTweetsEvent) Action() (err error) {
-	// logrus.Debug("expireHotsTweetsEvent action running")
-	e.ac.DelAny(e.keyPattern)
-	return
-}
-
-func (e *expireFollowTweetsEvent) Name() string {
-	return "expireFollowTweetsEvent"
-}
-
-func (e *expireFollowTweetsEvent) Action() (err error) {
-	// logrus.Debug("expireFollowTweetsEvent action running")
-	e.ac.DelAny(e.keyPattern)
-	return
-}
-
-func (e *cacheUserInfoEvent) Name() string {
-	return "cacheUserInfoEvent"
-}
-
-func (e *cacheUserInfoEvent) Action() (err error) {
-	buffer := &bytes.Buffer{}
-	ge := gob.NewEncoder(buffer)
-	if err = ge.Encode(e.data); err == nil {
-		e.ac.Set(e.key, buffer.Bytes(), e.expire)
 	}
 	return
 }

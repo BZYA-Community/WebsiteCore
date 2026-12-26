@@ -52,7 +52,7 @@ Everything else already points at the dev stack (PostgreSQL on 127.0.0.1:5432, R
 
 ```yaml
 Features:
-  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
+  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "LoggerFile"]
 ```
 
 A minimal working sample is also kept at [examples/config.yaml](examples/config.yaml).

@@ -16,15 +16,6 @@ var rootCmd = &cobra.Command{
 	Long:  `A scalable social community platform powered by Gin backend and modern TypeScript/Vue frontend architecture`,
 }
 
-// Setup set root command name,short-describe, long-describe
-// return &cobra.Command to custom other options
-func Setup(use, short, long string) *cobra.Command {
-	rootCmd.Use = use
-	rootCmd.Short = short
-	rootCmd.Long = long
-	return rootCmd
-}
-
 // Register add sub-command
 func Register(cmd *cobra.Command) {
 	rootCmd.AddCommand(cmd)

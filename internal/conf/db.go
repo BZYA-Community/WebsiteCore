@@ -4,18 +4,6 @@
 
 package conf
 
-import (
-	"database/sql"
-	"fmt"
-	"sync"
-)
-
-var (
-	_sqldb    *sql.DB
-	_sqldbErr error
-	_onceSql  sync.Once
-)
-
 const (
 	TableAnouncement          = "anouncement"
 	TableAnouncementContent   = "anouncement_content"
@@ -53,24 +41,7 @@ const (
 
 type TableNameMap map[string]string
 
-// SqlDB 返回共享的 *sql.DB，首次调用时创建；失败时返回 error 而不是杀进程。
-func SqlDB() (*sql.DB, error) {
-	_onceSql.Do(func() {
-		var err error
-		if _, _sqldb, err = newSqlDB(); err != nil {
-			_sqldbErr = fmt.Errorf("new sql db failed: %w", err)
-		}
-	})
-	return _sqldb, _sqldbErr
-}
-
 // CloseDB close databse to prevent data missing
 func CloseDB() {
 	closeGormDB()
-}
-
-func newSqlDB() (driver string, db *sql.DB, err error) {
-	driver = "pgx"
-	db, err = sql.Open(driver, PostgresSetting.Dsn())
-	return
 }

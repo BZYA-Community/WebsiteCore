@@ -13,7 +13,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
-	"github.com/BZYA-Community/WebsiteCore/pkg/debug"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -28,18 +27,6 @@ type tweetManageSrv struct {
 }
 
 type tweetHelpSrv struct {
-	db *gorm.DB
-}
-
-type tweetSrvA struct {
-	db *gorm.DB
-}
-
-type tweetManageSrvA struct {
-	db *gorm.DB
-}
-
-type tweetHelpSrvA struct {
 	db *gorm.DB
 }
 
@@ -62,69 +49,17 @@ func newTweetHelpService(db *gorm.DB) core.TweetHelpService {
 	}
 }
 
-func newTweetServantA(db *gorm.DB) core.TweetServantA {
-	return &tweetSrvA{
-		db: db,
-	}
-}
-
-func newTweetManageServantA(db *gorm.DB) core.TweetManageServantA {
-	return &tweetManageSrvA{
-		db: db,
-	}
-}
-
-func newTweetHelpServantA(db *gorm.DB) core.TweetHelpServantA {
-	return &tweetHelpSrvA{
-		db: db,
-	}
-}
-
 // MergePosts post数据整合
-func (s *tweetHelpSrv) MergePosts(posts []*ms.Post) ([]*ms.PostFormated, error) {
-	postIds := make([]int64, 0, len(posts))
-	userIds := make([]int64, 0, len(posts))
-	for _, post := range posts {
-		postIds = append(postIds, post.ID)
-		userIds = append(userIds, post.UserID)
-	}
-
-	postContents, err := s.getPostContentsByIDs(postIds)
-	if err != nil {
-		return nil, err
-	}
-
-	users, err := s.getUsersByIDs(userIds)
-	if err != nil {
-		return nil, err
-	}
-
-	userMap := make(map[int64]*dbr.UserFormated, len(users))
-	for _, user := range users {
-		userMap[user.ID] = user.Format()
-	}
-
-	contentMap := make(map[int64][]*dbr.PostContentFormated, len(postContents))
-	for _, content := range postContents {
-		contentMap[content.PostID] = append(contentMap[content.PostID], content.Format())
-	}
-
-	// 数据整合
+func (s *tweetHelpSrv) MergePosts(posts []*ms.Post) ([]*dbr.PostFormated, error) {
 	postsFormated := make([]*dbr.PostFormated, 0, len(posts))
 	for _, post := range posts {
-		postFormated := post.Format()
-		postFormated.User = userMap[post.UserID]
-		if postFormated.User == nil {
-			postFormated.User = ms.GhostUserFormated
-		}
-		postFormated.Contents = contentMap[post.ID]
-		postsFormated = append(postsFormated, postFormated)
+		postsFormated = append(postsFormated, post.Format())
 	}
-	return postsFormated, nil
+	return s.RevampPosts(postsFormated)
 }
 
-// RevampPosts post数据整形修复
-func (s *tweetHelpSrv) RevampPosts(posts []*ms.PostFormated) ([]*ms.PostFormated, error) {
+// RevampPosts post数据整形修复: attaches authors and contents in one batch.
+func (s *tweetHelpSrv) RevampPosts(posts []*dbr.PostFormated) ([]*dbr.PostFormated, error) {
 	postIds := make([]int64, 0, len(posts))
 	userIds := make([]int64, 0, len(posts))
 	for _, post := range posts {
@@ -136,7 +71,6 @@ func (s *tweetHelpSrv) RevampPosts(posts []*ms.PostFormated) ([]*ms.PostFormated
 	if err != nil {
 		return nil, err
 	}
-
 	users, err := s.getUsersByIDs(userIds)
 	if err != nil {
 		return nil, err
@@ -146,13 +80,11 @@ func (s *tweetHelpSrv) RevampPosts(posts []*ms.PostFormated) ([]*ms.PostFormated
 	for _, user := range users {
 		userMap[user.ID] = user.Format()
 	}
-
 	contentMap := make(map[int64][]*dbr.PostContentFormated, len(postContents))
 	for _, content := range postContents {
 		contentMap[content.PostID] = append(contentMap[content.PostID], content.Format())
 	}
 
-	// 数据整合
 	for _, post := range posts {
 		post.User = userMap[post.UserID]
 		if post.User == nil {
@@ -652,104 +584,4 @@ func (s *tweetSrv) GetPostContentByID(id int64) (*ms.PostContent, error) {
 			ID: id,
 		},
 	}).Get(s.db)
-}
-
-func (s *tweetSrvA) TweetInfoById(id int64) (*cs.TweetInfo, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetSrvA) TweetItemById(id int64) (*cs.TweetItem, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetSrvA) UserTweets(visitorId, userId int64) (cs.TweetList, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetSrvA) ReactionByTweetId(userId int64, tweetId int64) (*cs.ReactionItem, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetSrvA) UserReactions(userId int64, offset int, limit int) (cs.ReactionList, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetSrvA) FavoriteByTweetId(userId int64, tweetId int64) (*cs.FavoriteItem, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetSrvA) UserFavorites(userId int64, offset int, limit int) (cs.FavoriteList, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetSrvA) AttachmentByTweetId(userId int64, tweetId int64) (*cs.AttachmentBill, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) CreateAttachment(obj *cs.Attachment) (int64, error) {
-	// TODO
-	return 0, debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) CreateTweet(userId int64, req *cs.NewTweetReq) (*cs.TweetItem, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) DeleteTweet(userId int64, tweetId int64) ([]string, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) LockTweet(userId int64, tweetId int64) error {
-	// TODO
-	return debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) StickTweet(userId int64, tweetId int64) error {
-	// TODO
-	return debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) VisibleTweet(userId int64, visibility cs.TweetVisibleType) error {
-	// TODO
-	return debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) CreateReaction(userId int64, tweetId int64) error {
-	// TODO
-	return debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) DeleteReaction(userId int64, reactionId int64) error {
-	// TODO
-	return debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) CreateFavorite(userId int64, tweetId int64) error {
-	// TODO
-	return debug.ErrNotImplemented
-}
-
-func (s *tweetManageSrvA) DeleteFavorite(userId int64, favoriteId int64) error {
-	// TODO
-	return debug.ErrNotImplemented
-}
-
-func (s *tweetHelpSrvA) RevampTweets(tweets cs.TweetList) (cs.TweetList, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
-}
-
-func (s *tweetHelpSrvA) MergeTweets(tweets cs.TweetInfo) (cs.TweetList, error) {
-	// TODO
-	return nil, debug.ErrNotImplemented
 }

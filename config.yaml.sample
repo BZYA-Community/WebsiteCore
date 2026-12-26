@@ -11,7 +11,7 @@ App:
   RunMode: debug
 
 Features:
-  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
+  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "LoggerFile"]
 
 WebServer:
   HttpIp: 0.0.0.0

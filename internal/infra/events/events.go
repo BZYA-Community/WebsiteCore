@@ -46,29 +46,6 @@ func StartJobManager() {
 	_defaultJobManager.Start()
 }
 
-func StopJobManager() {
-	_defaultJobManager.Stop()
-}
-
-// NewJob create new Job instance
-func NewJob(s cron.Schedule, fn JobFn) Job {
-	return &simpleJob{
-		Schedule: s,
-		Job:      fn,
-	}
-}
-
-// RemoveJob an entry from being run in the future.
-func RemoveJob(id EntryID) {
-	_defaultJobManager.Remove(id)
-}
-
-// Schedule adds a Job to the Cron to be run on the given schedule.
-// The job is wrapped with the configured Chain.
-func Schedule(job Job) EntryID {
-	return _defaultJobManager.Schedule(job)
-}
-
 // OnTask adds a Job to the Cron to be run on the given schedule.
 // The job is wrapped with the configured Chain.
 func OnTask(s cron.Schedule, fn JobFn) EntryID {

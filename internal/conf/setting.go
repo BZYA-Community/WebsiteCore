@@ -90,7 +90,6 @@ type cacheConf struct {
 	IndexTrendsExpire    int64
 	TweetCommentsExpire  int64
 	OnlineUserExpire     int64
-	UserInfoExpire       int64
 	UserProfileExpire    int64
 	UserRelationExpire   int64
 }
@@ -114,38 +113,6 @@ type metricManagerConf struct {
 type jobManagerConf struct {
 	MaxOnlineInterval     string
 	UpdateMetricsInterval string
-}
-
-type cacheIndexConf struct {
-	MaxUpdateQPS int
-	MinWorker    int
-}
-
-type simpleCacheIndexConf struct {
-	MaxIndexSize       int
-	CheckTickDuration  time.Duration
-	ExpireTickDuration time.Duration
-}
-
-type bigCacheIndexConf struct {
-	MaxIndexPage     int
-	HardMaxCacheSize int
-	ExpireInSecond   time.Duration
-	Verbose          bool
-}
-
-type redisCacheIndexConf struct {
-	ExpireInSecond time.Duration
-	Verbose        bool
-}
-
-type alipayConf struct {
-	AppID             string
-	PrivateKey        string
-	RootCertFile      string
-	PublicCertFile    string
-	AppPublicCertFile string
-	InProduction      bool
 }
 
 type smsAliyunConf struct {

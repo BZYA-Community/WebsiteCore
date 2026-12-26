@@ -54,35 +54,3 @@ type TweetHelpService interface {
 	RevampPosts(posts []*ms.PostFormated) ([]*ms.PostFormated, error)
 	MergePosts(posts []*ms.Post) ([]*ms.PostFormated, error)
 }
-
-// TweetServantA 推文检索服务(版本A)
-type TweetServantA interface {
-	TweetInfoById(id int64) (*cs.TweetInfo, error)
-	TweetItemById(id int64) (*cs.TweetItem, error)
-	UserTweets(visitorId, userId int64) (cs.TweetList, error)
-	ReactionByTweetId(userId int64, tweetId int64) (*cs.ReactionItem, error)
-	UserReactions(userId int64, limit int, offset int) (cs.ReactionList, error)
-	FavoriteByTweetId(userId int64, tweetId int64) (*cs.FavoriteItem, error)
-	UserFavorites(userId int64, limit int, offset int) (cs.FavoriteList, error)
-	AttachmentByTweetId(userId int64, tweetId int64) (*cs.AttachmentBill, error)
-}
-
-// TweetManageServantA 推文管理服务，包括创建/删除/更新推文(版本A)
-type TweetManageServantA interface {
-	CreateAttachment(obj *cs.Attachment) (int64, error)
-	CreateTweet(userId int64, req *cs.NewTweetReq) (*cs.TweetItem, error)
-	DeleteTweet(userId int64, tweetId int64) ([]string, error)
-	LockTweet(userId int64, tweetId int64) error
-	StickTweet(userId int64, tweetId int64) error
-	VisibleTweet(userId int64, visibility cs.TweetVisibleType) error
-	CreateReaction(userId int64, tweetId int64) error
-	DeleteReaction(userId int64, reactionId int64) error
-	CreateFavorite(userId int64, tweetId int64) error
-	DeleteFavorite(userId int64, favoriteId int64) error
-}
-
-// TweetHelpServantA 推文辅助服务(版本A)
-type TweetHelpServantA interface {
-	RevampTweets(tweets cs.TweetList) (cs.TweetList, error)
-	MergeTweets(tweets cs.TweetInfo) (cs.TweetList, error)
-}

@@ -195,7 +195,7 @@ func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
 	// A stale actor object cannot publish after the underlying grant is removed.
 	pending := submit(author, article.ID, rejected.SubmissionID, ms.ColumnArticle, "Revoked", "revoked body")
 	must(db.Where("group_id=? AND permission=?", publish.ID, authz.ColumnPublish).Delete(&dbr.IdentityGroupPermission{}).Error)
-	must(db.Transaction(cancelRevokedColumnSubmissionsTx))
+	must(db.Transaction(func(tx *gorm.DB) error { return cancelRevokedColumnSubmissionsForTx(tx, 0) }))
 	if _, err := review.DecideReview(reviewer, taskFor(ms.ReviewColumn, pending.SubmissionID).ID, 1, "approve", ""); !errors.Is(err, core.ErrReviewStale) {
 		t.Fatalf("revoked pending publication approved: %v", err)
 	}

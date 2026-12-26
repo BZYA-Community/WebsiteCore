@@ -76,7 +76,7 @@ func TestGitHubProviderUsesFixedEndpointsAndPKCE(t *testing.T) {
 			return nil, nil
 		}
 	})
-	profile, err := s.resolveGitHubIdentity(context.Background(), "fixture-code", verifier)
+	profile, err := s.resolveIdentity(context.Background(), "fixture-code", verifier)
 	if err != nil || profile != (githubIdentity{ID: 723456, Login: "github-fixture"}) || calls != 2 {
 		t.Fatalf("profile = %+v, calls = %d, error = %v", profile, calls, err)
 	}
@@ -91,7 +91,7 @@ func TestGitHubProviderRefusesRedirect(t *testing.T) {
 		resp.Header.Set("Location", "https://elsewhere.example.test/token")
 		return resp, nil
 	})
-	if _, err := s.resolveGitHubIdentity(context.Background(), "fixture-code", githubNonce()); err != errGitHubUnavailable || calls != 1 {
+	if _, err := s.resolveIdentity(context.Background(), "fixture-code", githubNonce()); err != errGitHubUnavailable || calls != 1 {
 		t.Fatalf("calls = %d, error = %v", calls, err)
 	}
 }
@@ -185,7 +185,7 @@ func TestGitHubOAuthBrowserStateAndSingleUseHandoff(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("unexpected provider call count after replay: %d", calls)
 	}
-	resultKey := githubKey("result", browser.Value)
+	resultKey := githubProvider.key("result", browser.Value)
 	stored, err := redis.Do(context.Background(), redis.B().Get().Key(resultKey).Build()).ToString()
 	if err != nil || strings.Contains(stored, "fixture-provider-token") || strings.Contains(stored, "fixture-code") {
 		t.Fatalf("callback handoff missing or stored a credential: %v", err)

@@ -352,10 +352,6 @@ func validGitHubNonce(value string) bool {
 	return err == nil
 }
 
-func githubKey(kind, nonce string) string {
-	return githubProvider.key(kind, nonce)
-}
-
 func (p oauthProvider) key(kind, nonce string) string {
 	sum := sha256.Sum256([]byte(nonce))
 	return "websitecore:" + p.name + "-oauth:v1:" + kind + ":" + base64.RawURLEncoding.EncodeToString(sum[:])
@@ -406,10 +402,6 @@ func (s *accountOAuth) setBrowserCookie(c *gin.Context, value string, age time.D
 		Name: s.cookieName(), Value: value, Path: path,
 		MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode,
 	})
-}
-
-func (s *accountOAuth) resolveGitHubIdentity(ctx context.Context, code, verifier string) (githubIdentity, *xerror.Error) {
-	return s.resolveIdentity(ctx, code, verifier)
 }
 
 func (s *accountOAuth) resolveIdentity(ctx context.Context, code, verifier string) (githubIdentity, *xerror.Error) {

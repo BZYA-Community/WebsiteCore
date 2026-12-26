@@ -75,6 +75,10 @@ func TestRouteAuthorization(t *testing.T) {
 		{name: "project edit needs create grant", method: "POST", path: "/v1/project/update", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.ContentUpload}}},
 		{name: "project edit grants", method: "POST", path: "/v1/project/update", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.PostCreate, authz.ContentUpload}}, want: true},
 		{name: "course comment needs view", method: "POST", path: "/v1/course/comment", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.CommentCreate}}},
+		{name: "course upload needs manage grant", method: "POST", path: "/v1/admin/course/upload/init", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.CourseUpload}}},
+		{name: "course upload needs upload grant", method: "POST", path: "/v1/admin/course/upload/init", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.CourseManage}}},
+		{name: "course manager can upload", method: "POST", path: "/v1/admin/course/upload/init", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.CourseManage, authz.CourseUpload}}, want: true},
+		{name: "course teacher can upload", method: "POST", path: "/v1/admin/course/upload/init", user: &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, Permissions: []string{authz.CourseManageOwn, authz.CourseUpload}}, want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			router := gin.New()

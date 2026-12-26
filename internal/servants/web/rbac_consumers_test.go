@@ -163,16 +163,10 @@ func (*permissionStorage) IsObjectExist(string) (bool, error) { return true, nil
 func (*permissionStorage) PersistObject(string) error         { return nil }
 func (*permissionStorage) ObjectURL(key string) string        { return key }
 
-func TestCourseOwnershipAndUploadPermissions(t *testing.T) {
+func TestCourseOwnershipPermissions(t *testing.T) {
 	owner := permissionUser(1, "course.manage_own")
 	if !canManageCourse(owner, 1) || canManageCourse(owner, 2) {
 		t.Fatal("own-course permission escaped ownership")
-	}
-	if canUploadCourse(owner) || canUploadCourse(permissionUser(1, "course.upload")) {
-		t.Fatal("course upload requires both capabilities")
-	}
-	if !canUploadCourse(permissionUser(1, "course.manage_own", "course.upload")) {
-		t.Fatal("authorized teacher cannot upload")
 	}
 	ds := &permissionData{user: owner}
 	s := &courseAdminSrv{DaoServant: &base.DaoServant{Ds: ds}, oss: &permissionStorage{}}

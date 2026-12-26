@@ -8,6 +8,5 @@ import "errors"
 
 // internal core error variable for data logic implement.
 var (
-	ErrNotImplemented = errors.New("not implemented")
-	ErrNoPermission   = errors.New("no permission")
+	ErrNoPermission = errors.New("no permission")
 )

@@ -352,21 +352,6 @@ func int64Def(key, group, section, label, description string, applyMode ApplyMod
 	}, BootstrapOverride: apply}
 }
 
-func floatDef(key, group, section, label, description string, applyMode ApplyMode, current func() any, bootstrap func() any, validator func(float64) error, apply func(any)) Definition {
-	return Definition{Key: key, Group: group, Section: section, Type: TypeFloat, Label: label, Description: description, ApplyMode: applyMode, Active: func() bool { return true }, CurrentValue: current, BootstrapDefault: bootstrap, ValidateValue: func(v any) (any, error) {
-		f, ok := asFloat64(v)
-		if !ok {
-			return nil, invalidType(key, "float")
-		}
-		if validator != nil {
-			if err := validator(f); err != nil {
-				return nil, err
-			}
-		}
-		return f, nil
-	}, BootstrapOverride: apply}
-}
-
 func oauthSettingValidator(validate func(string) error) func(string) error {
 	return func(value string) error {
 		if err := validate(value); err != nil {
@@ -512,21 +497,6 @@ func asInt64(v any) (int64, bool) {
 			return 0, false
 		}
 		return int64(n), true
-	default:
-		return 0, false
-	}
-}
-
-func asFloat64(v any) (float64, bool) {
-	switch n := v.(type) {
-	case float64:
-		return n, true
-	case float32:
-		return float64(n), true
-	case int:
-		return float64(n), true
-	case int64:
-		return float64(n), true
 	default:
 		return 0, false
 	}

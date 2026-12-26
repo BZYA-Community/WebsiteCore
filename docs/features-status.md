@@ -12,7 +12,7 @@ The default suite shipped in `config.yaml.sample`:
 
 ```yaml
 Features:
-  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
+  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "LoggerFile"]
 ```
 
 ## Sub-services
@@ -42,14 +42,6 @@ MySQL and SQLite support were removed in this fork (2026-09-25).
 | SQL fallback | stable | When `Meili` is not enabled, search falls back to PostgreSQL `ILIKE` fuzzy matching — no external service required |
 
 Indexing goes through an async bridge tuned by `TweetSearch` (`MaxUpdateQPS`, `MinWorker`).
-
-## Cache index (public timeline)
-
-| Feature | Status | Notes |
-| --- | --- | --- |
-| `BigCacheIndex` | stable | In-process BigCache; default choice |
-| `SimpleCacheIndex` | works | Minimal in-process index |
-| `RedisCacheIndex` | works | Shared cache across instances; use when running multiple replicas |
 
 ## Object storage
 

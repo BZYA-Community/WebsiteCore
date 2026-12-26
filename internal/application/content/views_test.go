@@ -102,6 +102,49 @@ func TestReadPolicyAcrossRepresentations(t *testing.T) {
 	}
 }
 
+func TestInteractionPolicyUsesViewAndAuditRules(t *testing.T) {
+	store := &memoryStore{follows: map[int64]bool{10: true}}
+	views := content.New(store)
+	publicApproved := &ms.Post{Model: &ms.Model{ID: 1}, UserID: 10, Visibility: ms.PostVisitPublic, AuditStatus: ms.PostAuditApproved}
+	pending := &ms.Post{Model: &ms.Model{ID: 2}, UserID: 10, Visibility: ms.PostVisitPublic, AuditStatus: ms.PostAuditPending}
+	privateApproved := &ms.Post{Model: &ms.Model{ID: 3}, UserID: 10, Visibility: ms.PostVisitPrivate, AuditStatus: ms.PostAuditApproved}
+	following := &ms.Post{Model: &ms.Model{ID: 4}, UserID: 10, Visibility: ms.PostVisitFollowing, AuditStatus: ms.PostAuditApproved}
+	for _, tc := range []struct {
+		name            string
+		viewer          *ms.User
+		post            *ms.Post
+		requireApproved bool
+		want            bool
+	}{
+		{"guest", nil, publicApproved, false, false},
+		{"interaction grant", user(20), publicApproved, false, false},
+		{"view grant required", &ms.User{Model: &ms.Model{ID: 20}, Status: ms.UserStatusNormal, Permissions: []string{"community.interact"}}, publicApproved, false, false},
+		{"public approved", user(20, "community.interact"), publicApproved, false, true},
+		{"pending requires approval on create", user(10, "community.interact"), pending, true, false},
+		{"author pending can delete", user(10, "community.interact"), pending, false, true},
+		{"author private", user(10, "community.interact"), privateApproved, true, true},
+		{"private reader denied", user(20, "community.interact", "content.view_private"), privateApproved, false, false},
+		{"following viewer", user(20, "community.interact"), following, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, value := range []any{tc.post, tc.post.Format()} {
+				if got := views.CanInteractWithPost(tc.viewer, value, tc.requireApproved); got != tc.want {
+					t.Fatalf("CanInteractWithPost(%T) = %v, want %v", value, got, tc.want)
+				}
+			}
+		})
+	}
+	store.follows = nil
+	if views.CanInteractWithPost(user(20, "community.interact"), following, false) {
+		t.Fatal("non-following viewer accepted")
+	}
+	for _, value := range []any{nil, (*ms.Post)(nil), (*ms.PostFormated)(nil), "invalid"} {
+		if views.CanInteractWithPost(user(10, "community.interact"), value, false) {
+			t.Fatalf("invalid post %T accepted", value)
+		}
+	}
+}
+
 func TestReadAssemblesContentAndIsolatesDeletedAuthors(t *testing.T) {
 	store := &memoryStore{
 		post:     &ms.Post{Model: &ms.Model{ID: 5}, UserID: 10, Visibility: ms.PostVisitPublic, AuditStatus: ms.PostAuditApproved},

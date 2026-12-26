@@ -390,7 +390,3 @@ func (s *commentManageSrv) ThumbsDownReply(userId int64, tweetId, commentId, rep
 	db.Commit()
 	return nil
 }
-
-func (s *commentManageSrv) updateCommentThumbsUpCount(obj any, id int64, thumbsUpCount, thumbsDownCount int32) error {
-	return updateCommentThumbsUpCount(s.db, obj, id, thumbsUpCount, thumbsDownCount)
-}

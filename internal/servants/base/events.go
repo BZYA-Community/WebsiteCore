@@ -24,18 +24,6 @@ type CacheRespEvent struct {
 	expire int64
 }
 
-type ExpireRespEvent struct {
-	event.UnimplementedEvent
-	ac   core.AppCache
-	keys []string
-}
-
-type ExpireAnyRespEvent struct {
-	event.UnimplementedEvent
-	ac      core.AppCache
-	pattern string
-}
-
 type pushPostToSearchEvent struct {
 	event.UnimplementedEvent
 	fn   func(*ms.Post) error
@@ -56,22 +44,6 @@ func OnCacheRespEvent(ac core.AppCache, key string, data any, expire int64) {
 		key:    key,
 		data:   data,
 		expire: expire,
-	})
-}
-
-func OnExpireRespEvent(ac core.AppCache, keys ...string) {
-	if len(keys) != 0 {
-		events.OnEvent(&ExpireRespEvent{
-			ac:   ac,
-			keys: keys,
-		})
-	}
-}
-
-func OnExpireAnyRespEvent(ac core.AppCache, pattern string) {
-	events.OnEvent(&ExpireAnyRespEvent{
-		ac:      ac,
-		pattern: pattern,
 	})
 }
 
@@ -97,22 +69,6 @@ func (p *CacheRespEvent) Action() error {
 		return fmt.Errorf("CacheRespEvent action put resp data to redis cache occurs error: %w", err)
 	}
 	return nil
-}
-
-func (p *ExpireRespEvent) Name() string {
-	return "servants.base.ExpireRespEvent"
-}
-
-func (p *ExpireRespEvent) Action() error {
-	return p.ac.Delete(p.keys...)
-}
-
-func (p *ExpireAnyRespEvent) Name() string {
-	return "servants.base.ExpireAnyRespEvent"
-}
-
-func (p *ExpireAnyRespEvent) Action() error {
-	return p.ac.DelAny(p.pattern)
 }
 
 func (p *pushPostToSearchEvent) Name() string {

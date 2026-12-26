@@ -8,7 +8,6 @@ import (
 	stdJson "encoding/json"
 	"net/http"
 
-	"github.com/BZYA-Community/WebsiteCore/pkg/json"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,8 +26,4 @@ func (r *CachePageResp) Render(c *gin.Context) {
 			Data: r.Data,
 		})
 	}
-}
-
-func RespMarshal(data any) (stdJson.RawMessage, error) {
-	return json.Marshal(data)
 }

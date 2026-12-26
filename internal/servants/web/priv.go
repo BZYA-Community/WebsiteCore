@@ -75,50 +75,50 @@ func (s *privSrv) Chain() gin.HandlersChain {
 }
 
 func (s *privSrv) ThumbsDownTweetReply(req *web.TweetReplyThumbsReq) error {
-	if err := s.checkReplyThumbsTarget(req.TweetId, req.CommentId, req.ReplyId, req.Uid); err != nil {
-		return err
-	}
-	if err := s.Ds.ThumbsDownReply(req.Uid, req.TweetId, req.CommentId, req.ReplyId); err != nil {
-		logrus.Errorf("thumbs down tweet reply error: %s req:%v", err, req)
-		return web.ErrThumbsDownTweetReply
-	}
-	return nil
+	return s.thumbsTweetReply(req, false)
 }
 
 func (s *privSrv) ThumbsUpTweetReply(req *web.TweetReplyThumbsReq) error {
+	return s.thumbsTweetReply(req, true)
+}
+
+func (s *privSrv) thumbsTweetReply(req *web.TweetReplyThumbsReq, up bool) error {
 	if err := s.checkReplyThumbsTarget(req.TweetId, req.CommentId, req.ReplyId, req.Uid); err != nil {
 		return err
 	}
-	if err := s.Ds.ThumbsUpReply(req.Uid, req.TweetId, req.CommentId, req.ReplyId); err != nil {
-		logrus.Errorf("thumbs up tweet reply error: %s req:%v", err, req)
-		return web.ErrThumbsUpTweetReply
+	label, op, failErr := "up", s.Ds.ThumbsUpReply, web.ErrThumbsUpTweetReply
+	if !up {
+		label, op, failErr = "down", s.Ds.ThumbsDownReply, web.ErrThumbsDownTweetReply
+	}
+	if err := op(req.Uid, req.TweetId, req.CommentId, req.ReplyId); err != nil {
+		logrus.Errorf("thumbs %s tweet reply error: %s req:%v", label, err, req)
+		return failErr
 	}
 	return nil
 }
 
 func (s *privSrv) ThumbsDownTweetComment(req *web.TweetCommentThumbsReq) error {
-	if err := s.checkCommentThumbsTarget(req.TweetId, req.CommentId, req.Uid); err != nil {
-		return err
-	}
-	if err := s.Ds.ThumbsDownComment(req.Uid, req.TweetId, req.CommentId); err != nil {
-		logrus.Errorf("thumbs down tweet comment error: %s req:%v", err, req)
-		return web.ErrThumbsDownTweetComment
-	}
-	// 缓存处理
-	onCommentActionEvent(req.TweetId, req.CommentId, _commentActionThumbsDown)
-	return nil
+	return s.thumbsTweetComment(req, false)
 }
 
 func (s *privSrv) ThumbsUpTweetComment(req *web.TweetCommentThumbsReq) error {
+	return s.thumbsTweetComment(req, true)
+}
+
+func (s *privSrv) thumbsTweetComment(req *web.TweetCommentThumbsReq, up bool) error {
 	if err := s.checkCommentThumbsTarget(req.TweetId, req.CommentId, req.Uid); err != nil {
 		return err
 	}
-	if err := s.Ds.ThumbsUpComment(req.Uid, req.TweetId, req.CommentId); err != nil {
-		logrus.Errorf("thumbs up tweet comment error: %s req:%v", err, req)
-		return web.ErrThumbsUpTweetComment
+	label, op, failErr, action := "up", s.Ds.ThumbsUpComment, web.ErrThumbsUpTweetComment, _commentActionThumbsUp
+	if !up {
+		label, op, failErr, action = "down", s.Ds.ThumbsDownComment, web.ErrThumbsDownTweetComment, _commentActionThumbsDown
+	}
+	if err := op(req.Uid, req.TweetId, req.CommentId); err != nil {
+		logrus.Errorf("thumbs %s tweet comment error: %s req:%v", label, err, req)
+		return failErr
 	}
 	// 缓存处理
-	onCommentActionEvent(req.TweetId, req.CommentId, _commentActionThumbsUp)
+	onCommentActionEvent(req.TweetId, req.CommentId, action)
 	return nil
 }
 
@@ -1208,7 +1208,7 @@ func (s *privSrv) checkCommentThumbsTarget(tweetId, commentId, userID int64) err
 	if err != nil {
 		return web.ErrNoPermission
 	}
-	return s.checkPostActPermission(post, userID)
+	return s.checkPostActPermission(post, userID, false)
 }
 
 // checkReplyThumbsTarget 回复点赞的目标校验(安全审计02 低-1):
@@ -1221,137 +1221,89 @@ func (s *privSrv) checkReplyThumbsTarget(tweetId, commentId, replyId, userID int
 	return s.checkCommentThumbsTarget(tweetId, commentId, userID)
 }
 
-// checkPostActPermission 点赞/收藏等写操作的统一权限校验(收口 #12):
-// 首先复用 CanViewTweet 的统一读口径 —— 作者/管理员/审核员放行, 其余要求已过审且满足可见性
-// (公开 / 关注可见=已关注作者), 修复原先四段近重复的"仅私密帖拒他人"判断漏掉
-// 好友可见/关注可见/未过审帖子的 bug;
-// 其次保留原判断中更严格的口径: 私密帖的写操作仅作者本人, 管理员/审核员不豁免
-// (CanViewTweet 对管理侧放行, 此处不因收口而放宽权限)。
-func (s *privSrv) checkPostActPermission(post *ms.Post, userID int64) error {
+// checkPostActPermission applies the shared interaction policy from
+// application/content after resolving the actor. requireApproved rejects
+// pending/rejected posts for like and collection writes.
+func (s *privSrv) checkPostActPermission(post *ms.Post, userID int64, requireApproved bool) error {
 	user, err := s.Ds.GetUserByID(userID)
 	if err != nil {
 		logrus.Errorf("Ds.GetUserByID err: %s", err)
 		return web.ErrNoPermission
 	}
-	if !user.HasPermission("community.interact") || !s.CanViewTweet(user, post) {
+	if !s.CanInteractWithPost(user, post, requireApproved) {
 		return web.ErrNoPermission
 	}
-	if post.Visibility == core.PostVisitPrivate && post.UserID != userID {
-		return web.ErrNoPermission
+	return nil
+}
+
+// postForInteraction loads a post and applies the shared interaction policy.
+func (s *privSrv) postForInteraction(postID, userID int64, requireApproved bool) (*ms.Post, error) {
+	post, err := s.Ds.GetPostByID(postID)
+	if err != nil {
+		return nil, xerror.ServerError
 	}
+	if xerr := s.checkPostActPermission(post, userID, requireApproved); xerr != nil {
+		return nil, xerr
+	}
+	return post, nil
+}
+
+// refreshSearchPost reloads a post after a relation change and schedules indexing.
+func (s *privSrv) refreshSearchPost(postID int64) error {
+	post, err := s.Ds.GetPostByID(postID)
+	if err != nil {
+		return xerror.ServerError
+	}
+	s.PushPostToSearch(post)
 	return nil
 }
 
 func (s *privSrv) createPostStar(postID, userID int64) (*ms.PostStar, error) {
-	post, err := s.Ds.GetPostByID(postID)
-	if err != nil {
-		return nil, xerror.ServerError
+	if _, err := s.postForInteraction(postID, userID, true); err != nil {
+		return nil, err
 	}
-
-	// 私密/好友/关注/未过审post不可操作(统一走 CanViewTweet, 关闭 TODO 是bug)
-	if xerr := s.checkPostActPermission(post, userID); xerr != nil {
-		return nil, xerr
-	}
-
-	// 未过审帖子禁止点赞(含作者本人): CanViewTweet 对作者无条件放行,
-	// 需单独拦截, 防止"作者自赞 + 公开点赞列表"绕过审核泄露待审内容(安全审计02 中-1)
-	if post.AuditStatus != ms.PostAuditApproved {
-		return nil, web.ErrNoPermission
-	}
-
 	star, err := s.Ds.CreatePostStar(postID, userID)
 	if err != nil {
 		return nil, xerror.ServerError
 	}
-
-	post, err = s.Ds.GetPostByID(post.ID)
-	if err != nil {
-		return nil, xerror.ServerError
+	if err := s.refreshSearchPost(postID); err != nil {
+		return nil, err
 	}
-
-	// 更新索引
-	s.PushPostToSearch(post)
 	return star, nil
 }
 
 func (s *privSrv) deletePostStar(star *ms.PostStar) error {
-	post, err := s.Ds.GetPostByID(star.PostID)
-	if err != nil {
+	if _, err := s.postForInteraction(star.PostID, star.UserID, false); err != nil {
+		return err
+	}
+	if err := s.Ds.DeletePostStar(star); err != nil {
 		return xerror.ServerError
 	}
-
-	// 私密/好友/关注/未过审post不可操作(统一走 CanViewTweet, 关闭 TODO 是bug)
-	if xerr := s.checkPostActPermission(post, star.UserID); xerr != nil {
-		return xerr
-	}
-
-	if err = s.Ds.DeletePostStar(star); err != nil {
-		return xerror.ServerError
-	}
-
-	post, err = s.Ds.GetPostByID(post.ID)
-	if err != nil {
-		return xerror.ServerError
-	}
-
-	// 更新索引
-	s.PushPostToSearch(post)
-	return nil
+	return s.refreshSearchPost(star.PostID)
 }
 
 func (s *privSrv) createPostCollection(postID, userID int64) (*ms.PostCollection, error) {
-	post, err := s.Ds.GetPostByID(postID)
-	if err != nil {
-		return nil, xerror.ServerError
+	if _, err := s.postForInteraction(postID, userID, true); err != nil {
+		return nil, err
 	}
-
-	// 私密/好友/关注/未过审post不可操作(统一走 CanViewTweet, 关闭 TODO 是bug)
-	if xerr := s.checkPostActPermission(post, userID); xerr != nil {
-		return nil, xerr
-	}
-
-	// 未过审帖子禁止收藏(含作者本人), 口径同点赞(安全审计02 中-1)
-	if post.AuditStatus != ms.PostAuditApproved {
-		return nil, web.ErrNoPermission
-	}
-
 	collection, err := s.Ds.CreatePostCollection(postID, userID)
 	if err != nil {
 		return nil, xerror.ServerError
 	}
-
-	post, err = s.Ds.GetPostByID(post.ID)
-	if err != nil {
-		return nil, xerror.ServerError
+	if err := s.refreshSearchPost(postID); err != nil {
+		return nil, err
 	}
-
-	// 更新索引
-	s.PushPostToSearch(post)
 	return collection, nil
 }
 
 func (s *privSrv) deletePostCollection(collection *ms.PostCollection) error {
-	post, err := s.Ds.GetPostByID(collection.PostID)
-	if err != nil {
+	if _, err := s.postForInteraction(collection.PostID, collection.UserID, false); err != nil {
+		return err
+	}
+	if err := s.Ds.DeletePostCollection(collection); err != nil {
 		return xerror.ServerError
 	}
-
-	// 私密/好友/关注/未过审post不可操作(统一走 CanViewTweet, 关闭 TODO 是bug)
-	if xerr := s.checkPostActPermission(post, collection.UserID); xerr != nil {
-		return xerr
-	}
-	if err = s.Ds.DeletePostCollection(collection); err != nil {
-		return xerror.ServerError
-	}
-
-	post, err = s.Ds.GetPostByID(post.ID)
-	if err != nil {
-		return xerror.ServerError
-	}
-
-	// 更新索引
-	s.PushPostToSearch(post)
-	return nil
+	return s.refreshSearchPost(collection.PostID)
 }
 
 func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) *privSrv {

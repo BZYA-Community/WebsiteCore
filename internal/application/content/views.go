@@ -85,43 +85,53 @@ func (s *Views) PrepareTweet(user *ms.User, tweet *ms.PostFormated) error {
 	return nil
 }
 
+// postAccess is the minimal raw state needed by post authorization policies.
+type postAccess struct {
+	userID  int64
+	postID  int64
+	visible ms.PostVisibleT
+	audit   ms.PostAuditT
+}
+
+// postAccessInfo accepts both post representations used across HTTP and
+// application boundaries.
+func postAccessInfo(post any) (postAccess, bool) {
+	switch p := post.(type) {
+	case *ms.Post:
+		if p != nil {
+			access := postAccess{userID: p.UserID, visible: p.Visibility, audit: p.AuditStatus}
+			if p.Model != nil {
+				access.postID = p.ID
+			}
+			return access, true
+		}
+	case *ms.PostFormated:
+		if p != nil {
+			return postAccess{userID: p.UserID, postID: p.ID, visible: p.Visibility, audit: p.AuditStatus}, true
+		}
+	}
+	return postAccess{}, false
+}
+
 // CanViewTweet 统一校验用户对帖子的读权限(与TweetDetail的可见性判定保持同口径):
 // Ownership, moderation and private-content access are independent of identity names.
 // post 同时兼容 *ms.Post 与 *ms.PostFormated
 func (s *Views) CanViewTweet(user *ms.User, post any) bool {
+	access, ok := postAccessInfo(post)
+	if !ok {
+		return false
+	}
+	return s.canViewPost(user, access)
+}
+
+func (s *Views) canViewPost(user *ms.User, access postAccess) bool {
 	if user != nil && !user.HasPermission("post.view") {
 		return false
 	}
-	var (
-		userID   int64
-		postID   int64
-		visible  ms.PostVisibleT
-		audit    ms.PostAuditT
-		hasValue bool
-	)
-	switch p := post.(type) {
-	case *ms.Post:
-		if p != nil {
-			userID, visible, audit, hasValue = p.UserID, p.Visibility, p.AuditStatus, true
-			if p.Model != nil {
-				postID = p.ID
-			}
-		}
-	case *ms.PostFormated:
-		if p != nil {
-			userID, visible, audit, hasValue = p.UserID, p.Visibility, p.AuditStatus, true
-			postID = p.ID
-		}
-	default:
-		return false
-	}
-	if !hasValue {
-		return false
-	}
-	if user != nil && user.ID == userID {
+	if user != nil && user.ID == access.userID {
 		return true
 	}
-	if audit != ms.PostAuditApproved {
+	if access.audit != ms.PostAuditApproved {
 		if user == nil {
 			return false
 		}
@@ -131,22 +141,38 @@ func (s *Views) CanViewTweet(user *ms.User, post any) bool {
 		if !user.HasPermission("content.review") || s.store == nil {
 			return false
 		}
-		task, err := s.store.ReviewTaskForTarget(user, ms.ReviewPost, postID)
+		task, err := s.store.ReviewTaskForTarget(user, ms.ReviewPost, access.postID)
 		return err == nil && task != nil && task.AssigneeID == user.ID
 	}
 	if user != nil && user.HasPermission("content.view_private") {
 		return true
 	}
-	switch visible {
+	switch access.visible {
 	case ms.PostVisitPublic:
 		return true
 	case ms.PostVisitFollowing:
 		// 关注可见: 访问者关注了作者即可见(与TweetDetail的IsFollowing口径一致)
-		return user != nil && s.store.IsFollow(user.ID, userID)
+		return user != nil && s.store.IsFollow(user.ID, access.userID)
 	default:
 		// PostVisitPrivate及其它未知值一律拒绝
 		return false
 	}
+}
+
+// CanInteractWithPost is the shared write policy for likes, collections and
+// comment reactions. requireApproved additionally rejects pending/rejected
+// posts (including the author) so interaction counts cannot leak them.
+func (s *Views) CanInteractWithPost(user *ms.User, post any, requireApproved bool) bool {
+	access, ok := postAccessInfo(post)
+	if !ok || user == nil || !user.HasPermission("community.interact") || !s.canViewPost(user, access) {
+		return false
+	}
+	if requireApproved && access.audit != ms.PostAuditApproved {
+		return false
+	}
+	// Private posts remain author-only for writes; review/admin read access
+	// does not extend to interactions.
+	return access.visible != ms.PostVisitPrivate || access.userID == user.ID
 }
 
 func (s *Views) PrepareTweets(userId int64, tweets []*ms.PostFormated) error {
