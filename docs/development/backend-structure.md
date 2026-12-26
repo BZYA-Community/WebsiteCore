@@ -1,9 +1,6 @@
 # Backend module structure
 
-The backend keeps its existing Go, Gin, HTTP route table, GORM persistence,
-feature suite, and database schema. This refactor concentrates shared behavior
-behind modules that can be exercised without bootstrapping backing services.
-It does not implement feature tickets or change endpoint names and JSON shapes.
+[Gin routes](../../internal/servants/web/routes.go) connect the HTTP layer to handlers, application modules and GORM-backed adapters. See the [development guide](../development.md#adding-or-changing-an-api) for route registration and authorization checks.
 
 ```mermaid
 flowchart TD
@@ -14,6 +11,7 @@ flowchart TD
     Compose --> Views[application/content]
     Compose --> Index[application/searchindex]
     Compose --> DAO[dao adapter selection]
+    DAO --> Community[application/community]
     DAO --> Columns[application/columnindex]
     Columns --> ColumnStore[Injected public article store]
     Columns --> ColumnWriter[Injected Meilisearch adapter]
@@ -31,6 +29,7 @@ flowchart TD
 | --- | --- | --- |
 | `internal/service` | Shared HTTP engine policy and address-based server composition. The first registration at an address owns the engine and timeout policy; later registrations reuse it. | Route requests, routing errors, cross-origin headers, and shared-address routing. |
 | `internal/transport/httpx` | Binding, authenticated request context, pagination hydration, and response rendering. `New(sentryEnabled)` selects the existing binding behavior. It does not initialize persistence. | Binding and rendering through `Servant`, with and without Sentry. |
+| `internal/application/community` | Feed selection, ranking, feedback and points rules. The DAO supplies request-scoped reads and transaction handling. | In-memory tests of ranking and point calculations. |
 | `internal/application/content` | Content assembly, viewer enrichment, and the shared post read policy. `New(store)` accepts only the persistence operations this module needs. | `Views` methods with an in-memory adapter, including both post representations, roles, following, guests, and failures. |
 | `internal/application/searchindex` | `Put`, `Sync`, and `Delete` hide text projection, full-sync paging, and locking. `Put` enforces the shared search moderation/visibility allowlist on writes (`Indexable`), and search adapters use `SearchResultAllowed` on read hits. `New(store, writer, lock)` accepts the three internal seams. | Single deletion, nil inputs, single and full indexing, paging, repeated runs, errors, cancellation, and batched stale-document cleanup with in-memory adapters. |
 | `internal/application/columnindex` | `Sync` and `Search` coordinate public article reconciliation, revision validation, and SQL fallback. `New(store, writer, lock)` accepts adapters selected in `jinzhu.NewDataService`. | In-memory tests for disabled/unavailable search, capped/empty/stale hits, rebuilding, writes, deletion, and recovery. |
@@ -104,17 +103,13 @@ a newly introduced compatibility layer or a second framework.
 
 ## Checks
 
-From a clean checkout, prepare `web/dist` for the existing embed directive and
-run the default checks, optional-feature build, and race checks:
+A clean checkout includes `web/dist/.gitkeep` for compilation. Build the [selected client](../INSTALL.md#run-from-source) before testing the UI.
 
 ```sh
-mkdir -p web/dist
 go build ./...
 go test ./...
 go build -tags 'migration,embed,constraint' ./...
 go test -race ./internal/application/... ./internal/transport/... ./internal/service
 ```
 
-The repository pins golangci-lint to v1.64.8. Use the Go 1.24 toolchain from
-`go.mod` when running it; its analyzer cannot read the newer export format used
-by the local Go 1.27.1 toolchain. This does not require changing application dependencies or CI config.
+Use the Go version from [go.mod](../../go.mod) and the golangci-lint version in [CI](../../.github/workflows/ci.yml). See [development checks](../development.md#build-verification-before-a-pr) for lint and integration prerequisites.

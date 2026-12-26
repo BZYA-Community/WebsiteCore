@@ -4,7 +4,7 @@
 
 ## 构建
 
-在完整仓库里使用 Node.js 22.12 或更新版本。进入 `starisle/` 后执行以下命令。
+使用完整仓库和 Node.js 22.x（至少 22.12）。此客户端会读取相邻 `web/` 目录中的共享源码，只需安装本目录的依赖。进入 `starisle/` 后执行以下命令。
 
 ```sh
 corepack enable
@@ -16,7 +16,9 @@ yarn typecheck
 yarn build
 ```
 
-`service-dist/` 包含 `index.html`、`app.js`、`app.css`、`favicon.ico`、`apple-touch-icon.png` 和 `NOTICES.txt`。构建不读取生产数据或凭证。请通过同源的 WebsiteCore 服务打开，保留 `/v1/` 和受保护的媒体路由。仓库不包含本机数据、专用配置、测试课件或构建产物。要将星屿嵌入服务，请在仓库根目录运行 `go build -tags 'embed migration starisle' -o paopao-starisle .`。
+`service-dist/` 包含 `index.html`、`app.js`、`app.css`、`favicon.ico`、`apple-touch-icon.png` 和 `NOTICES.txt`。构建不读取生产数据或凭证。请通过同源的 WebsiteCore 服务打开，保留 `/v1/` 和受保护的媒体路由。仓库不包含本机数据、专用配置、测试课件或构建产物。
+
+完成[本地配置和数据库迁移](../docs/deploy/local.md)后，回到仓库根目录执行 `make run TAGS='embed starisle'`，访问 <http://127.0.0.1:8008/>。要生成带迁移功能的二进制文件，执行 `make build TAGS='embed migration starisle'`。根目录的 `make build-web` 只构建默认客户端。
 
 ## 账号
 
@@ -24,7 +26,7 @@ yarn build
 - 正式站点需要配置自己的 WebAuthn 站点来源和 RP ID。通过本机测试无法验证生产域名的凭证。
 - GitHub 登录与注册复用 [WebsiteCore 的 OAuth 客户端](../web/src/api/github-oauth.ts) 和现有回调。构建无需凭证。服务端开通 GitHub OAuth 后显示入口，新用户仍需验证手机号。用户可在设置中选择采用公开资料、同步头像或解除绑定。
 - 「设置 → 账号与数据」支持扫描二维码或手动添加验证器。动态码和一次性恢复码可用于密码、通行密钥、GitHub、短信登录及找回密码的第二步。请妥善保存仅显示一次的恢复码。
-- 短信登录与找回密码共用站点的短信配置及人机验证。上线前执行 0075 迁移。各类验证码用途独立，重置密码后需重新登录。详见[账号配置](../docs/deploy/configuration.md#账号找回)。
+- 短信登录与找回密码共用站点的短信配置及人机验证。上线前执行包含 0075 在内的全部迁移。各类验证码用途独立，重置密码后需重新登录。详见[账号配置](../docs/deploy/configuration.md#账号找回)。
 - 个人主页支持 Markdown 自述、最多六项置顶作品和按日查看的公开贡献记录。资料沿用内容审核，展示范围取决于个人设置和作品状态。
 
 ## 开发约定
@@ -35,6 +37,8 @@ yarn build
 - 编辑器的草稿、文件和课堂的播放状态各自保存在对应的组件或组合式函数中。服务端重新核验权限、课节完成情况和成绩。
 
 ## 课堂与社区
+
+根目录样例默认将作品和讨论放入 AI 待审队列，未启动模型处理任务。测试投稿前先确认[审核配置](../docs/deploy/ai-moderation.md)。AI 任务转交人工后才会出现在人工队列。
 
 - 课程保留老师署名，学生仍可通过个人主页和私聊联系人向老师咨询课程。
 - 在课程卡片或课程大纲上点击「立即报名」后，进度条和「继续学习」才会出现。收藏和浏览大纲不计入报名。

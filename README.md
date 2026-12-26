@@ -1,154 +1,56 @@
-<div align="center">
-  <h1>Starisle</h1>
-  <p>
-    A self-hosted micro-community platform deeply customized from <a href="https://github.com/rocboss/paopao-ce">paopao-ce</a><br>
-    Go + Vue 3 full stack · identity-group permissions · content moderation · Bilibili-style in-site messaging
-  </p>
-  <a href="https://github.com/BZYA-Community/WebsiteCore/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/BZYA-Community/WebsiteCore/ci.yml?style=flat-square&label=CI" alt="CI">
-  </a>
-  <a href="https://goreportcard.com/report/github.com/BZYA-Community/WebsiteCore">
-    <img src="https://img.shields.io/badge/Go%20Report%20Card-A%2B-brightgreen?style=flat-square" alt="Go Report Card">
-  </a>
-  <a href="https://github.com/BZYA-Community/WebsiteCore">
-    <img src="https://img.shields.io/github/go-mod/go-version/BZYA-Community/WebsiteCore?style=flat-square&label=Go" alt="Go Version">
-  </a>
-  <a href="https://github.com/BZYA-Community/WebsiteCore/blob/main/LICENSE">
-    <img src="https://img.shields.io/github/license/BZYA-Community/WebsiteCore?style=flat-square" alt="License">
-  </a>
-  <a href="https://github.com/BZYA-Community/WebsiteCore/issues">
-    <img src="https://img.shields.io/github/issues/BZYA-Community/WebsiteCore?style=flat-square" alt="Issues">
-  </a>
-  <a href="https://github.com/BZYA-Community/WebsiteCore/stargazers">
-    <img src="https://img.shields.io/github/stars/BZYA-Community/WebsiteCore?style=flat-square" alt="Stars">
-  </a>
-  <a href="https://github.com/BZYA-Community/WebsiteCore/network/members">
-    <img src="https://img.shields.io/github/forks/BZYA-Community/WebsiteCore?style=flat-square" alt="Forks">
-  </a>
-  <a href="https://github.com/BZYA-Community/WebsiteCore/graphs/contributors">
-    <img src="https://img.shields.io/github/contributors/BZYA-Community/WebsiteCore?style=flat-square" alt="Contributors">
-  </a>
-</div>
+# Starisle · 星屿
 
-<br>
+[CI](https://github.com/BZYA-Community/WebsiteCore/actions/workflows/ci.yml) · [简体中文](README_ZH.md) · [Documentation](docs/README.md) · [Security policy](SECURITY.md)
 
-English | [简体中文](README_ZH.md)
+Starisle is a self-hosted forum for teenagers growing up with AI. This repository, WebsiteCore, builds on [paopao-ce](https://github.com/rocboss/paopao-ce). One Go service runs the Gin API and serves a Vue 3 client. Both clients use the same PostgreSQL data, Redis instance and permission checks.
 
-## About
+## Choose a client
 
-WebsiteCore is a self-hosted micro-community / forum system: a Go backend (Gin + GORM + Redis + Meilisearch) embedding a Vue 3 single-page app, shipped as a single binary. On top of the upstream paopao-ce it adds an identity-group system, a content moderation pipeline, conversational in-site messaging, and a course module.
+| Client | What you get | Build output |
+| --- | --- | --- |
+| [web/](web/README.md) (default) | Forum, projects, columns, courses, chat, site settings and operations tools | `web/dist/` |
+| [starisle/](starisle/README.md) (opt-in) | Community feed, collaborative projects and papers, learning dashboard, programs, points, rewards and review tools | `starisle/service-dist/` |
 
-## Features
-
-- **Identity groups and RBAC**: guest / member / mentor / auditor / admin / operator, with backend user management (role changes, mute, soft delete) and full audit trails
-- **Content moderation**: posts from regular users enter a review queue; mentor and above are exempt; rejection returns content to private with resubmission; results are notified in-site
-- **In-site messaging (Bilibili-style)**: session list with pinned system contacts, standalone chat window, read/unread state, paginated history, and messaging rules derived from identity groups
-- **System notification session**: follow / comment / reply / moderation / management notices unified into one conversation, with jump links to posts and profiles
-- **Courses and long-form content**: course groups, play counts, signed playback, Markdown long-form posts, topics, trending searches
-- **Follow and visibility**: one-way following, post visibility levels (public / following / private)
-- **Pluggable capabilities**: storage (LocalOSS / AliOSS), search (Meilisearch or SQL fallback), database (PostgreSQL) and more, assembled via `Features` flags
-
-## Tech stack
-
-| Layer | Technology |
-| --- | --- |
-| Backend | Go · Gin · GORM · Redis (rueidis) · golang-migrate |
-| Frontend | Vue 3 · Vite · Naive UI · Pinia · vue-i18n (i18n) · vue-advanced-chat · md-editor-v3 · Artplayer |
-| Infrastructure | PostgreSQL · Redis · Meilisearch (optional) |
+Each client has its own Yarn lockfile. Build one and embed it in the server. The [Starisle integration guide](docs/starisle.md) covers shared code, permissions and browser checks.
 
 ## Quick start
 
-### 1. Start the dependency stack
+Use Go 1.26.6 or newer, Node.js 22.12+ in the 22.x line, Corepack, GNU Make and Docker Compose. Run commands from the repository root. For an existing installation, follow the [upgrade guide](docs/deploy/production.md#upgrades).
 
-Local dependencies (PostgreSQL, Redis, Meilisearch) come up with one command:
-
-```bash
-make deps-up        # starts and waits for health checks
-```
-
-Images are pinned (`postgres:18.6` / `redis:7.4.11` / `getmeili/meilisearch:v1.54.0`) and ports bind to `127.0.0.1` only. Details: [docs/deploy/local.md](docs/deploy/local.md).
-
-PostgreSQL is the only supported database. Full-text search uses Meilisearch (optional); without it, search falls back to PostgreSQL `ILIKE` fuzzy matching.
-
-### 2. Configure
-
-```bash
+```sh
+corepack enable
+make deps-up
 cp config.yaml.sample config.yaml
+openssl rand -hex 24
 ```
 
-Key values:
+Edit the existing keys in `config.yaml` before migrating.
 
-- `JWT.Secret`: **required** — the process exits if empty. Generate: `openssl rand -hex 24`
-- `Features.Default`: capability flags; defaults to `Postgres`. Add `Migration` (with a `migration`-tagged build) for auto schema migration
-- `projects.enabled`: enables the Projects catalog, project publishing, and project-specific presentation in the public timeline (default `true`)
-- `WebProfile.TrustedExternalDomains`: HTTPS hostnames whose links skip the leave-community warning (also editable live by the operator)
-- `WebServer.HttpPort`: listen port (default 8008)
-- Database / Redis / Meili connection info already matches `docker-compose.dev.yml`
+- Put the generated value in `JWT.Secret`. Both `migrate` and `serve` require it.
+- Set `WebServer.HttpIp` to `127.0.0.1` for local testing.
+- Set `Meili.ApiKey` to `paopao-meilisearch` for the [development stack](docker-compose.dev.yml), or remove `Meili` from `Features.Default` to use PostgreSQL search.
+- Choose an operator username and a 6–16 character bootstrap password for admin access. Set `Operator.Username` to `""` to skip provisioning. An existing account matching the configured username becomes an operator even when the password is blank.
 
-### 3. Create the schema
-
-```bash
-make migrate        # applies the embedded migrations
+```sh
+make migrate
+yarn --cwd web install --frozen-lockfile
+make build-web
+make run TAGS='embed'
 ```
 
-**Required on a fresh database** — the dependency stack only creates an empty PostgreSQL database. Skipping this step means every request fails with `relation "p_user" does not exist (SQLSTATE 42P01)` (login 401, register 500). Re-run it after every upgrade that ships new migrations.
+Open <http://127.0.0.1:8008/>. For the other client, replace the last three commands with the [Starisle build](docs/INSTALL.md#starisle-client). See [local setup](docs/deploy/local.md) for hot reload, test accounts and troubleshooting.
 
-### 4. Build the frontend and run
+## Before testing publication
 
-```bash
-make build-web          # builds web/dist/ for embedding
-make run TAGS='embed'   # starts the backend with the embedded SPA
-```
+- **Accounts.** Password signups use email verification by default. The sample has no delivery credentials. GitHub and Codeberg signups require phone verification. See [account configuration](docs/deploy/configuration.md) and [SMS](docs/deploy/sms.md).
+- **Access.** Groups grant individual permissions. The operator is independent of group membership. Private messaging also requires a trusted contact in the conversation.
+- **Review.** The sample sets `ai_moderation.publications: queue` and `conversations: true`. Publications and covered discussions wait privately without a running AI worker. Choose a [review policy](docs/deploy/ai-moderation.md) before expecting submissions to go public.
+- **Storage and search.** LocalOSS stores uploads on disk. AliOSS supports private media and signed course uploads. Meilisearch is optional. Search checks approval and visibility.
 
-Open `http://127.0.0.1:8008`. Full installation and deployment guides: [docs/INSTALL.md](docs/INSTALL.md) and [docs/deploy/](docs/deploy/).
+## Contributing and deployment
 
-## Development
+- [Development](docs/development.md) covers Gin routes, authorization, migrations, client checks and tests. [CI](docs/ci-cd.md) lists the checks run on pull requests.
+- [Installation](docs/INSTALL.md) covers both binaries and the [OpenAPI subset](docs/openapi/openapi.json). [Deployment](docs/deploy/README.md) covers configuration, backups and launch checks.
+- See the [documentation index](docs/README.md) and [changelog](docs/CHANGELOG.md) for the full set of guides and changes.
 
-```bash
-make run               # backend in dev mode (go run)
-make gen-enum          # regenerate enums
-make test              # go test ./...
-cd web && npm run dev  # frontend dev server
-cd web && npm run i18n:check  # locale pack validation (missing/unused/zh-CN-en parity)
-```
-
-Standard flow for a new API: register it in the centralized route table in `internal/servants/web/routes.go`, add its policy in `internal/servants/chain/permissions.go` when protected, and implement the handler in `internal/servants/web/`. Schema changes go into `scripts/migration/postgres/` as numbered `NNNN_name.{up,down}.sql` pairs. Full guide: [docs/development.md](docs/development.md).
-
-The frontend is internationalized with **vue-i18n** (`zh-CN` source + `en`; language picker in the bottom-left sidebar). Locale packs live in `web/src/locales/<locale>/<namespace>.json` — plain nested JSON, ready for Crowdin/Weblate/Tolgee so the community can maintain more languages. Never hardcode UI copy: add keys to both locales and render with `t()`. Details: the Internationalization section in [web/README.md](web/README.md).
-
-## Repository layout
-
-```
-├── cmd/           # CLI entrypoints (serve / migrate / version)
-├── internal/      # backend: conf, core, dao, servants, service, sitesetting, infra
-├── pkg/           # shared utilities
-├── scripts/       # migrations, E2E/verification scripts, service units
-├── web/           # Vue 3 frontend
-└── docs/          # all documentation
-```
-
-## Documentation
-
-| Document | Description |
-| --- | --- |
-| [docs/INSTALL.md](docs/INSTALL.md) | Installation and local setup |
-| [docs/deploy/](docs/deploy/) | Deployment guides: configuration, database, SMS, production, Docker Compose, public-launch checklist |
-| [docs/development.md](docs/development.md) | Development guide: environment, architecture, codegen, testing |
-| [docs/ci-cd.md](docs/ci-cd.md) | CI pipelines, AI review, weekly report |
-| [docs/features-status.md](docs/features-status.md) | Feature flag maturity matrix |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Change history of this fork |
-| [docs/openapi/](docs/openapi/) | OpenAPI assets (served at `/docs/openapi` with the `docs` build tag) |
-
-Full index: [docs/README.md](docs/README.md).
-
-## Acknowledgements
-
-- Upstream project [rocboss/paopao-ce](https://github.com/rocboss/paopao-ce) (MIT License)
-
-## License
-
-[MIT](LICENSE)
-
-<br>
-
-***TECH OTAKUS SAVE THE WORLD***
+Released under the [MIT License](LICENSE). Thanks to the upstream [paopao-ce](https://github.com/rocboss/paopao-ce) contributors.

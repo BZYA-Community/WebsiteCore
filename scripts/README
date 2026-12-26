@@ -1,1 +1,20 @@
-All files in subdirectories are templates, do modifications based on your environment first.
+WebsiteCore scripts
+
+Run commands from the repository root. For prerequisites and test data, see
+docs/development.md and docs/starisle.md.
+
+- migration/postgres/ contains the SQL migrations embedded with the migration
+  build tag. Run make migrate against the intended configuration. See
+  docs/deploy/database.md before upgrading an existing installation.
+- systemd/ and launchd/ contain service templates. Adapt the executable path,
+  user and working directory to the deployment.
+- test_starisle.py and check_starisle_extensions.py exercise the API with
+  isolated PostgreSQL and Redis data. The optional browser suite uses the
+  built starisle/service-dist/ client.
+- test_course_uploads.py, test_review_assignments.py and test_columns.py
+  require disposable fixtures. Check each script's parameters and port.
+- course_media_inventory.sql inventories existing course files on a database
+  copy. See docs/starisle.md before importing course material.
+
+The older audit, course and whisper scripts depend on specific local records
+or superseded APIs. See the development guide for current checks.

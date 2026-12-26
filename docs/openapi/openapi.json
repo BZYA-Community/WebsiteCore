@@ -1,334 +1,217 @@
 {
-    "openapi": "3.0.0",
-    "info": {
-      "title": "WebsiteCore API",
-      "description": "# The WebsiteCore API documentation\n\nAPI of the WebsiteCore community platform (a paopao-ce derivative).\n\nNote: this spec currently covers the NativeOBS upload endpoints inherited from upstream; the main Web API is registered directly in `internal/servants/web/routes.go` and served from the same origin as the frontend.\n",
-      "version": "0.1.0"
-    },
-    "servers": [
-      {
-        "url": "http://127.0.0.1:8008"
-      }
-    ],
-    "tags": [],
-    "paths": {
-      "/{bucket}": {
-        "post": {
-          "summary": "Upload Image",
-          "description": "Upload an image to the given bucket.\nThe `content-type` header must be provided as well\nas the `content-length` header otherwise the request will be rejected.\n\nThe uploaded file must also not exceed the given `content-length`.",
-          "parameters": [
-            {
-              "name": "bucket",
-              "schema": {
-                "type": "string"
-              },
-              "in": "path",
-              "description": "The bucket that the image should be uploaded.",
-              "required": true,
-              "deprecated": false
-            },
-            {
-              "name": "content-length",
-              "schema": {
-                "type": "integer",
-                "format": "uint64"
-              },
-              "in": "header",
-              "description": "The total size of the image in bytes.",
-              "required": true,
-              "deprecated": false
-            },
-            {
-              "name": "format",
-              "schema": {
-                "$ref": "#/components/schemas/ImageKind"
-              },
-              "in": "query",
-              "description": "The format that the uploaded image is encoded in.\n\nIf not provided, lust will guess the encoding.",
-              "required": false,
-              "deprecated": false
-            }
-          ],
-          "requestBody": {
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Starisle · WebsiteCore API",
+    "description": "Selected read endpoints for checking a deployment and discovering client capabilities. The Gin route table in internal/servants/web/routes.go and policies in internal/servants/chain/permissions.go define the full API. Response schemas show selected fields. The server can return additional properties.",
+    "version": "v1"
+  },
+  "servers": [
+    { "url": "http://127.0.0.1:8008", "description": "Local Web service" }
+  ],
+  "paths": {
+    "/v1/site/version": {
+      "get": {
+        "operationId": "getSiteVersion",
+        "summary": "Read server build metadata",
+        "responses": {
+          "200": {
+            "description": "Build metadata. Values can be unknown when built without the Makefile linker flags.",
             "content": {
-              "application/octet-stream": {
+              "application/json": {
                 "schema": {
-                  "type": "string",
-                  "format": "binary"
+                  "allOf": [
+                    { "$ref": "#/components/schemas/Success" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "build_info": { "$ref": "#/components/schemas/BuildInfo" }
+                          }
+                        }
+                      }
+                    }
+                  ]
                 }
               }
-            },
-            "required": true
+            }
           },
-          "responses": {
-            "200": {
-              "description": "",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/UploadInfo"
-                  }
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/site/profile": {
+      "get": {
+        "operationId": "getSiteProfile",
+        "summary": "Discover enabled modules, sign-in options and upload limits",
+        "responses": {
+          "200": {
+            "description": "Public settings for this deployment. Authorization is checked separately on each request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/Success" },
+                    {
+                      "type": "object",
+                      "properties": { "data": { "$ref": "#/components/schemas/SiteProfile" } }
+                    }
+                  ]
                 }
               }
-            },
-            "404": {
-              "description": "Bucket not found"
-            },
-            "400": {
-              "description": "The image format was incorrect or the system was\nunable to guess the format of the image."
-            },
-            "413": {
-              "description": "The upload exceeds the configured maximum file size."
-            },
-            "401": {
-              "description": "You are not authorized to complete this action.\n\nThis normally means the `Authorization` bearer has been left out\nof the request or is invalid."
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/identity": {
+      "get": {
+        "operationId": "getIdentity",
+        "summary": "Read effective permissions for the current visitor",
+        "description": "Omit Authorization for the guest identity. A supplied token must be valid. Do not cache this response.",
+        "security": [{}, { "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "The permission list reflects the current account and deployment policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/Success" },
+                    {
+                      "type": "object",
+                      "properties": { "data": { "$ref": "#/components/schemas/Identity" } }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/community/updates": {
+      "get": {
+        "operationId": "getCommunityUpdates",
+        "summary": "Read message, review and submission updates",
+        "description": "Requires a signed-in account with post.view. Review counts reflect the caller's scope. The response contains no message bodies.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Current counts and the author's latest decision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/Success" },
+                    {
+                      "type": "object",
+                      "properties": { "data": { "$ref": "#/components/schemas/CommunityUpdates" } }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "responses": {
+      "Error": {
+        "description": "Application error. Check both the HTTP status and the application code.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": { "type": "integer" },
+                "msg": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Success": {
+        "type": "object",
+        "required": ["code", "msg", "data"],
+        "properties": {
+          "code": { "type": "integer", "enum": [0] },
+          "msg": { "type": "string", "example": "success" },
+          "data": { "type": "object" }
+        }
+      },
+      "BuildInfo": {
+        "type": "object",
+        "properties": {
+          "series": { "type": "string" },
+          "version": { "type": "string" },
+          "sum": { "type": "string" },
+          "build_date": { "type": "string" },
+          "build_tags": { "type": "string" }
+        }
+      },
+      "SiteProfile": {
+        "type": "object",
+        "properties": {
+          "courses_enabled": { "type": "boolean" },
+          "projects_enabled": { "type": "boolean" },
+          "allow_user_register": { "type": "boolean" },
+          "account_verify_mode": { "type": "string", "enum": ["email", "phone"] },
+          "contact_verification_available": { "type": "boolean" },
+          "phone_verification_available": { "type": "boolean" },
+          "github_oauth_available": { "type": "boolean" },
+          "codeberg_oauth_available": { "type": "boolean" },
+          "irc_login_available": { "type": "boolean" },
+          "passkey_available": { "type": "boolean" },
+          "totp_available": { "type": "boolean" },
+          "password_recovery_available": { "type": "boolean" },
+          "sms_login_available": { "type": "boolean" },
+          "upload_limits": {
+            "type": "object",
+            "properties": {
+              "attachment_max_bytes": { "type": "integer", "format": "int64" },
+              "course_attachment_max_bytes": { "type": "integer", "format": "int64" },
+              "course_resource_max_bytes": { "type": "integer", "format": "int64" },
+              "video_input_max_bytes": { "type": "integer", "format": "int64" }
             }
           }
         }
       },
-      "/{bucket}/{image_id}": {
-        "get": {
-          "summary": "Fetch Image",
-          "description": "Fetch the image from the storage backend and apply and additional affects\nif required.",
-          "parameters": [
-            {
-              "name": "bucket",
-              "schema": {
-                "type": "string"
-              },
-              "in": "path",
-              "description": "The bucket to try fetch the image from.",
-              "required": true,
-              "deprecated": false
-            },
-            {
-              "name": "image_id",
-              "schema": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "in": "path",
-              "description": "The id of the image.",
-              "required": true,
-              "deprecated": false
-            },
-            {
-              "name": "format",
-              "schema": {
-                "$ref": "#/components/schemas/ImageKind"
-              },
-              "in": "query",
-              "description": "The encoding format that the image should be returned as.",
-              "required": false,
-              "deprecated": false
-            },
-            {
-              "name": "size",
-              "schema": {
-                "type": "string"
-              },
-              "in": "query",
-              "description": "The size preset that should be used when returning the image.",
-              "required": false,
-              "deprecated": false
-            },
-            {
-              "name": "width",
-              "schema": {
-                "type": "integer",
-                "format": "uint32"
-              },
-              "in": "query",
-              "description": "A custom width to resize the returned image to.",
-              "required": false,
-              "deprecated": false
-            },
-            {
-              "name": "height",
-              "schema": {
-                "type": "integer",
-                "format": "uint32"
-              },
-              "in": "query",
-              "description": "A custom height to resize the returned image to.",
-              "required": false,
-              "deprecated": false
-            },
-            {
-              "name": "accept",
-              "schema": {
-                "type": "string"
-              },
-              "in": "header",
-              "description": "A set of `,` separated content-types that could be sent as a response.\nE.g. `image/png,image/webp,image/gif`",
-              "required": false,
-              "deprecated": false
-            }
-          ],
-          "responses": {
-            "200": {
-              "description": "",
-              "content": {
-                "application/octet-stream": {
-                  "schema": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              },
-              "headers": {
-                "CONTENT-TYPE": {
-                  "required": true,
-                  "deprecated": false,
-                  "schema": {
-                    "type": "string"
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "The request is invalid with the current configuration.\n\nSee the detail section for more info.",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/Detail"
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "Bucket does not exist or image does not exist.\n\nSee the detail section for more info.",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/Detail"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "delete": {
-          "summary": "Delete Image",
-          "description": "Delete the given image.\nThis will purge all variants of the image including sizing presets and formats.\n\nImages that do not exist already will be ignored and will not return a 404.",
-          "parameters": [
-            {
-              "name": "bucket",
-              "schema": {
-                "type": "string"
-              },
-              "in": "path",
-              "description": "The bucket to try delete the image from.",
-              "required": true,
-              "deprecated": false
-            },
-            {
-              "name": "image_id",
-              "schema": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "in": "path",
-              "description": "The image to delete try delete.",
-              "required": true,
-              "deprecated": false
-            }
-          ],
-          "responses": {
-            "200": {
-              "description": ""
-            },
-            "401": {
-              "description": "You are not authorized to complete this action.\n\nThis normally means the `Authorization` bearer has been left out\nof the request or is invalid."
-            },
-            "404": {
-              "description": "Bucket does not exist."
-            }
-          }
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "permissions": { "type": "array", "items": { "type": "string" } },
+          "user": { "type": "object", "description": "Omitted for anonymous visitors." },
+          "identity_owner": { "type": "boolean" },
+          "can_manage_badges": { "type": "boolean" },
+          "needs_contact_verification": { "type": "boolean" },
+          "oauth_phone_pending": { "type": "boolean" }
         }
-      }
-    },
-    "components": {
-      "schemas": {
-        "Detail": {
-          "type": "object",
-          "required": [
-            "detail"
-          ],
-          "properties": {
-            "detail": {
-              "type": "string",
-              "description": "Additional information regarding the response."
-            }
-          }
-        },
-        "ImageKind": {
-          "type": "string",
-          "enum": [
-            "png",
-            "jpeg",
-            "webp",
-            "gif"
-          ]
-        },
-        "ImageUploadInfo": {
-          "type": "object",
-          "required": [
-            "sizing_id"
-          ],
-          "properties": {
-            "sizing_id": {
-              "type": "integer",
-              "format": "uint32",
-              "description": "The computed image sizing id.\n\nThis is useful for tracking files outside of lust as this is\ngenerally used for filtering within the storage systems."
-            }
-          }
-        },
-        "UploadInfo": {
-          "type": "object",
-          "required": [
-            "image_id",
-            "processing_time",
-            "io_time",
-            "checksum",
-            "images",
-            "bucket_id"
-          ],
-          "properties": {
-            "image_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "The generated ID for the file.\n\nThis can be used to access the file for the given bucket."
-            },
-            "processing_time": {
-              "type": "number",
-              "format": "float",
-              "description": "The time spent processing the image in seconds."
-            },
-            "io_time": {
-              "type": "number",
-              "format": "float",
-              "description": "The time spent uploading the image to the persistent store."
-            },
-            "checksum": {
-              "type": "integer",
-              "format": "uint32",
-              "description": "The crc32 checksum of the uploaded image."
-            },
-            "images": {
-              "type": "array",
-              "description": "The information that is specific to the image.",
-              "items": {
-                "$ref": "#/components/schemas/ImageUploadInfo"
-              }
-            },
-            "bucket_id": {
-              "type": "integer",
-              "format": "uint32",
-              "description": "The id of the bucket the image was stored in.\n\nThis is useful for tracking files outside of lust as this is\ngenerally used for filtering within the storage systems."
-            }
-          }
+      },
+      "CommunityUpdates": {
+        "type": "object",
+        "properties": {
+          "whispers": { "type": "integer", "format": "int64" },
+          "reviews": { "type": "object", "additionalProperties": { "type": "integer", "format": "int64" } },
+          "my_reports": { "type": "integer", "format": "int64" },
+          "pending": { "type": "integer", "format": "int64" },
+          "decision_id": { "type": "integer", "format": "int64" },
+          "decision": { "type": "string" },
+          "decision_kind": { "type": "string" },
+          "queue_version": { "type": "string" }
         }
       }
     }
   }
+}

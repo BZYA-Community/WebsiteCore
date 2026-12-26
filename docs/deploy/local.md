@@ -1,61 +1,50 @@
-# Local Development Environment
+# Local development environment
 
-This guide brings up a full development stack on your machine: dependency services in Docker, the Go backend and Vue frontend running natively.
-
-## Prerequisites
-
-| Tool | Version | Notes |
-| --- | --- | --- |
-| Go | see `go.mod` (1.24+) | backend |
-| Node.js | 22.x | matches CI; 20.19+ also works |
-| Yarn or npm | Yarn 1.x / npm 10+ | `make build-web` uses Yarn; CI uses npm |
-| Docker + Compose | any recent | dependency stack |
-| make | GNU make | on Windows use Git Bash or WSL |
+Use Go 1.26.6+ ([go.mod](../../go.mod)), Node.js 22.x (22.12+), Corepack, GNU Make and Docker with Compose. CI uses Node 22 and both clients pin Yarn 1.22.22. Run these commands from the repository root.
 
 ## 1. Start the dependency stack
 
 ```sh
+corepack enable
 make deps-up
+make deps-status
 ```
 
-This runs `docker compose -f docker-compose.dev.yml up -d --wait` and blocks until every service passes its health check. Images are pinned and all ports bind to `127.0.0.1` only:
+[Compose](../../docker-compose.dev.yml) waits for the following services. All published dependency ports bind to `127.0.0.1`. The Go service runs on the host.
 
-| Service | Image | Port | Credentials | Volume |
-| --- | --- | --- | --- | --- |
-| PostgreSQL | `postgres:18.6` | 5432 | `paopao` / `paopao`, database `websitecore` | `websitecore-pgdata` |
-| Redis | `redis:7.4.11` | 6379 | none (AOF persistence enabled) | `websitecore-redisdata` |
-| Meilisearch | `getmeili/meilisearch:v1.54.0` | 7700 | master key `paopao-meilisearch` | `websitecore-meilidata` |
+| Service | Image | Port | Development settings |
+| --- | --- | --- | --- |
+| PostgreSQL | `postgres:18.6` | 5432 | user and password `paopao`, database `websitecore` |
+| Redis | `redis:7.4.11` | 6379 | no password, append-only persistence |
+| Meilisearch | `getmeili/meilisearch:v1.54.0` | 7700 | master key `paopao-meilisearch` |
 
-Other stack commands:
-
-```sh
-make deps-status   # compose ps
-make deps-logs     # follow logs
-make deps-down     # stop, keep volumes
-make deps-reset    # stop and DELETE all data volumes
-```
+Use `make deps-logs` to follow logs and `make deps-down` to stop with data intact. **`make deps-reset` deletes all three volumes.** The project and volume names are fixed, so checkouts on the same Docker host can share data.
 
 ## 2. Configure
 
+For a new installation only, create the local file and generate a JWT secret.
+
 ```sh
 cp config.yaml.sample config.yaml
+openssl rand -hex 24
 ```
 
-Then edit `config.yaml` and set one required value:
+Edit the existing keys. The service reads `./config.yaml` first, then looks in `./custom/` if the first file is absent.
 
-```yaml
-JWT:
-  Secret: ""   # fill with: openssl rand -hex 24
-```
+| Key | Local value |
+| --- | --- |
+| `JWT.Secret` | Paste the generated secret. An empty value stops both migration and startup. |
+| `WebServer.HttpIp` | Set to `127.0.0.1` to restrict debug access to this machine. The sample listens on all interfaces. |
+| `Meili.ApiKey` | The sample leaves this blank. Set it to `paopao-meilisearch` for the Compose stack or remove `Meili` from `Features.Default` to use PostgreSQL search. |
+| `Operator` | Choose a dedicated username and a 6–16 character password to create an operator, or set `Username: ""` to disable provisioning. See [operator behavior](configuration.md#bootstrap-operator-account-operator) before reusing a database. |
+| `AdminSettings.EncryptionKey` | Generate a separate random value before storing secrets through the default client's `/#/admin/settings` page. |
 
-Everything else already points at the dev stack (PostgreSQL on 127.0.0.1:5432, Redis on 6379, Meili on 7700). The default feature set is:
+The [minimal local example](examples/config.yaml) uses PostgreSQL search and disables operator provisioning. Supply your own JWT secret if using it instead of the root sample.
 
-```yaml
-Features:
-  Default: ["Web", "Frontend:EmbedWeb", "Meili", "LocalOSS", "Postgres", "BigCacheIndex", "LoggerFile"]
-```
+### Test registration and review
 
-A minimal working sample is also kept at [examples/config.yaml](examples/config.yaml).
+- The sample selects email verification without provider credentials. For throwaway accounts on an isolated loopback instance only, set `account_verify.dev_skip_code: true` with `App.RunMode: debug`. Contact verification then accepts any six digits without sending mail or SMS. Restart after editing. Keep the bypass off on shared or public instances.
+- The root sample holds publications and covered discussions for AI review without starting a worker. For local manual review of **new discussions**, set `ai_moderation.conversations: false`, keep `Audit.Enabled: true` and configure a reviewer. Projects, articles and papers still wait in `publications: queue`. Changing the flag does not release existing AI tasks. See [moderation modes](ai-moderation.md).
 
 ## 3. Create the database schema
 
@@ -63,37 +52,40 @@ A minimal working sample is also kept at [examples/config.yaml](examples/config.
 make migrate
 ```
 
-This runs the `migrate` subcommand with the `migration` build tag, applying every SQL file under `scripts/migration/postgres/` (or `mysql/`) in order. See [database.md](database.md) for details.
+Compose creates an empty database. The Makefile adds the `migration` tag and runs the pending [PostgreSQL migrations](database.md#running-migrations). Run this again after upgrading the schema or changing the review policy.
 
-## 4. Build the frontend and run
-
-```sh
-make build-web          # yarn build in web/, output to web/dist/
-make run TAGS='embed'   # go run with the SPA embedded in the binary
-```
-
-Open <http://127.0.0.1:8008>.
-
-The first account is created from the `Operator` section of `config.yaml` (default username `kiana`). Set `Operator.Password` (6-16 chars) to have it created automatically with admin privileges; on later starts, changing the value resets the password.
-
-## Frontend-only development
-
-For hot-reload frontend work, run the Vite dev server against a running backend:
+## 4. Build and run a client
 
 ```sh
-make run                       # backend on :8008 (API only)
-cd web && npm install && npm run dev
+yarn --cwd web install --frozen-lockfile
+make build-web
+make run TAGS='embed'
 ```
 
-See [../development.md](../development.md) for the full development workflow, code generation, and testing.
+Open <http://127.0.0.1:8008/>. For the other client use the [Starisle commands](../INSTALL.md#starisle-client) in place of these three. From a second terminal check the API independently of the HTML bundle.
+
+```sh
+curl -fsS http://127.0.0.1:8008/v1/site/version
+curl -fsS http://127.0.0.1:8008/v1/site/profile
+```
+
+## Vite development
+
+For hot reload in `web/`, set `message_stream_origins: ["http://127.0.0.1:5173"]` under the existing `WebServer` section. Start the API with `make run TAGS='slim embed'`. In a second terminal run the following from the repository root.
+
+```sh
+yarn --cwd web install --frozen-lockfile
+VITE_HOST=http://127.0.0.1:8008 yarn --cwd web dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Open <http://127.0.0.1:5173/>. Use the exact browser origin for the [message WebSocket](../development.md#message-websocket). Leave `VITE_HOST` empty for same-origin production builds.
 
 ## Troubleshooting
 
-| Symptom | Cause / fix |
+| Symptom | Check |
 | --- | --- |
-| Process exits immediately at startup | `JWT.Secret` is empty. Generate one with `openssl rand -hex 24`. |
-| `make migrate` says the build lacks the migration tag | You ran the plain binary instead of `make migrate`. The Makefile adds `-tags migration` automatically. |
-| API returns 401/500; logs show `relation "p_user" does not exist (SQLSTATE 42P01)` | The schema was never created — run `make migrate` (step 3), then restart. |
-| Port 5432/6379/7700 already in use | A local service or another compose project holds the port. Stop it, or edit `docker-compose.dev.yml` host ports. |
-| Search returns nothing | Meilisearch not healthy yet (`make deps-status`), or `Meili` missing from `Features.Default`. |
-| Data vanished after `make deps-reset` | Expected: `deps-reset` deletes the volumes. Use `make deps-down` to keep data. |
+| Missing `p_user` or another relation | Verify the database and working directory, run `make migrate` and restart. |
+| A dependency port is in use | Check for another local stack. If you change host ports, update the matching YAML connections. |
+| API works but the home page returns 404 | Build the selected UI, keep `Frontend:EmbedWeb`, remove `slim` and restart the Go process. |
+| Meilisearch rejects requests or old results disappear | Verify the key, health and [index upgrade steps](configuration.md#search-meili-tweetsearch). |
+| Posts stay pending | Check review scope, worker availability and assignment before resubmitting. |

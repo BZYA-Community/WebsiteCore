@@ -1,50 +1,33 @@
-# Documentation Index
+# WebsiteCore documentation
 
-Start here if you are looking for anything beyond the project overview in the [root README](../README.md).
+Start with the [project overview](../README.md) or [简体中文介绍](../README_ZH.md). WebsiteCore serves one of two Vue clients from the same Go API. The default build uses `web/`. The `starisle` build tag selects `starisle/`.
 
-## Getting started
+## Run or change the project
 
-| Document | For whom |
+| Goal | Guide |
 | --- | --- |
-| [INSTALL.md](INSTALL.md) | Anyone running the project for the first time |
-| [deploy/local.md](deploy/local.md) | Developers setting up a local stack |
-| [development.md](development.md) | Contributors writing code |
-| [../SECURITY.md](../SECURITY.md) | Private vulnerability reporting and supported versions |
+| Start a local instance, configure search and test a new account | [Local development](deploy/local.md) |
+| Build either client, package a binary or open API docs | [Installation](INSTALL.md) |
+| Work on a client | [Default web client](../web/README.md) · [星屿客户端](../starisle/README.md) |
+| Verify Starisle accounts, permissions, reviews, courses and programs | [Starisle integration and cutover](starisle.md) |
+| Add an API, change a schema or run checks | [Development](development.md) · [Backend modules](development/backend-structure.md) · [CI](ci-cd.md) |
+| Trace an HTTP request | [OpenAPI subset](openapi/openapi.json) · [Gin routes](../internal/servants/web/routes.go) · [Authorization policies](../internal/servants/chain/permissions.go) |
+| Report a vulnerability privately | [Security policy](../SECURITY.md) |
 
-## Deployment and operations
+## Deploy and operate
 
-| Document | Topic |
+| Goal | Guide |
 | --- | --- |
-| [deploy/README.md](deploy/README.md) | Deployment overview and path selection |
-| [deploy/configuration.md](deploy/configuration.md) | Full `config.yaml` reference, feature flags, admin-managed settings |
-| [deploy/database.md](deploy/database.md) | PostgreSQL setup, migrations, backup and restore |
-| [deploy/object-storage.md](deploy/object-storage.md) | Object storage: LocalOSS / AliOSS, CORS, direct uploads, troubleshooting |
-| [deploy/sms.md](deploy/sms.md) | Alibaba Cloud SMS credentials, templates, and phone-binding configuration |
-| [deploy/production.md](deploy/production.md) | Recommended production layout: native binary + Dockerized dependencies + Nginx |
-| [deploy/docker-compose.md](deploy/docker-compose.md) | Fully containerized alternative |
-| [deploy/public-launch.md](deploy/public-launch.md) | Checklist before opening a site to the public internet |
-| [ci-cd.md](ci-cd.md) | GitHub Actions pipelines, AI review, weekly report |
+| Choose a deployment layout | [Deployment overview](deploy/README.md) · [Native service](deploy/production.md) · [Compose example](deploy/docker-compose.md) |
+| Configure features, account access and bootstrap settings | [Configuration](deploy/configuration.md) · [Feature flags](features-status.md) · [阿里云短信](deploy/sms.md) |
+| Select a publication and discussion review policy | [Automatic moderation and manual handoff](deploy/ai-moderation.md) |
+| Migrate PostgreSQL, back up data and manage uploads | [Database](deploy/database.md) · [Object storage](deploy/object-storage.md) · [Storage verification](storage-verification.md) |
+| Check readiness and maintain the instance | [Public launch checklist](deploy/public-launch.md) · [运维工具](deploy/ops-tools.md) |
+| Understand how authors recover deleted articles | [Column returns](column-returns.md) |
 
-## Reference
+## History and verification records
 
-| Document | Topic |
-| --- | --- |
-| [features-status.md](features-status.md) | Feature flag maturity matrix |
-| [CHANGELOG.md](CHANGELOG.md) | Starisle change history |
-| [column-returns.md](column-returns.md) | Private author retrieval after administrator article deletion |
-| [openapi/](openapi/) | OpenAPI assets served at `/docs/openapi` with the `docs` build tag |
-| [archive/](archive/) | Historical upstream paopao-ce documents, kept for reference only |
+- [Changelog](CHANGELOG.md) summarizes changes in this fork.
+- [Community framework](community-framework.md) summarizes the original scope and links to current guides. [Community verification](community-verification.md) records the October 2026 local test results. Use the current development and deployment guides for new installations.
 
-## Reading paths
-
-**New contributor**: root [README](../README.md) → [INSTALL.md](INSTALL.md) → [development.md](development.md) → [ci-cd.md](ci-cd.md).
-
-**Operator / self-hoster**: [INSTALL.md](INSTALL.md) → [deploy/production.md](deploy/production.md) → [deploy/configuration.md](deploy/configuration.md) → [deploy/database.md](deploy/database.md) → [deploy/object-storage.md](deploy/object-storage.md) → [deploy/public-launch.md](deploy/public-launch.md).
-
-**API / integration work**: [openapi/](openapi/) (run with `make run TAGS='docs'`) → [development.md](development.md) (how APIs are registered in `internal/servants/web/routes.go` and authorized in `internal/servants/chain/permissions.go`).
-
-## Conventions
-
-- Documentation is maintained in English; the root [README_ZH.md](../README_ZH.md) provides a Chinese overview.
-- Docs live next to the code they describe and change through the same PR flow. If a PR changes behavior, it updates the affected page in the same change.
-- Anything under `archive/` is frozen history; do not link to it from user-facing guides.
+Keep operational steps next to their source and update them with behavior changes. Use English for new general guides, keep the two root overviews aligned and preserve the language of existing Chinese guides. Keep dated verification results as historical records.

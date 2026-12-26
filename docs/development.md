@@ -2,73 +2,48 @@
 
 How to set up a working environment, how the codebase is organized, and how to make changes safely. Before submitting a PR, run the [BVT checks](#build-verification-before-a-pr) and use the matching [PR template](../.github/PULL_REQUEST_TEMPLATE/). Report security vulnerabilities privately as described in [SECURITY.md](../SECURITY.md).
 
-## Toolchain
+## Toolchain and first run
 
-| Tool | Version | Used for |
-| --- | --- | --- |
-| Go | see `go.mod` (1.26.6+) | backend; includes required security fixes |
-| Node.js | 22.x (CI parity); 20.19+ works | frontend |
-| Yarn | 1.22.22 (`web/package.json`) | locked frontend dependencies; local and CI |
-| Docker + Compose | recent | PostgreSQL / Redis / Meilisearch dev stack |
-| GNU make | — | task runner |
-| gofumpt, go-enum | latest | formatting and codegen (`make install-tools`) |
-| golangci-lint | v2.14.0 (CI parity) | Go linting |
-| Python 3 + Playwright | recent | frontend verification scripts under `scripts/` |
+Follow [local setup](deploy/local.md) to install the selected client, configure the dependency stack, migrate PostgreSQL and run the server. Use Go 1.26.6+ from [go.mod](../go.mod), Node.js 22.x (22.12+), Corepack, Yarn 1.22.22 and GNU Make. The local Compose file starts PostgreSQL, Redis and Meilisearch. The [installation guide](INSTALL.md) lists build tags and binary paths.
 
-First-time setup:
-
-```sh
-make install-tools          # gofumpt + go-enum
-make deps-up                # dependency stack (Docker)
-cp config.yaml.sample config.yaml
-# set JWT.Secret (openssl rand -hex 24)
-make migrate                # create schema
-make build-web              # build frontend into web/dist/
-make run TAGS='embed'       # http://127.0.0.1:8008
-```
-
-Details and troubleshooting: [deploy/local.md](deploy/local.md).
+- `make install-tools` installs gofumpt and go-enum. Put the Go binary directory on your PATH.
+- CI runs golangci-lint v2.14.0. Install it with `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0`.
+- For browser checks, install Python 3, Playwright and Chromium as described [below](#end-to-end-and-verification-scripts).
 
 ## Repository layout
 
-```text
-├── cmd/         # CLI entrypoints: serve, migrate, version
-├── internal/
-│   ├── conf/        # config loading (embedded defaults + external yaml)
-│   ├── core/        # service interfaces + domain types (the contract layer)
-│   ├── dao/         # data access: db, redis, search, storage, security(SMS)
-│   ├── servants/    # HTTP handlers, centralized route table, and authz middleware
-│   ├── service/     # feature-driven assembly of sub-services
-│   ├── sitesetting/ # admin-UI-managed settings (registry, encryption, bootstrap)
-│   └── infra/       # infrastructure (migration runner, etc.)
-├── pkg/         # shared utilities (app, json, xerror, version, ...)
-├── scripts/     # migrations, E2E/verification scripts, systemd/launchd units
-└── web/         # Vue 3 SPA (see web/README.md)
-```
+| Location | Responsibility |
+| --- | --- |
+| [cmd](../cmd/) | `serve`, `migrate` and `version` commands |
+| [internal/conf](../internal/conf/) and [sitesetting](../internal/sitesetting/) | YAML bootstrap, feature selection and database-backed settings |
+| [internal/service](../internal/service/), [servants](../internal/servants/) and [transport/httpx](../internal/transport/httpx/) | Service assembly, Gin routes, handlers, middleware and request/response handling |
+| [internal/authz](../internal/authz/) and [moderation](../internal/moderation/) | Permission keys and automated moderation |
+| [internal/application](../internal/application/), [core](../internal/core/) and [dao](../internal/dao/) | Application logic, service contracts, GORM, storage, search and caches |
+| [internal/infra](../internal/infra/) and [pkg](../pkg/) | Migration runner, events and shared utilities |
+| [scripts](../scripts/) | PostgreSQL migrations, verification scripts and service unit templates |
+| [web](../web/README.md) and [starisle](../starisle/README.md) | Default and opt-in Vue 3 clients |
 
-The layering rule: `servants` register handlers through the centralized route table in `internal/servants/web/routes.go`, call `core` service interfaces, which are implemented over `dao`. Protected groups are built with `protectedGroup`, which installs `chain.Authorize` and requires an entry in `internal/servants/chain/permissions.go`; the route coverage test keeps every registered route and the policy map in sync.
+See [backend structure](development/backend-structure.md) for module boundaries, search indexing and isolated tests.
 
 ## Backend tasks
 
 ```sh
-make run TAGS='embed'   # run API + embedded frontend
-make run                # run with configured features (includes embedded SPA by default)
-make build              # binary to release/paopao
-make test               # go test ./...
-make fmt                # gofumpt
-make vet                # go vet (internal + pkg)
-make migrate            # apply DB migrations (adds the migration tag for you)
-make deps-up|down|logs|status|reset   # dependency stack
+make run                         # use configured features and existing web/dist
+make run TAGS='slim embed'       # API without embedded UI routes
+make build TAGS='embed migration' # release/paopao after building web/
+make test                        # go test ./...
+make fmt                         # gofumpt, rewrites files
+make vet                         # go vet on internal and pkg
+make migrate                     # apply PostgreSQL migrations
 ```
-
-The compiled SPA is embedded by default; serving it is controlled by the `Frontend:EmbedWeb` feature. The `slim embed` tag combination omits the embedded frontend. Other build tags: `migration` (include the migration engine), `docs` (OpenAPI docs service on :8011). Combine as needed: `make run TAGS='embed migration'`.
 
 ### Adding or changing an API
 
-1. Add the route and handler to the centralized table built by `newWebRouteGroups` in `internal/servants/web/routes.go` (handler in `internal/servants/web/`). Use `protectedGroup` for routes that need authorization, `publicGroup` for public routes, and a route-group builder in the responsible file for direct `gin.HandlerFunc` endpoints.
-2. Every group built with `protectedGroup` must have a policy in `internal/servants/chain/permissions.go`; `TestEveryProtectedRouteHasPolicy` fails when a registered route or policy is missing.
+1. Add the route and handler to the centralized table built by `newWebRouteGroups` in `internal/servants/web/routes.go` (handler in `internal/servants/web/`). Use `protectedGroup` for policy checks, `publicGroup` for public routes and `middlewareGroup` for middleware without `chain.Authorize`. Direct Gin handlers such as the message stream have their own route builders in the same table.
+2. Each method and path in a protected group needs a policy in [permissions.go](../internal/servants/chain/permissions.go). `TestEveryProtectedRouteHasPolicy` checks both directions and detects duplicate routes.
 3. If persistence changes are needed, add an up/down migration pair to `scripts/migration/postgres/` (see [deploy/database.md](deploy/database.md)). PostgreSQL is the supported database.
-4. If you touched configuration, update `internal/conf/config.yaml` (embedded) **and** `config.yaml.sample` in the same PR.
+4. Run `go test ./internal/servants/web -run 'TestRoute|TestEveryProtectedRouteHasPolicy'` and update the [OpenAPI subset](openapi/openapi.json) if its endpoints changed.
+5. If you touched configuration, update `internal/conf/config.yaml` (embedded) **and** `config.yaml.sample` in the same PR.
 
 ### Enum codegen
 
@@ -78,28 +53,16 @@ make gen-enum    # go generate ./internal/model/enum/...
 
 ## Frontend tasks
 
+Run `corepack enable` once. Each client installs its own dependencies. Use the [local Vite instructions](deploy/local.md#vite-development) for the default client's development server, API URL and WebSocket origin. From the root, use the following for the default client.
+
 ```sh
-cd web
-corepack enable
-yarn install --frozen-lockfile
-npm run dev        # Vite dev server
-npm run lint       # ESLint
-npm run lint:fix
-npm run format     # Biome (formatting only)
-npm run build      # production bundle to web/dist/
+yarn --cwd web install --frozen-lockfile
+yarn --cwd web lint
+yarn --cwd web format   # Biome, rewrites files
+make build-web          # Vite production bundle in web/dist
 ```
 
-Division of labor: **Biome** owns formatting (indent, quotes, import order); **ESLint** owns code quality (vue flat/strongly-recommended + typescript-eslint recommended). Both must pass; CI runs ESLint and the Vite build.
-
-The API base URL comes from `VITE_HOST` (`web/src/utils/request.ts`). It is empty by default, meaning same-origin requests — correct for the embedded production build. For standalone `npm run dev`, create `web/.env.local`:
-
-```text
-VITE_HOST="http://127.0.0.1:8008"
-```
-
-and run the backend (`make run`) alongside the Vite dev server.
-
-Frontend feature flags (`VITE_ALLOW_*`, `VITE_DEFAULT_*` in `web/.env`) mirror the backend `WebProfile` settings; when `VITE_USE_WEB_PROFILE=true` the values are fetched from the backend at runtime, so the admin UI is authoritative.
+The [web README](../web/README.md) covers runtime profile flags and translation keys. For the opt-in client follow the [Starisle build and checks](starisle.md#build-from-a-clean-checkout). Its `build` script writes `starisle/service-dist/` and requires adjacent shared sources. It has no Vite `dev` script. Rebuild the matching Go binary after changing embedded files.
 
 ### Community links
 
@@ -128,22 +91,35 @@ golangci-lint run ./...
 go test ./...
 ```
 
-For frontend changes, run these from `web/` after installing the locked dependencies:
+For database and Redis tests use disposable instances. See the [CI workflow](../.github/workflows/ci.yml) for environment variables and roles, and the [Starisle harness](starisle.md#local-verification) for isolated API and browser checks. Inspect skipped tests with `go test -v ./...`.
+
+### Web client checks
+
+From `web/`, after installing locked dependencies, run the same checks as the [frontend CI job](ci-cd.md#frontend-check).
 
 ```sh
 yarn lint
 yarn i18n:check
 yarn test:permissions
 yarn test:media
+yarn test:compose
 yarn test:captcha
+yarn test:auth
 yarn test:courses
 yarn test:sidebar
+yarn test:chat
 yarn test:admin
+yarn test:columns
 yarn test:projects
+yarn test:external-link
 yarn build
 ```
 
-Check changed screens at the standard viewports below, including keyboard access, loading, empty and failure states. Attach relevant output or screenshots to the PR. For schema or configuration changes, also follow the migration and configuration steps above.
+After the build, use Python and Playwright to run the fixture browser tests in [web/scripts](../web/scripts/). Check changed screens at the standard viewports below, including keyboard access, loading, empty and failure states. Attach relevant output or screenshots to the PR. For schema or configuration changes, also follow the migration and configuration steps above.
+
+### Starisle client checks
+
+Run the [Starisle validation sequence](starisle.md#build-from-a-clean-checkout), including `format:check`, `lint`, `i18n:check`, `typecheck`, `build` and tagged Go route tests. Check both clients when shared sources change.
 
 ### Local contact verification (development only)
 
@@ -155,37 +131,34 @@ Check changed screens at the standard viewports below, including keyboard access
 make test        # or: go test ./...
 ```
 
-### End-to-end and verification scripts (`scripts/`)
+### End-to-end and verification scripts
 
-These hit a running local instance (default `http://127.0.0.1:8008`) and/or drive a headless browser with Playwright. Install prerequisites with `pip install playwright requests && playwright install chromium` (check each script header for exact needs and seeded accounts).
+Use disposable accounts, databases and storage. Check each script header before running it. Browser tests need Playwright and Chromium. Install them in a Python environment with `python3 -m pip install playwright requests` and `python3 -m playwright install chromium`.
 
-| Script | What it verifies |
+| Script under [scripts/](../scripts/) | Setup and coverage |
 | --- | --- |
-| `test_audit_flow.py` | Comment / reply / nickname moderation flow end to end (API level) |
-| `test_course_flow.py` | Course module flows (two-phase; needs `daoyou1`/`daoyou2`/`testaudit` accounts) |
-| `test_whisper_matrix.py` | Private-message permission matrix (phone binding required, peer-to-peer rules, first-message limits) |
-| `verify_sidebar_830.py` | No sidebar/content overlap at the 830px viewport breakpoint; derives the expected menu count from `projects.enabled` |
-| `measure_width.py` | Column layout at 7 viewports: 1920 / 1600 / 1366 / 1200 / 1000 / 821 / 375 |
-| `screenshot.py`, `screenshots_audit.py` | Page screenshots for manual visual comparison |
+| [Starisle suites](starisle.md#local-verification) | Isolated API coverage and optional multi-session browser checks for permissions, messages, reviews and courses |
+| `test_review_assignments.py` | Loopback API on port 18008 by default. Provide `--context` and `--database-context` for synthetic assignment, revision and timeout tests. |
+| `test_columns.py` | Loopback port 18089, development verification and `COLUMNS_TEST_PASSWORD`. See [column returns](column-returns.md#verification). |
+| `test_course_uploads.py` | LocalOSS on port 18008, `TEST_OPERATOR_USERNAME` and `TEST_OPERATOR_PASSWORD`. The optional `--large` test uploads and retains a 2 GiB resource. |
+| `verify_chat_notifications.py` | Fixture-based chat and unread checks against the default UI on port 5173 |
+| `verify_sidebar_830.py` | Check the 830px breakpoint with the enabled modules and account permissions. |
+| `measure_width.py`, `screenshot.py`, `screenshots_audit.py` | Layout and screenshot checks. Standard widths are 1920, 1600, 1366, 1200, 1000, 821 and 375 pixels. |
 
-Run the ones relevant to your change and paste the summary lines into the PR (the PR template has a section for this), alongside the [BVT checks](#build-verification-before-a-pr).
+The older `test_audit_flow.py` assumes seeded accounts and a specific post, `test_course_flow.py` calls a removed video upload route and `test_whisper_matrix.py` assumes the earlier phone-bound messaging policy. Use the current tests above to verify a fresh installation. Include relevant test results and any skipped checks in the PR.
 
 ## Debugging and profiling
 
 - `App.RunMode: debug` + `Logger.Level: debug` for verbose local output.
-- `Pprof` feature → `http://127.0.0.1:6060/debug/pprof` (never expose publicly).
-- `Metrics` feature → Prometheus endpoint on `:6080`.
-- `Sentry` / `Pyroscope` features for error tracking and continuous profiling.
-- `make run TAGS='docs'` → OpenAPI reference at `http://127.0.0.1:8011/docs/openapi`.
-- Server logs: `LoggerFile` writes to `custom/data/.../logs`; dependency logs via `make deps-logs`.
+- Build with `pprof`, enable `Pprof` and bind `PprofServer.HttpIp` to loopback for `http://127.0.0.1:6060/debug/pprof/`.
+- The `Metrics` listener serves Prometheus at `/metrics` on port 6080 by default.
+- Use `Sentry` for error tracking. Continuous profiling requires the `pyroscope` tag, the `Pyroscope` runtime feature and any required `PYROSCOPE_AUTH_TOKEN`.
+- [OpenAPI viewer](INSTALL.md#enable-api-documentation-locally) requires both `Docs` and `Docs:OpenAPI` plus the `docs` build tag.
+- `LoggerFile` defaults to `custom/data/paopao-ce/logs/app.log`. Use `make deps-logs` for dependency logs.
 
-## Commit conventions
+## Message WebSocket
 
-Conventional prefixes, required (the weekly report classifies by them): `feat:` / `fix:` / `docs:` / `refactor:` / `chore:`. One PR does one thing and links its issue. Never commit secrets, tokens, or personal data — automated review rejects these outright.
-
-### Message WebSocket
-
-The sidebar and private-message page share `/v1/user/messages/stream`. The
+In the default web client, the sidebar and private-message page share `/v1/user/messages/stream`. The
 browser authenticates in the first frame, not in the URL. Forward this path
 through the same HTTPS origin as the UI, preserving its original Host and the
 WebSocket upgrade headers. For split web/API deployments, set `WebServer.message_stream_origins` in
@@ -211,6 +184,8 @@ location = /v1/user/messages/stream {
 }
 ```
 
-The old REST endpoints remain available to earlier clients. The new browser
-client uses REST for mutations and loads conversation history on demand or on
-push, not on a timer.
+The default client sends mutations over REST and refreshes history on demand or on receipt of a notification. The [Starisle client](starisle.md#review-and-notification-counts) polls `GET /v1/community/updates` for counts.
+
+## Commit conventions
+
+Use Conventional Commits, for example `docs(deploy): explain migration checks`. Keep each PR focused and link the relevant issue. For documentation changes, check relative links, examples, commands, versions and configuration keys against the source using the [documentation template](../.github/PULL_REQUEST_TEMPLATE/documentation.md).
