@@ -52,10 +52,12 @@ func TestTweetListTotalsExcludeSoftDeletedPosts(t *testing.T) {
 	postWithDeletedMetric := newPost(dbr.PostVisitPublic, dbr.PostAuditApproved)
 	deletedPost := newPost(dbr.PostVisitPublic, dbr.PostAuditApproved)
 	friendPost := newPost(dbr.PostVisitFriend, dbr.PostAuditApproved)
+	followingPost := newPost(dbr.PostVisitFollowing, dbr.PostAuditApproved)
+	hiddenPost := newPost(dbr.PostVisibleT(70), dbr.PostAuditApproved)
 	pendingPost := newPost(dbr.PostVisitPublic, dbr.PostAuditPending)
 	privatePost := newPost(dbr.PostVisitPrivate, dbr.PostAuditApproved)
 	must(db.Create([]*dbr.Post{
-		postWithActiveMetric, postWithDeletedMetric, deletedPost, friendPost, pendingPost, privatePost,
+		postWithActiveMetric, postWithDeletedMetric, deletedPost, friendPost, followingPost, hiddenPost, pendingPost, privatePost,
 	}).Error)
 
 	metricFor := func(post *dbr.Post) *dbr.PostMetric {
@@ -67,6 +69,8 @@ func TestTweetListTotalsExcludeSoftDeletedPosts(t *testing.T) {
 		deletedMetric,
 		metricFor(deletedPost),
 		metricFor(friendPost),
+		metricFor(followingPost),
+		metricFor(hiddenPost),
 		metricFor(pendingPost),
 		metricFor(privatePost),
 	}).Error)
@@ -81,7 +85,8 @@ func TestTweetListTotalsExcludeSoftDeletedPosts(t *testing.T) {
 	}{
 		{"newest", service.ListIndexNewestTweets, []int64{postWithActiveMetric.ID, postWithDeletedMetric.ID}},
 		{"hot", service.ListIndexHotsTweets, []int64{postWithActiveMetric.ID}},
-		{"search sync", service.ListSyncSearchTweets, []int64{postWithActiveMetric.ID, postWithDeletedMetric.ID, friendPost.ID}},
+		{"search sync", service.ListSyncSearchTweets, []int64{postWithActiveMetric.ID, postWithDeletedMetric.ID, followingPost.ID}},
+		{"search cleanup", service.ListUnindexableSearchTweets, []int64{deletedPost.ID, friendPost.ID, hiddenPost.ID, pendingPost.ID, privatePost.ID}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

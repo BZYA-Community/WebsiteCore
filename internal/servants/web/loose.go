@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
+	"github.com/BZYA-Community/WebsiteCore/internal/application/searchindex"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
@@ -28,7 +28,6 @@ import (
 )
 
 type looseSrv struct {
-	api.UnimplementedLooseServant
 	*base.DaoServant
 	ac                       core.AppCache
 	githubProfiles           *publicGitHubProfiles
@@ -43,7 +42,7 @@ type looseSrv struct {
 }
 
 func (s *looseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{chain.JwtLoose()}
 }
 
 func (s *looseSrv) ProjectList(req *web.ProjectListReq) (*web.ProjectListResp, error) {
@@ -87,7 +86,23 @@ func (s *looseSrv) Timeline(req *web.TimelineReq) (*web.TimelineResp, error) {
 		logrus.Errorf("Ts.Search err: %s", err)
 		return nil, web.ErrGetPostsFailed
 	}
-	posts, err := s.Ds.RevampPosts(res.Items)
+	// Defense in depth: never enrich or return search hits that are not
+	// approved or that the viewer may not read, even if an index or adapter
+	// returns a stale document.
+	visible := make([]*ms.PostFormated, 0, len(res.Items))
+	for _, post := range res.Items {
+		if !searchindex.SearchResultAllowed(post) || !s.CanViewTweet(req.User, post) {
+			continue
+		}
+		visible = append(visible, post)
+	}
+	if removed := len(res.Items) - len(visible); removed > 0 {
+		res.Total -= int64(removed)
+		if res.Total < 0 {
+			res.Total = 0
+		}
+	}
+	posts, err := s.Ds.RevampPosts(visible)
 	if err != nil {
 		logrus.Errorf("Ds.RevampPosts err: %s", err)
 		return nil, web.ErrGetPostsFailed
@@ -611,15 +626,20 @@ func (s *looseSrv) TweetDetail(req *web.TweetDetailReq) (*web.TweetDetailResp, e
 	return (*web.TweetDetailResp)(postFormated), nil
 }
 
-func newLooseSrv(s *base.DaoServant, ac core.AppCache) api.Loose {
-	cs := conf.CacheSetting
+func newLooseSrv(s *base.DaoServant, ac core.AppCache) *looseSrv {
+	var userTweetsExpire, idxTweetsExpire, tweetCommentsExpire int64
+	if cs := conf.CacheSetting; cs != nil {
+		userTweetsExpire = cs.UserTweetsExpire
+		idxTweetsExpire = cs.IndexTweetsExpire
+		tweetCommentsExpire = cs.TweetCommentsExpire
+	}
 	return &looseSrv{
 		DaoServant:               s,
 		ac:                       ac,
 		githubProfiles:           newPublicGitHubProfiles(githubnet.PublicClient()),
-		userTweetsExpire:         cs.UserTweetsExpire,
-		idxTweetsExpire:          cs.IndexTweetsExpire,
-		tweetCommentsExpire:      cs.TweetCommentsExpire,
+		userTweetsExpire:         userTweetsExpire,
+		idxTweetsExpire:          idxTweetsExpire,
+		tweetCommentsExpire:      tweetCommentsExpire,
 		prefixUserTweets:         conf.PrefixUserTweets,
 		prefixIdxTweetsNewest:    conf.PrefixIdxTweetsNewest,
 		prefixIdxTweetsHots:      conf.PrefixIdxTweetsHots,

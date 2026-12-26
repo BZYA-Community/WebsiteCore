@@ -127,6 +127,22 @@ var routeRules = func() map[string]routeRule {
 	return rules
 }()
 
+// RoutePolicyKeys returns every "METHOD /path" key in the authorization table.
+func RoutePolicyKeys() []string {
+	keys := make([]string, 0, len(routeRules))
+	for route := range routeRules {
+		keys = append(keys, route)
+	}
+	return keys
+}
+
+// RoutePolicyRequirements reports whether a route has a policy and whether it
+// requires an authenticated user or an operator account.
+func RoutePolicyRequirements(route string) (login, operatorOnly, ok bool) {
+	rule, ok := routeRules[route]
+	return rule.Login, rule.OperatorOnly, ok
+}
+
 func allowedByRule(user *ms.User, loggedIn bool, rule routeRule) bool {
 	if rule.Login && !loggedIn {
 		return false

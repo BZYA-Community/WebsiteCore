@@ -29,6 +29,14 @@ func StopEventManager() {
 	_defaultEventManager.Stop()
 }
 
+// SetEventManager replaces the default event manager and returns the previous
+// one. It is used by tests and custom composition to control event dispatch.
+func SetEventManager(manager EventManager) EventManager {
+	previous := _defaultEventManager
+	_defaultEventManager = manager
+	return previous
+}
+
 // OnEvent push event to gorotine pool then handled automatic.
 func OnEvent(event Event) {
 	_defaultEventManager.OnEvent(event)

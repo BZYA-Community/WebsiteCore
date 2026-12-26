@@ -33,15 +33,22 @@ func checkWriteCaptcha(ctx context.Context, verifier captchaVerifier, action pos
 	}
 }
 
-func registerWriteCaptcha(e *gin.Engine) {
-	e.GET("/v1/write-captcha/login", writeCaptchaScene(postcaptcha.Login))
-	e.GET("/v1/write-captcha/register", writeCaptchaScene(postcaptcha.Register))
-	e.GET("/v1/write-captcha/sms-login", securityHandler(passwordRecoveryScene))
-	e.GET("/v1/write-captcha/recovery", securityHandler(passwordRecoveryScene))
-	router := e.Group("/v1/write-captcha", chain.JWT(), chain.Authorize())
-	router.GET("/post", writeCaptchaScene(postcaptcha.Post))
-	router.GET("/comment", writeCaptchaScene(postcaptcha.Comment))
-	router.GET("/sms", writeCaptchaScene(postcaptcha.SMS))
+func writeCaptchaRouteGroups() []routeGroup {
+	return []routeGroup{
+		publicGroup("writeCaptchaPublic", []route{
+			rawGet("/v1/write-captcha/login", writeCaptchaScene(postcaptcha.Login)),
+			rawGet("/v1/write-captcha/register", writeCaptchaScene(postcaptcha.Register)),
+			rawGet("/v1/write-captcha/sms-login", securityHandler(passwordRecoveryScene)),
+			rawGet("/v1/write-captcha/recovery", securityHandler(passwordRecoveryScene)),
+		}),
+		protectedGroup("writeCaptchaProtected", func() gin.HandlersChain {
+			return gin.HandlersChain{chain.JWT()}
+		}, []route{
+			rawGet("/v1/write-captcha/post", writeCaptchaScene(postcaptcha.Post)),
+			rawGet("/v1/write-captcha/comment", writeCaptchaScene(postcaptcha.Comment)),
+			rawGet("/v1/write-captcha/sms", writeCaptchaScene(postcaptcha.SMS)),
+		}),
+	}
 }
 
 func writeCaptchaScene(action postcaptcha.Action) gin.HandlerFunc {

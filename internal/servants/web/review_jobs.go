@@ -169,13 +169,8 @@ func (s *auditSrv) afterAIReview(result *core.ReviewDecision, verdict moderation
 		if err != nil {
 			return
 		}
-		if approved && post.AuditStatus == ms.PostAuditApproved {
-			s.PushPostToSearch(post)
-		} else if !approved && post.AuditStatus == ms.PostAuditRejected {
-			if err := s.DeleteSearchPost(post); err != nil {
-				logrus.WithError(err).Error("remove rejected post from search")
-			}
-		}
+		// Put owns the search gate and reconciles both eligible and stale entries.
+		s.PushPostToSearch(post)
 		cache.OnExpireIndexTweetEvent(post.UserID)
 		s.notifyAuditResult(post, approved, verdict.Reason)
 	case ms.ReviewComment, ms.ReviewReply:

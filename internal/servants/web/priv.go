@@ -12,7 +12,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
@@ -58,26 +57,21 @@ func projectTextLimits(kind string) (int, int) {
 }
 
 type privSrv struct {
-	api.UnimplementedPrivServant
 	*base.DaoServant
 
 	oss     core.ObjectStorageService
 	captcha captchaVerifier
 }
 
-type privChain struct {
-	api.UnimplementedPrivChain
-}
-
-func (s *privChain) ChainCreateTweet() (res gin.HandlersChain) {
+func createTweetRouteChain() gin.HandlersChain {
 	if cfg.If("UseAuditHook") {
-		res = gin.HandlersChain{chain.AuditHook()}
+		return gin.HandlersChain{chain.AuditHook()}
 	}
-	return
+	return nil
 }
 
 func (s *privSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize(), chain.UploadBodyLimit()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *privSrv) ThumbsDownTweetReply(req *web.TweetReplyThumbsReq) error {
@@ -659,13 +653,7 @@ func (s *privSrv) UpdateProject(req *web.UpdateProjectReq) (*web.UpdateProjectRe
 // Match the existing visibility/review cache and search synchronization path.
 var onProjectUpdated = func(s *privSrv, post *ms.Post) {
 	cache.OnExpireIndexTweetEvent(post.UserID)
-	if post.Visibility == ms.PostVisitPrivate || post.AuditStatus != ms.PostAuditApproved {
-		if err := s.DeleteSearchPost(post); err != nil {
-			logrus.WithError(err).Error("remove edited project post from search")
-		}
-	} else {
-		s.PushPostToSearch(post)
-	}
+	s.PushPostToSearch(post)
 }
 
 func formatCreatedProject(project *ms.Project, creatorUser *ms.User, images []*ms.ProjectImage, tags []*ms.ProjectTag, storage core.ObjectStorageService) *web.CreateProjectResp {
@@ -1094,14 +1082,8 @@ func (s *privSrv) VisibleTweet(req *web.VisibleTweetReq) (*web.VisibleTweetResp,
 	}
 	cache.OnExpireIndexTweetEvent(post.UserID)
 
-	// 搜索索引同步: 仅已过审的非私密帖保留在索引中
-	if post.Visibility == ms.PostVisitPrivate || post.AuditStatus != ms.PostAuditApproved {
-		if err := s.DeleteSearchPost(post); err != nil {
-			logrus.Errorf("s.DeleteSearchPost err: %s", err)
-		}
-	} else {
-		s.PushPostToSearch(post)
-	}
+	// 搜索索引同步: Put 统一处理已过审且可见性在搜索白名单内的帖子。
+	s.PushPostToSearch(post)
 
 	return &web.VisibleTweetResp{
 		Visibility: req.Visibility,
@@ -1372,7 +1354,7 @@ func (s *privSrv) deletePostCollection(collection *ms.PostCollection) error {
 	return nil
 }
 
-func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) api.Priv {
+func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) *privSrv {
 	gate, err := postcaptcha.Default()
 	if err != nil {
 		logrus.Fatalf("Invalid publishing CAPTCHA configuration: %s", err)
@@ -1382,8 +1364,4 @@ func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) api.Priv {
 		oss:        oss,
 		captcha:    gate,
 	}
-}
-
-func newPrivChain() api.PrivChain {
-	return &privChain{}
 }

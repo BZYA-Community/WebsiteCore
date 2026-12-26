@@ -5,14 +5,11 @@
 package xerror
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-
-	"github.com/alimy/mir/v5"
 )
-
-var _ mir.Error = (*Error)(nil)
 
 // codes = map[int]string{}
 
@@ -80,10 +77,23 @@ func (e *Error) WithDetails(details ...string) *Error {
 	return &newError
 }
 
+// errorCode extracts the application status code from e, including errors
+// wrapped with fmt.Errorf or errors.Join.
+func errorCode(e error) (int, bool) {
+	if e == nil {
+		return 0, false
+	}
+	var coded interface{ StatusCode() int }
+	if errors.As(e, &coded) {
+		return coded.StatusCode(), true
+	}
+	return 0, false
+}
+
 func HttpStatusCode(e error) (statusCode int, code int) {
 	var ok bool
 	statusCode = http.StatusInternalServerError
-	if code, ok = mir.HttpStatusCode(e); !ok {
+	if code, ok = errorCode(e); !ok {
 		return
 	}
 	switch code {

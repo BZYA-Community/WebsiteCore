@@ -7,7 +7,6 @@ package web
 import (
 	"sync"
 
-	api "github.com/BZYA-Community/WebsiteCore/auto/api/v1"
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao"
@@ -37,40 +36,31 @@ func routeWeb(e *gin.Engine, github func(*accountSecurity) *accountOAuth) {
 	lazyInitial()
 	ds := base.NewDaoServant()
 	security := newAccountSecurity()
-	api.RegisterCommunityLooseServant(e, &communityLooseSrv{DaoServant: ds})
-	api.RegisterCommunityPrivServant(e, &communityPrivSrv{DaoServant: ds, oss: _oss})
-	api.RegisterColumnsLooseServant(e, &columnsLooseSrv{DaoServant: ds, oss: _oss})
-	api.RegisterColumnsPrivServant(e, &columnsPrivSrv{DaoServant: ds, oss: _oss})
-	api.RegisterIdentityServant(e, &identitySrv{DaoServant: ds})
-	// aways register servants
-	api.RegisterAdminServant(e, newAdminSrv(ds, _wc, _siteSettings))
-	api.RegisterAuditServant(e, newAuditSrv(ds, _oss))
-	api.RegisterCoreServant(e, newCoreSrv(ds, _oss, _wc, security))
-	if conf.CoursesEnabled() {
-		api.RegisterCourseLooseServant(e, newCourseLooseSrv(ds, _oss))
-		api.RegisterCoursePrivServant(e, newCoursePrivSrv(ds, _oss))
-		api.RegisterCourseAdminServant(e, newCourseAdminSrv(ds, _oss))
-		e.PUT("/v1/course/upload/:id", putLocalCourseUpload)
-	}
-	api.RegisterChatServant(e, newChatSrv(ds, _ac))
-	registerMessageStream(e, _ds)
-	registerWriteCaptcha(e)
-	registerAccountSecurity(e, security, _ds)
 	githubAuth := github(security)
-	registerAccountOAuth(e, githubAuth)
 	codebergAuth := newCodebergOAuth(security)
-	registerAccountOAuth(e, codebergAuth)
 	ircAuth := newIRCLogin(security)
-	registerIRCLogin(e, ircAuth)
-	registerPublicMedia(e, _oss)
-	registerOpsTools(e, conf.MustGormDB(), conf.MustRedisClient(), conf.OpsSQLSetting)
-	api.RegisterRelaxServant(e, newRelaxSrv(ds, _wc), newRelaxChain())
-	api.RegisterLooseServant(e, newLooseSrv(ds, _ac))
-	api.RegisterPrivServant(e, newPrivSrv(ds, _oss), newPrivChain())
-	api.RegisterPubServant(e, newPubSrv(ds, security))
-	api.RegisterTrendsServant(e, newTrendsSrv(ds))
-	api.RegisterFollowshipServant(e, newFollowshipSrv(ds))
-	api.RegisterSiteServant(e, newSiteSrv(_siteSettings, security, githubAuth, codebergAuth, ircAuth))
+	routes := newWebRouteGroups(webRouteDeps{
+		ds:            ds,
+		oss:           _oss,
+		ac:            _ac,
+		wc:            _wc,
+		settings:      _siteSettings,
+		security:      security,
+		securityData:  _ds,
+		recoveryCache: cache.NewRedisCache(),
+		github:        githubAuth,
+		codeberg:      codebergAuth,
+		irc:           ircAuth,
+		ops:           newOpsTools(conf.MustGormDB(), conf.MustRedisClient(), conf.OpsSQLSetting),
+		messageStore:  _ds,
+	})
+	for _, group := range routes {
+		if group.enabled != nil && !group.enabled() {
+			continue
+		}
+		registerRouteGroup(e, group)
+	}
+	startMessageStreamListener()
 	// shedule jobs if need
 	scheduleJobs()
 	scheduleReviewJobs()
