@@ -32,7 +32,7 @@ func (s *imageHostTestPriv) Chain() gin.HandlersChain {
 	return gin.HandlersChain{func(c *gin.Context) {
 		c.Set("USER", s.user)
 		c.Set("UID", s.user.ID)
-	}, chain.Authorize(), chain.UploadBodyLimit()}
+	}}
 }
 
 type imageHostTestStorage struct {
@@ -84,12 +84,7 @@ func TestImageHostUpload(t *testing.T) {
 				privSrv: &privSrv{DaoServant: &base.DaoServant{BaseServant: base.NewBaseServant(), Ds: data}, oss: storage},
 				user:    permissionUser(7, tc.permission),
 			}
-			registerRouteGroup(router, routeGroup{
-				name:   "priv",
-				policy: true,
-				chain:  srv.Chain,
-				routes: privRoutes(srv.privSrv),
-			})
+			registerRouteGroup(router, protectedGroup("priv", srv.Chain, privRoutes(srv.privSrv), chain.UploadBodyLimit()))
 			var body bytes.Buffer
 			writer := multipart.NewWriter(&body)
 			if err := writer.WriteField("type", "attachment"); err != nil {

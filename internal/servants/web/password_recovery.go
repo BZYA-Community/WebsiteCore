@@ -14,7 +14,6 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
-	"github.com/BZYA-Community/WebsiteCore/internal/dao/cache"
 	model "github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/postcaptcha"
 	"github.com/BZYA-Community/WebsiteCore/pkg/app"
@@ -31,13 +30,18 @@ type passwordRecovery struct {
 	delivery chan struct{}
 }
 
-func registerPasswordRecovery(auth *gin.RouterGroup, security *accountSecurity, ds core.SecurityService) {
-	recovery := passwordRecovery{security: security, data: ds, cache: cache.NewRedisCache(), delivery: make(chan struct{}, 16)}
-	auth.POST("/sms/code", securityHandler(recovery.sendLoginCode))
-	auth.POST("/sms/login", securityHandler(recovery.smsLogin))
-	auth.POST("/password/recovery/code", securityHandler(recovery.sendCode))
-	auth.POST("/password/recovery/verify", securityHandler(recovery.verifyCode))
-	auth.POST("/password/recovery/reset", securityHandler(recovery.reset))
+func newPasswordRecovery(security *accountSecurity, ds core.SecurityService, cache core.RedisCache) passwordRecovery {
+	return passwordRecovery{security: security, data: ds, cache: cache, delivery: make(chan struct{}, 16)}
+}
+
+func passwordRecoveryRoutes(recovery passwordRecovery) []route {
+	return []route{
+		rawPost("/v1/auth/sms/code", securityHandler(recovery.sendLoginCode)),
+		rawPost("/v1/auth/sms/login", securityHandler(recovery.smsLogin)),
+		rawPost("/v1/auth/password/recovery/code", securityHandler(recovery.sendCode)),
+		rawPost("/v1/auth/password/recovery/verify", securityHandler(recovery.verifyCode)),
+		rawPost("/v1/auth/password/recovery/reset", securityHandler(recovery.reset)),
+	}
 }
 
 func passwordRecoveryAvailable(gate *postcaptcha.Gate) bool {

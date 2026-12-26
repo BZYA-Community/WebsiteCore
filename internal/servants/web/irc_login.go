@@ -99,18 +99,24 @@ func newIRCLogin(security *accountSecurity) *ircLogin {
 func (s *ircLogin) configured() bool { return s != nil && s.nickname != "" }
 func (s *ircLogin) available() bool  { return s != nil && s.bot.Ready() }
 
-func registerIRCLogin(e *gin.Engine, s *ircLogin) {
-	if s.security == nil {
-		return
+func ircLoginRouteGroups(s *ircLogin) []routeGroup {
+	if s == nil || s.security == nil {
+		return nil
 	}
-	auth := e.Group("/v1/auth/irc")
-	auth.POST("/start", securityHandler(s.startLogin))
-	auth.POST("/finish", securityHandler(s.finishLogin))
-	account := e.Group("/v1/user/irc", chain.JWT(), chain.Authorize())
-	account.GET("", securityHandler(s.status))
-	account.POST("/start", securityHandler(s.startLink))
-	account.POST("/finish", securityHandler(s.finishLink))
-	account.POST("/unlink", securityHandler(s.unlink))
+	return []routeGroup{
+		publicGroup("ircAuth", []route{
+			rawPost("/v1/auth/irc/start", securityHandler(s.startLogin)),
+			rawPost("/v1/auth/irc/finish", securityHandler(s.finishLogin)),
+		}),
+		protectedGroup("ircAccount", func() gin.HandlersChain {
+			return gin.HandlersChain{chain.JWT()}
+		}, []route{
+			rawGet("/v1/user/irc", securityHandler(s.status)),
+			rawPost("/v1/user/irc/start", securityHandler(s.startLink)),
+			rawPost("/v1/user/irc/finish", securityHandler(s.finishLink)),
+			rawPost("/v1/user/irc/unlink", securityHandler(s.unlink)),
+		}),
+	}
 }
 
 func ircDigest(value string) string {

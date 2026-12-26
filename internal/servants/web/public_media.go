@@ -11,11 +11,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func registerPublicMedia(e *gin.Engine, storage core.ObjectStorageService) {
+func publicMediaRouteGroups(storage core.ObjectStorageService) []routeGroup {
 	if !conf.PrivateMediaEnabled() {
-		return
+		return nil
 	}
-	e.GET(conf.PublicMediaPath+":token", publicMediaRedirect(storage, conf.PublicMediaTokenKey))
+	return []routeGroup{
+		publicGroup("publicMedia", []route{
+			rawGet(conf.PublicMediaPath+":token", publicMediaRedirect(storage, conf.PublicMediaTokenKey)),
+		}),
+	}
 }
 
 func publicMediaRedirect(storage core.ObjectStorageService, tokenKey func(string) (string, bool)) gin.HandlerFunc {

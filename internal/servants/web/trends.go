@@ -26,7 +26,7 @@ type trendsSrv struct {
 }
 
 func (s *trendsSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *trendsSrv) GetIndexTrends(req *web.GetIndexTrendsReq) (res *web.GetIndexTrendsResp, _ error) {
@@ -66,11 +66,14 @@ func (s *trendsSrv) trendsFromCache(req *web.GetIndexTrendsReq, limit int, offse
 }
 
 func newTrendsSrv(s *base.DaoServant) *trendsSrv {
-	cs := conf.CacheSetting
+	var indexTrendsExpire int64
+	if cs := conf.CacheSetting; cs != nil {
+		indexTrendsExpire = cs.IndexTrendsExpire
+	}
 	return &trendsSrv{
 		DaoServant:        s,
 		ac:                _ac,
-		indexTrendsExpire: cs.IndexTrendsExpire,
+		indexTrendsExpire: indexTrendsExpire,
 		prefixTrends:      conf.PrefixIdxTrends,
 	}
 }

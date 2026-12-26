@@ -24,11 +24,11 @@ type columnsPrivSrv struct {
 }
 
 func (s *columnsLooseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{chain.JwtLoose()}
 }
 
 func (s *columnsPrivSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *columnsLooseSrv) Columns(r *web.ColumnsReq) (*web.ColumnsResp, error) {

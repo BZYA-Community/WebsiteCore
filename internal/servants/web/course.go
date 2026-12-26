@@ -56,15 +56,15 @@ func (s *courseLooseSrv) Chain() gin.HandlersChain {
 		// The catalog now includes account-specific bookmarks and progress.
 		c.Header("Cache-Control", "private, no-store")
 		c.Next()
-	}, chain.JwtLoose(), chain.Authorize()}
+	}, chain.JwtLoose()}
 }
 
 func (s *coursePrivSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *courseAdminSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 // ===== 公开读取 =====

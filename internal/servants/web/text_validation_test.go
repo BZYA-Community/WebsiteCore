@@ -44,7 +44,7 @@ func TestUnicodePostValidationThroughHTTP(t *testing.T) {
 	})
 	storage := &sharedAttachmentStorage{}
 	write := &privSrv{DaoServant: &base.DaoServant{Ds: unicodeWriteData{}}, oss: storage}
-	registerRouteGroup(router, routeGroup{name: "priv", policy: true, routes: privRoutes(write)})
+	registerRouteGroup(router, publicGroup("priv", privRoutes(write)))
 	for _, test := range []struct {
 		name     string
 		contents []*model.PostContentItem

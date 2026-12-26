@@ -19,15 +19,12 @@ type relaxSrv struct {
 	wc core.WebCache
 }
 
-type relaxChain struct {
-}
-
-func (s *relaxChain) ChainGetUnreadMsgCount() gin.HandlersChain {
+func unreadMsgCountRouteChain() gin.HandlersChain {
 	return gin.HandlersChain{chain.OnlineUserMeasure()}
 }
 
 func (s *relaxSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *relaxSrv) GetUnreadMsgCount(req *web.GetUnreadMsgCountReq) (*web.GetUnreadMsgCountResp, error) {
@@ -49,8 +46,4 @@ func newRelaxSrv(s *base.DaoServant, wc core.WebCache) *relaxSrv {
 		DaoServant: s,
 		wc:         wc,
 	}
-}
-
-func newRelaxChain() *relaxChain {
-	return &relaxChain{}
 }

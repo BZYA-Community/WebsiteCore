@@ -10,6 +10,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func TestRoutePoliciesUseValidPermissions(t *testing.T) {
+	for route, rule := range routeRules {
+		for _, permission := range append(append([]string(nil), rule.All...), rule.Any...) {
+			if !authz.Valid(permission) {
+				t.Errorf("route %s uses unknown permission %s", route, permission)
+			}
+		}
+	}
+}
+
 func TestRouteAuthorization(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	unverifiedOAuth := &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal, OAuthSignup: true,

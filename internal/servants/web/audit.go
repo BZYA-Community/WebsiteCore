@@ -30,7 +30,7 @@ type auditSrv struct {
 }
 
 func (s *auditSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 // ListAuditPosts 审核队列

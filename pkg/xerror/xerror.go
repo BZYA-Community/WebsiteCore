@@ -5,6 +5,7 @@
 package xerror
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -76,33 +77,17 @@ func (e *Error) WithDetails(details ...string) *Error {
 	return &newError
 }
 
-// errorCode extracts the application status code from e, unwrapping wrapped
-// errors (single or joined) until a StatusCode implementation is found.
+// errorCode extracts the application status code from e, including errors
+// wrapped with fmt.Errorf or errors.Join.
 func errorCode(e error) (int, bool) {
-	for {
-		if x, ok := e.(interface{ StatusCode() int }); ok {
-			return x.StatusCode(), true
-		}
-		switch x := e.(type) {
-		case interface{ Unwrap() error }:
-			e = x.Unwrap()
-			if e == nil {
-				return 0, false
-			}
-		case interface{ Unwrap() []error }:
-			for _, err := range x.Unwrap() {
-				if err == nil {
-					continue
-				}
-				if code, ok := errorCode(err); ok {
-					return code, true
-				}
-			}
-			return 0, false
-		default:
-			return 0, false
-		}
+	if e == nil {
+		return 0, false
 	}
+	var coded interface{ StatusCode() int }
+	if errors.As(e, &coded) {
+		return coded.StatusCode(), true
+	}
+	return 0, false
 }
 
 func HttpStatusCode(e error) (statusCode int, code int) {

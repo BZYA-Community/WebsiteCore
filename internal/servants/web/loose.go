@@ -42,7 +42,7 @@ type looseSrv struct {
 }
 
 func (s *looseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{chain.JwtLoose()}
 }
 
 func (s *looseSrv) ProjectList(req *web.ProjectListReq) (*web.ProjectListResp, error) {
@@ -627,14 +627,19 @@ func (s *looseSrv) TweetDetail(req *web.TweetDetailReq) (*web.TweetDetailResp, e
 }
 
 func newLooseSrv(s *base.DaoServant, ac core.AppCache) *looseSrv {
-	cs := conf.CacheSetting
+	var userTweetsExpire, idxTweetsExpire, tweetCommentsExpire int64
+	if cs := conf.CacheSetting; cs != nil {
+		userTweetsExpire = cs.UserTweetsExpire
+		idxTweetsExpire = cs.IndexTweetsExpire
+		tweetCommentsExpire = cs.TweetCommentsExpire
+	}
 	return &looseSrv{
 		DaoServant:               s,
 		ac:                       ac,
 		githubProfiles:           newPublicGitHubProfiles(githubnet.PublicClient()),
-		userTweetsExpire:         cs.UserTweetsExpire,
-		idxTweetsExpire:          cs.IndexTweetsExpire,
-		tweetCommentsExpire:      cs.TweetCommentsExpire,
+		userTweetsExpire:         userTweetsExpire,
+		idxTweetsExpire:          idxTweetsExpire,
+		tweetCommentsExpire:      tweetCommentsExpire,
 		prefixUserTweets:         conf.PrefixUserTweets,
 		prefixIdxTweetsNewest:    conf.PrefixIdxTweetsNewest,
 		prefixIdxTweetsHots:      conf.PrefixIdxTweetsHots,

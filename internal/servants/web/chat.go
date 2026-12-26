@@ -33,7 +33,7 @@ type chatSrv struct {
 }
 
 func (s *chatSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{communityRequest, chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{communityRequest, chain.JWT()}
 }
 
 // canWhisper is shared by sending and history's can_send indicator.

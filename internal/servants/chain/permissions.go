@@ -127,29 +127,20 @@ var routeRules = func() map[string]routeRule {
 	return rules
 }()
 
-// RoutePolicy describes the authorization requirements for one method+path.
-type RoutePolicy struct {
-	All                  []string
-	Any                  []string
-	Login                bool
-	OperatorOnly         bool
-	OAuthPhoneOnboarding bool
+// RoutePolicyKeys returns every "METHOD /path" key in the authorization table.
+func RoutePolicyKeys() []string {
+	keys := make([]string, 0, len(routeRules))
+	for route := range routeRules {
+		keys = append(keys, route)
+	}
+	return keys
 }
 
-// RoutePolicies returns a snapshot of the authorization table keyed by
-// "METHOD /path". It is intended for diagnostics and route coverage tests.
-func RoutePolicies() map[string]RoutePolicy {
-	policies := make(map[string]RoutePolicy, len(routeRules))
-	for route, rule := range routeRules {
-		policies[route] = RoutePolicy{
-			All:                  append([]string(nil), rule.All...),
-			Any:                  append([]string(nil), rule.Any...),
-			Login:                rule.Login,
-			OperatorOnly:         rule.OperatorOnly,
-			OAuthPhoneOnboarding: rule.OAuthPhoneOnboarding,
-		}
-	}
-	return policies
+// RoutePolicyRequirements reports whether a route has a policy and whether it
+// requires an authenticated user or an operator account.
+func RoutePolicyRequirements(route string) (login, operatorOnly, ok bool) {
+	rule, ok := routeRules[route]
+	return rule.Login, rule.OperatorOnly, ok
 }
 
 func allowedByRule(user *ms.User, loggedIn bool, rule routeRule) bool {

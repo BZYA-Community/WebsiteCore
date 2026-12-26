@@ -8,6 +8,10 @@ import (
 	"net/http"
 
 	"github.com/BZYA-Community/WebsiteCore/internal/conf"
+	"github.com/BZYA-Community/WebsiteCore/internal/core"
+	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
+	"github.com/BZYA-Community/WebsiteCore/internal/servants/chain"
+	"github.com/BZYA-Community/WebsiteCore/internal/sitesetting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,80 +31,127 @@ type route struct {
 	handler gin.HandlerFunc
 }
 
-// routeGroup binds a set of routes to the middleware of one servant.
-//
-// policy marks groups protected by chain.Authorize: every route in such a
-// group must have an entry in chain's route policy table.
+// routeGroup binds a set of routes to the middleware of one handler group.
+// protected groups are built with protectedGroup, which installs
+// chain.Authorize and requires every route in the group to have a policy entry.
 type routeGroup struct {
-	name    string
-	policy  bool
-	chain   func() gin.HandlersChain
-	enabled func() bool
-	routes  []route
+	name       string
+	enabled    func() bool
+	middleware func() gin.HandlersChain
+	routes     []route
+	protected  bool
 }
 
-type webServants struct {
-	communityLoose *communityLooseSrv
-	communityPriv  *communityPrivSrv
-	columnsLoose   *columnsLooseSrv
-	columnsPriv    *columnsPrivSrv
-	identity       *identitySrv
-	admin          *adminSrv
-	audit          *auditSrv
-	core           *coreSrv
-	courseLoose    *courseLooseSrv
-	coursePriv     *coursePrivSrv
-	courseAdmin    *courseAdminSrv
-	chat           *chatSrv
-	relax          *relaxSrv
-	loose          *looseSrv
-	priv           *privSrv
-	pub            *pubSrv
-	trends         *trendsSrv
-	followship     *followshipSrv
-	site           *siteSrv
+func publicGroup(name string, routes []route) routeGroup {
+	return routeGroup{name: name, routes: routes}
 }
 
-// routeGroups is the single route table for the /v1 API. Course groups carry a
-// feature gate because their routes are only served when courses are enabled.
-func (s *webServants) routeGroups() []routeGroup {
-	return []routeGroup{
-		{name: "communityLoose", policy: true, chain: s.communityLoose.Chain, routes: communityLooseRoutes(s.communityLoose)},
-		{name: "communityPriv", policy: true, chain: s.communityPriv.Chain, routes: communityPrivRoutes(s.communityPriv)},
-		{name: "columnsLoose", policy: true, chain: s.columnsLoose.Chain, routes: columnsLooseRoutes(s.columnsLoose)},
-		{name: "columnsPriv", policy: true, chain: s.columnsPriv.Chain, routes: columnsPrivRoutes(s.columnsPriv)},
-		{name: "identity", chain: s.identity.Chain, routes: identityRoutes(s.identity)},
-		{name: "admin", policy: true, chain: s.admin.Chain, routes: adminRoutes(s.admin)},
-		{name: "audit", policy: true, chain: s.audit.Chain, routes: auditRoutes(s.audit)},
-		{name: "core", policy: true, chain: s.core.Chain, routes: coreRoutes(s.core)},
-		{name: "courseLoose", policy: true, chain: s.courseLoose.Chain, enabled: conf.CoursesEnabled, routes: courseLooseRoutes(s.courseLoose)},
-		{name: "coursePriv", policy: true, chain: s.coursePriv.Chain, enabled: conf.CoursesEnabled, routes: coursePrivRoutes(s.coursePriv)},
-		{name: "courseAdmin", policy: true, chain: s.courseAdmin.Chain, enabled: conf.CoursesEnabled, routes: courseAdminRoutes(s.courseAdmin)},
-		{name: "chat", policy: true, chain: s.chat.Chain, routes: chatRoutes(s.chat)},
-		{name: "relax", policy: true, chain: s.relax.Chain, routes: relaxRoutes(s.relax)},
-		{name: "loose", policy: true, chain: s.loose.Chain, routes: looseRoutes(s.loose)},
-		{name: "priv", policy: true, chain: s.priv.Chain, routes: privRoutes(s.priv)},
-		{name: "pub", chain: nil, routes: pubRoutes(s.pub)},
-		{name: "trends", policy: true, chain: s.trends.Chain, routes: trendsRoutes(s.trends)},
-		{name: "followship", policy: true, chain: s.followship.Chain, routes: followshipRoutes(s.followship)},
-		{name: "site", chain: nil, routes: siteRoutes(s.site)},
+// middlewareGroup adds non-authorizing middleware to its routes. Use
+// protectedGroup for routes that must be covered by the authorization policy.
+func middlewareGroup(name string, middleware func() gin.HandlersChain, routes []route) routeGroup {
+	return routeGroup{name: name, middleware: middleware, routes: routes}
+}
+
+// protectedGroup is the only group constructor that installs chain.Authorize;
+// the constructor and its route-policy coverage requirement are one fact.
+func protectedGroup(name string, middleware func() gin.HandlersChain, routes []route, after ...gin.HandlerFunc) routeGroup {
+	return routeGroup{
+		name: name,
+		middleware: func() gin.HandlersChain {
+			var handlers gin.HandlersChain
+			if middleware != nil {
+				handlers = append(handlers, middleware()...)
+			}
+			handlers = append(handlers, chain.Authorize())
+			return append(handlers, after...)
+		},
+		routes:    routes,
+		protected: true,
 	}
 }
 
-// registerRoutes registers all enabled route groups on e.
-func (s *webServants) registerRoutes(e *gin.Engine) {
-	for _, group := range s.routeGroups() {
-		if group.enabled != nil && !group.enabled() {
-			continue
-		}
-		registerRouteGroup(e, group)
+func enabledWhen(group routeGroup, enabled func() bool) routeGroup {
+	group.enabled = enabled
+	return group
+}
+
+// webRouteDeps are the services needed to build the complete web route table.
+type webRouteDeps struct {
+	ds            *base.DaoServant
+	oss           core.ObjectStorageService
+	ac            core.AppCache
+	wc            core.WebCache
+	settings      *sitesetting.Service
+	security      *accountSecurity
+	securityData  core.SecurityService
+	recoveryCache core.RedisCache
+	github        *accountOAuth
+	codeberg      *accountOAuth
+	irc           *ircLogin
+	ops           *opsTools
+	messageStore  messageStreamStore
+}
+
+// newWebRouteGroups is the single route table for the web service. Course
+// groups and direct handlers carry feature gates where routes are optional.
+func newWebRouteGroups(d webRouteDeps) []routeGroup {
+	communityLoose := &communityLooseSrv{DaoServant: d.ds}
+	communityPriv := &communityPrivSrv{DaoServant: d.ds, oss: d.oss}
+	columnsLoose := &columnsLooseSrv{DaoServant: d.ds, oss: d.oss}
+	columnsPriv := &columnsPrivSrv{DaoServant: d.ds, oss: d.oss}
+	identity := &identitySrv{DaoServant: d.ds}
+	admin := newAdminSrv(d.ds, d.wc, d.settings)
+	audit := newAuditSrv(d.ds, d.oss)
+	coreSrv := newCoreSrv(d.ds, d.oss, d.wc, d.security)
+	courseLoose := newCourseLooseSrv(d.ds, d.oss)
+	coursePriv := newCoursePrivSrv(d.ds, d.oss)
+	courseAdmin := newCourseAdminSrv(d.ds, d.oss)
+	chat := newChatSrv(d.ds, d.ac)
+	relax := newRelaxSrv(d.ds, d.wc)
+	loose := newLooseSrv(d.ds, d.ac)
+	priv := newPrivSrv(d.ds, d.oss)
+	pub := newPubSrv(d.ds, d.security)
+	trends := newTrendsSrv(d.ds)
+	followship := newFollowshipSrv(d.ds)
+	site := newSiteSrv(d.settings, d.security, d.github, d.codeberg, d.irc)
+
+	groups := []routeGroup{
+		protectedGroup("communityLoose", communityLoose.Chain, communityLooseRoutes(communityLoose)),
+		protectedGroup("communityPriv", communityPriv.Chain, communityPrivRoutes(communityPriv)),
+		protectedGroup("columnsLoose", columnsLoose.Chain, columnsLooseRoutes(columnsLoose)),
+		protectedGroup("columnsPriv", columnsPriv.Chain, columnsPrivRoutes(columnsPriv)),
+		middlewareGroup("identity", identity.Chain, identityRoutes(identity)),
+		protectedGroup("admin", admin.Chain, adminRoutes(admin)),
+		protectedGroup("audit", audit.Chain, auditRoutes(audit)),
+		protectedGroup("core", coreSrv.Chain, coreRoutes(coreSrv)),
+		enabledWhen(protectedGroup("courseLoose", courseLoose.Chain, courseLooseRoutes(courseLoose)), conf.CoursesEnabled),
+		enabledWhen(protectedGroup("coursePriv", coursePriv.Chain, coursePrivRoutes(coursePriv)), conf.CoursesEnabled),
+		enabledWhen(protectedGroup("courseAdmin", courseAdmin.Chain, courseAdminRoutes(courseAdmin)), conf.CoursesEnabled),
+		protectedGroup("chat", chat.Chain, chatRoutes(chat)),
+		protectedGroup("relax", relax.Chain, relaxRoutes(relax)),
+		protectedGroup("loose", loose.Chain, looseRoutes(loose)),
+		protectedGroup("priv", priv.Chain, privRoutes(priv), chain.UploadBodyLimit()),
+		publicGroup("pub", pubRoutes(pub)),
+		protectedGroup("trends", trends.Chain, trendsRoutes(trends)),
+		protectedGroup("followship", followship.Chain, followshipRoutes(followship)),
+		publicGroup("site", siteRoutes(site)),
 	}
+	groups = append(groups, writeCaptchaRouteGroups()...)
+	groups = append(groups, courseUploadRouteGroups()...)
+	groups = append(groups, accountSecurityRouteGroups(d.security, d.securityData, d.recoveryCache)...)
+	groups = append(groups, accountOAuthRouteGroups(d.github)...)
+	groups = append(groups, accountOAuthRouteGroups(d.codeberg)...)
+	groups = append(groups, ircLoginRouteGroups(d.irc)...)
+	groups = append(groups, opsToolsRouteGroups(d.ops)...)
+	groups = append(groups, messageStreamRouteGroups(d.messageStore)...)
+	groups = append(groups, publicMediaRouteGroups(d.oss)...)
+	return groups
 }
 
 func registerRouteGroup(e *gin.Engine, group routeGroup) {
 	var middlewares gin.HandlersChain
-	if group.chain != nil {
-		middlewares = group.chain()
+	if group.middleware != nil {
+		middlewares = group.middleware()
 	}
 	for _, r := range group.routes {
 		handlers := make(gin.HandlersChain, 0, len(middlewares)+len(r.chain)+1)
@@ -114,6 +165,22 @@ func registerRouteGroup(e *gin.Engine, group routeGroup) {
 func withChain(r route, chain ...gin.HandlerFunc) route {
 	r.chain = append(gin.HandlersChain{}, chain...)
 	return r
+}
+
+func rawRoute(method, path string, handler gin.HandlerFunc) route {
+	return route{method: method, path: path, handler: handler}
+}
+
+func rawGet(path string, handler gin.HandlerFunc) route {
+	return rawRoute(http.MethodGet, path, handler)
+}
+
+func rawPost(path string, handler gin.HandlerFunc) route {
+	return rawRoute(http.MethodPost, path, handler)
+}
+
+func rawPut(path string, handler gin.HandlerFunc) route {
+	return rawRoute(http.MethodPut, path, handler)
 }
 
 func get[Req, Resp any](s servant, path string, fn func(*Req) (*Resp, error)) route {
@@ -141,6 +208,18 @@ func deleteErr[Req any](s servant, path string, fn func(*Req) error) route {
 }
 
 func handle[Req, Resp any](s servant, fn func(*Req) (*Resp, error)) gin.HandlerFunc {
+	return handleRequest(s, func(req *Req) (any, error) {
+		return fn(req)
+	})
+}
+
+func handleErr[Req any](s servant, fn func(*Req) error) gin.HandlerFunc {
+	return handleRequest(s, func(req *Req) (any, error) {
+		return nil, fn(req)
+	})
+}
+
+func handleRequest[Req any](s servant, fn func(*Req) (any, error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if requestCanceled(c) {
 			return
@@ -152,20 +231,6 @@ func handle[Req, Resp any](s servant, fn func(*Req) (*Resp, error)) gin.HandlerF
 		}
 		resp, err := fn(req)
 		renderResponse(c, s, resp, err)
-	}
-}
-
-func handleErr[Req any](s servant, fn func(*Req) error) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if requestCanceled(c) {
-			return
-		}
-		req := new(Req)
-		if err := bindRequest(c, s, req); err != nil {
-			s.Render(c, nil, err)
-			return
-		}
-		s.Render(c, nil, fn(req))
 	}
 }
 
@@ -442,7 +507,7 @@ func privRoutes(s *privSrv) []route {
 		post(s, "/v1/project/follow", s.FollowProject),
 		post(s, "/v1/project/update", s.UpdateProject),
 		post(s, "/v1/project", s.CreateProject),
-		withChain(post(s, "/v1/post", s.CreateTweet), newPrivChain().ChainCreateTweet()...),
+		withChain(post(s, "/v1/post", s.CreateTweet), createTweetRouteChain()...),
 		get(s, "/v1/attachment", s.DownloadAttachment),
 		post(s, "/v1/image-host", s.UploadImageHost),
 		post(s, "/v1/attachment", s.UploadAttachment),
@@ -461,7 +526,7 @@ func pubRoutes(s *pubSrv) []route {
 
 func relaxRoutes(s *relaxSrv) []route {
 	return []route{
-		withChain(get(s, "/v1/user/msgcount/unread", s.GetUnreadMsgCount), newRelaxChain().ChainGetUnreadMsgCount()...),
+		withChain(get(s, "/v1/user/msgcount/unread", s.GetUnreadMsgCount), unreadMsgCountRouteChain()...),
 	}
 }
 

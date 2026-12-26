@@ -97,7 +97,7 @@ func TestAuthCaptchaRunsBeforeAccountAccess(t *testing.T) {
 					srv.captcha = fixture
 
 					r := gin.New()
-					registerRouteGroup(r, routeGroup{name: "pub", routes: pubRoutes(srv)})
+					registerRouteGroup(r, publicGroup("pub", pubRoutes(srv)))
 					// For allowed registration, deliberately stop at normal password
 					// validation after the account lookup; no storage is required.
 					body := `{"username":"testuser","password":"short","captcha_verify_param":"` + tc.proof + `"}`

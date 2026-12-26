@@ -63,18 +63,15 @@ type privSrv struct {
 	captcha captchaVerifier
 }
 
-type privChain struct {
-}
-
-func (s *privChain) ChainCreateTweet() (res gin.HandlersChain) {
+func createTweetRouteChain() gin.HandlersChain {
 	if cfg.If("UseAuditHook") {
-		res = gin.HandlersChain{chain.AuditHook()}
+		return gin.HandlersChain{chain.AuditHook()}
 	}
-	return
+	return nil
 }
 
 func (s *privSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize(), chain.UploadBodyLimit()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *privSrv) ThumbsDownTweetReply(req *web.TweetReplyThumbsReq) error {
@@ -1367,8 +1364,4 @@ func newPrivSrv(s *base.DaoServant, oss core.ObjectStorageService) *privSrv {
 		oss:        oss,
 		captcha:    gate,
 	}
-}
-
-func newPrivChain() *privChain {
-	return &privChain{}
 }

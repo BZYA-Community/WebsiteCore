@@ -38,7 +38,7 @@ type coreSrv struct {
 }
 
 func (s *coreSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{chain.JWT()}
 }
 
 func (s *coreSrv) SyncSearchIndex(req *web.SyncSearchIndexReq) error {
@@ -369,7 +369,10 @@ func (s *coreSrv) messagesFromCache(req *web.GetMessagesReq, limit int, offset i
 }
 
 func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCache, security *accountSecurity) *coreSrv {
-	cs := conf.CacheSetting
+	var messagesExpire int64
+	if cs := conf.CacheSetting; cs != nil {
+		messagesExpire = cs.MessagesExpire
+	}
 	gate, err := postcaptcha.Default()
 	if err != nil {
 		logrus.Fatalf("Invalid publishing CAPTCHA configuration: %s", err)
@@ -380,7 +383,7 @@ func newCoreSrv(s *base.DaoServant, oss core.ObjectStorageService, wc core.WebCa
 		DaoServant:     s,
 		oss:            oss,
 		wc:             wc,
-		messagesExpire: cs.MessagesExpire,
+		messagesExpire: messagesExpire,
 		prefixMessages: conf.PrefixMessages,
 	}
 }

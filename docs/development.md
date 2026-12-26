@@ -46,7 +46,7 @@ Details and troubleshooting: [deploy/local.md](deploy/local.md).
 └── web/         # Vue 3 SPA (see web/README.md)
 ```
 
-The layering rule: `servants` register handlers in `internal/servants/web/routes.go`, call `core` service interfaces, which are implemented over `dao`. Protected routes are authorized through `internal/servants/chain/permissions.go`; the route coverage test keeps the table and policy map in sync.
+The layering rule: `servants` register handlers through the centralized route table in `internal/servants/web/routes.go`, call `core` service interfaces, which are implemented over `dao`. Protected groups are built with `protectedGroup`, which installs `chain.Authorize` and requires an entry in `internal/servants/chain/permissions.go`; the route coverage test keeps every registered route and the policy map in sync.
 
 ## Backend tasks
 
@@ -65,8 +65,8 @@ The compiled SPA is embedded by default; serving it is controlled by the `Fronte
 
 ### Adding or changing an API
 
-1. Add the route and handler to the centralized table in `internal/servants/web/routes.go` (handler in `internal/servants/web/`).
-2. If the route is registered behind `chain.Authorize`, add its policy to `internal/servants/chain/permissions.go`; `TestEveryProtectedRouteHasPolicy` fails when a route or policy is missing.
+1. Add the route and handler to the centralized table built by `newWebRouteGroups` in `internal/servants/web/routes.go` (handler in `internal/servants/web/`). Use `protectedGroup` for routes that need authorization, `publicGroup` for public routes, and a route-group builder in the responsible file for direct `gin.HandlerFunc` endpoints.
+2. Every group built with `protectedGroup` must have a policy in `internal/servants/chain/permissions.go`; `TestEveryProtectedRouteHasPolicy` fails when a registered route or policy is missing.
 3. If persistence changes are needed, add an up/down migration pair to `scripts/migration/postgres/` (see [deploy/database.md](deploy/database.md)). PostgreSQL is the supported database.
 4. If you touched configuration, update `internal/conf/config.yaml` (embedded) **and** `config.yaml.sample` in the same PR.
 

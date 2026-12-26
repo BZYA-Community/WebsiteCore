@@ -30,7 +30,7 @@ type adminSrv struct {
 }
 
 func (s *adminSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{func(c *gin.Context) { c.Header("Cache-Control", "private, no-store"); c.Next() }, chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{func(c *gin.Context) { c.Header("Cache-Control", "private, no-store"); c.Next() }, chain.JWT()}
 }
 
 func (s *adminSrv) ChangeUserStatus(req *web.ChangeUserStatusReq) error {

@@ -309,9 +309,20 @@ func (s *messageStream) handler(store messageStreamStore, origins []string) gin.
 var messageStreamOnce sync.Once
 var messagesStream = newMessageStream()
 
-func registerMessageStream(e *gin.Engine, store messageStreamStore) {
+func startMessageStreamListener() {
 	messageStreamOnce.Do(func() {
 		go messagesStream.listen(context.Background(), conf.PostgresSetting.Dsn())
 	})
-	e.GET("/v1/user/messages/stream", messagesStream.handler(store, conf.WebServerSetting.MessageStreamOrigins))
+}
+
+func messageStreamRouteGroups(store messageStreamStore) []routeGroup {
+	var origins []string
+	if conf.WebServerSetting != nil {
+		origins = conf.WebServerSetting.MessageStreamOrigins
+	}
+	return []routeGroup{
+		publicGroup("messageStream", []route{
+			rawGet("/v1/user/messages/stream", messagesStream.handler(store, origins)),
+		}),
+	}
 }

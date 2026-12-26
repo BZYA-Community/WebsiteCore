@@ -39,39 +39,28 @@ func routeWeb(e *gin.Engine, github func(*accountSecurity) *accountOAuth) {
 	githubAuth := github(security)
 	codebergAuth := newCodebergOAuth(security)
 	ircAuth := newIRCLogin(security)
-	servants := &webServants{
-		communityLoose: &communityLooseSrv{DaoServant: ds},
-		communityPriv:  &communityPrivSrv{DaoServant: ds, oss: _oss},
-		columnsLoose:   &columnsLooseSrv{DaoServant: ds, oss: _oss},
-		columnsPriv:    &columnsPrivSrv{DaoServant: ds, oss: _oss},
-		identity:       &identitySrv{DaoServant: ds},
-		admin:          newAdminSrv(ds, _wc, _siteSettings),
-		audit:          newAuditSrv(ds, _oss),
-		core:           newCoreSrv(ds, _oss, _wc, security),
-		courseLoose:    newCourseLooseSrv(ds, _oss),
-		coursePriv:     newCoursePrivSrv(ds, _oss),
-		courseAdmin:    newCourseAdminSrv(ds, _oss),
-		chat:           newChatSrv(ds, _ac),
-		relax:          newRelaxSrv(ds, _wc),
-		loose:          newLooseSrv(ds, _ac),
-		priv:           newPrivSrv(ds, _oss),
-		pub:            newPubSrv(ds, security),
-		trends:         newTrendsSrv(ds),
-		followship:     newFollowshipSrv(ds),
-		site:           newSiteSrv(_siteSettings, security, githubAuth, codebergAuth, ircAuth),
+	routes := newWebRouteGroups(webRouteDeps{
+		ds:            ds,
+		oss:           _oss,
+		ac:            _ac,
+		wc:            _wc,
+		settings:      _siteSettings,
+		security:      security,
+		securityData:  _ds,
+		recoveryCache: cache.NewRedisCache(),
+		github:        githubAuth,
+		codeberg:      codebergAuth,
+		irc:           ircAuth,
+		ops:           newOpsTools(conf.MustGormDB(), conf.MustRedisClient(), conf.OpsSQLSetting),
+		messageStore:  _ds,
+	})
+	for _, group := range routes {
+		if group.enabled != nil && !group.enabled() {
+			continue
+		}
+		registerRouteGroup(e, group)
 	}
-	servants.registerRoutes(e)
-	if conf.CoursesEnabled() {
-		e.PUT("/v1/course/upload/:id", putLocalCourseUpload)
-	}
-	registerMessageStream(e, _ds)
-	registerWriteCaptcha(e)
-	registerAccountSecurity(e, security, _ds)
-	registerAccountOAuth(e, githubAuth)
-	registerAccountOAuth(e, codebergAuth)
-	registerIRCLogin(e, ircAuth)
-	registerPublicMedia(e, _oss)
-	registerOpsTools(e, conf.MustGormDB(), conf.MustRedisClient(), conf.OpsSQLSetting)
+	startMessageStreamListener()
 	// shedule jobs if need
 	scheduleJobs()
 	scheduleReviewJobs()

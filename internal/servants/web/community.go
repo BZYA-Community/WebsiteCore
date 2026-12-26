@@ -34,11 +34,11 @@ func communityRequest(c *gin.Context) {
 }
 
 func (*communityLooseSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{communityRequest, chain.JwtLoose(), chain.Authorize()}
+	return gin.HandlersChain{communityRequest, chain.JwtLoose()}
 }
 
 func (*communityPrivSrv) Chain() gin.HandlersChain {
-	return gin.HandlersChain{communityRequest, chain.JWT(), chain.Authorize()}
+	return gin.HandlersChain{communityRequest, chain.JWT()}
 }
 
 func (s *communityLooseSrv) Feed(r *web.CommunityFeedReq) (*web.CommunityFeedResp, error) {
