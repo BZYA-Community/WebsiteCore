@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,242 @@ func TestColumnSubmissionLimits(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestColumnReadQueryCounts(t *testing.T) {
+	conn, db := newReviewTestDatabase(t)
+	// Author 1 owns the first 100 articles. The remaining 900 have distinct authors.
+	execReviewTestSQL(t, conn, `
+		INSERT INTO p_user (id, username) SELECT n, 'author_' || n FROM generate_series(1, 901) n;
+		UPDATE p_user SET email = 'owner@example.test', phone = '1111111111' WHERE id = 1;
+		UPDATE p_user SET is_del = 1 WHERE id = 3;
+		INSERT INTO p_user_identity_group (user_id, group_id)
+		SELECT 2, id FROM p_identity_group WHERE key = 'reviewer';
+		INSERT INTO p_column (id, user_id, kind, published_on, title, body, attachments, submission_id)
+		SELECT n, greatest(1, n - 99), 'article', 1, 'Article ' || n, 'full body', '[{"content":"file"}]', n + 10000
+		FROM generate_series(1, 1000) n;
+		INSERT INTO p_column_submission (id, column_id, user_id, title, body)
+		SELECT submission_id, id, user_id, 'Submission ' || id, 'draft' FROM p_column;
+		INSERT INTO p_column (id, user_id, kind, published_on) VALUES (2000, 1, 'collection', 1);
+		INSERT INTO p_column_entry (collection_id, article_id, position)
+		SELECT 2000, n, 1000 - n FROM generate_series(1, 1000) n;`)
+
+	var queries int
+	trace := queryTrace{Interface: db.Logger, trace: func(query string, _ int64) {
+		queries++
+		fields, from, _ := strings.Cut(query, " FROM ")
+		if strings.Contains(from, `"p_column"`) && (strings.HasSuffix(fields, "*") ||
+			strings.Contains(fields, `"body"`) || strings.Contains(fields, `"attachments"`)) {
+			t.Errorf("column summary fetched full content: %s", fields)
+		}
+	}}
+	s := &columnSrv{db: db.Session(&gorm.Session{Logger: trace})}
+	owner := &ms.User{Model: &ms.Model{ID: 1}, Status: ms.UserStatusNormal}
+	manager := &ms.User{Model: &ms.Model{ID: 2}, Status: ms.UserStatusNormal, Permissions: []string{authz.ContentManage}}
+
+	t.Run("entries", func(t *testing.T) {
+		queries = 0
+		rows, err := s.ColumnEntries(nil, 2000, false)
+		requireReviewTest(t, err)
+		t.Logf("%d entries in %d queries", len(rows), queries)
+		if len(rows) != 1000 || queries > 4 {
+			t.Fatalf("got %d entries in %d queries, want 1000 in at most 4", len(rows), queries)
+		}
+		for i, row := range rows {
+			if row.ID != int64(1000-i) || row.Body != "" || row.Attachments != nil || row.Submission != nil {
+				t.Fatalf("unexpected entry at position %d: %+v", i, row)
+			}
+			authorID := row.UserID
+			if authorID == 3 {
+				authorID = ms.GhostUserFormated.ID
+			}
+			if row.User == nil || row.User.ID != authorID {
+				t.Fatalf("unexpected author for entry %d: %+v", row.ID, row.User)
+			}
+			if authorID == 1 && !slices.Contains(row.User.Roles, "member") || authorID == 2 && !slices.Contains(row.User.Roles, "reviewer") {
+				t.Fatalf("unexpected roles for author %d: %v", authorID, row.User.Roles)
+			}
+		}
+	})
+
+	for _, tc := range []struct {
+		name       string
+		actor      *ms.User
+		query      core.ColumnQuery
+		wantTotal  int64
+		maxQueries int
+	}{
+		{"public", nil, core.ColumnQuery{Kind: ms.ColumnArticle, Limit: 100}, 1000, 4},
+		{"mine", owner, core.ColumnQuery{Kind: ms.ColumnArticle, Mine: true, Limit: 100}, 100, 5},
+		{"manage", manager, core.ColumnQuery{Kind: ms.ColumnArticle, Manage: true, Limit: 100}, 1000, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			queries = 0
+			rows, total, err := s.ListColumns(tc.actor, tc.query)
+			requireReviewTest(t, err)
+			t.Logf("%d rows in %d queries", len(rows), queries)
+			if total != tc.wantTotal || len(rows) != 100 || queries > tc.maxQueries {
+				t.Fatalf("got %d/%d rows in %d queries, want 100/%d in at most %d", len(rows), total, queries, tc.wantTotal, tc.maxQueries)
+			}
+			for i, row := range rows {
+				if row.ID != tc.wantTotal-int64(i) || row.User == nil || row.User.ID != row.UserID || row.Body != "" || row.Attachments != nil {
+					t.Fatalf("unexpected list row at %d: %+v", i, row)
+				}
+				if tc.actor == nil {
+					if row.Submission != nil {
+						t.Fatal("public list exposed a submission")
+					}
+				} else if row.Submission == nil || row.Submission.ID != row.SubmissionID || row.Submission.ColumnID != row.ID || row.Submission.Body != "draft" {
+					t.Fatalf("wrong submission for column %d: %+v", row.ID, row.Submission)
+				}
+			}
+		})
+	}
+
+	// The database does not enforce the collection size limit on direct inserts.
+	execReviewTestSQL(t, conn, `
+		INSERT INTO p_column (id, user_id, kind, published_on) VALUES (1001, 1, 'article', 1);
+		INSERT INTO p_column_entry (collection_id, article_id, position) VALUES (2000, 1001, 1000);`)
+	for _, editing := range []bool{false, true} {
+		rows, err := s.ColumnEntries(owner, 2000, editing)
+		requireReviewTest(t, err)
+		if len(rows) != 1000 || rows[999].ID != 1 {
+			t.Fatalf("editing=%v: wanted the first 1000 entries in order, got %d rows", editing, len(rows))
+		}
+	}
+}
+
+func TestColumnEntryReplacement(t *testing.T) {
+	conn, db := newReviewTestDatabase(t)
+	execReviewTestSQL(t, conn, `
+		INSERT INTO p_user (id, username, email, phone, is_operator) VALUES
+			(1, 'owner', 'owner@example.test', '1111111111', false),
+			(2, 'operator', '', '', true);
+		INSERT INTO p_column (id, user_id, kind, published_on)
+		SELECT n, 1, 'article', 1 FROM generate_series(1, 1001) n;
+		INSERT INTO p_column (id, user_id, kind, published_on)
+		SELECT n, 1, 'collection', 1 FROM generate_series(2000, 2005) n;
+		INSERT INTO p_column_entry (collection_id, article_id, position)
+		SELECT 2001, n, n - 1 FROM generate_series(1, 1000) n
+		UNION ALL SELECT 2002, n, n - 1 FROM generate_series(1, 1001) n;`)
+	s := &columnSrv{db: db}
+	owner := &ms.User{Model: &ms.Model{ID: 1}}
+	operator := &ms.User{Model: &ms.Model{ID: 2}}
+	read := func(t *testing.T, id int64, editing bool) []int64 {
+		t.Helper()
+		rows, err := s.ColumnEntries(owner, id, editing)
+		requireReviewTest(t, err)
+		ids := make([]int64, len(rows))
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+		return ids
+	}
+	stored := func(t *testing.T, id int64) []int64 {
+		t.Helper()
+		var ids []int64
+		requireReviewTest(t, db.Model(&ms.ColumnEntry{}).Where("collection_id = ?", id).
+			Order("position").Pluck("article_id", &ids).Error)
+		return ids
+	}
+
+	t.Run("reorder during takedown", func(t *testing.T) {
+		requireReviewTest(t, s.SetColumnEntries(owner, 2000, []int64{}, []int64{11, 12, 13}))
+		requireReviewTest(t, s.ColumnAction(operator, 12, "takedown"))
+		visible := read(t, 2000, true)
+		if !slices.Equal(visible, []int64{11, 13}) {
+			t.Fatalf("editing exposed hidden article: %v", visible)
+		}
+		if err := s.SetColumnEntries(owner, 2000, visible, []int64{12}); !errors.Is(err, authz.ErrDenied) {
+			t.Fatalf("explicitly setting a hidden article: %v", err)
+		}
+		requested := []int64{13, 11}
+		requireReviewTest(t, s.SetColumnEntries(owner, 2000, visible, requested))
+		if got := read(t, 2000, false); !slices.Equal(got, requested) {
+			t.Fatalf("public order during takedown: %v", got)
+		}
+		requireReviewTest(t, s.ColumnAction(operator, 12, "restore"))
+		if got := read(t, 2000, false); !slices.Equal(got, []int64{13, 12, 11}) {
+			t.Fatalf("order after restoration: %v", got)
+		}
+	})
+
+	t.Run("restore before save", func(t *testing.T) {
+		original := []int64{11, 12, 13}
+		requireReviewTest(t, s.SetColumnEntries(owner, 2003, []int64{}, original))
+		requireReviewTest(t, s.ColumnAction(operator, 12, "takedown"))
+		visible := read(t, 2003, true)
+		if !slices.Equal(visible, []int64{11, 13}) {
+			t.Fatalf("editor order during takedown: %v", visible)
+		}
+		requireReviewTest(t, s.ColumnAction(operator, 12, "restore"))
+		requested := []int64{13, 11}
+		if err := s.SetColumnEntries(owner, 2003, visible, requested); !errors.Is(err, core.ErrColumnEntriesStale) {
+			t.Fatalf("stale editor save: %v", err)
+		}
+		if got := stored(t, 2003); !slices.Equal(got, original) {
+			t.Fatalf("stale save changed the order to %v", got)
+		}
+		// A fresh editor can deliberately remove the restored article.
+		requireReviewTest(t, s.SetColumnEntries(owner, 2003, read(t, 2003, true), requested))
+		if got := stored(t, 2003); !slices.Equal(got, requested) {
+			t.Fatalf("fresh replacement: %v", got)
+		}
+	})
+
+	t.Run("concurrent reorder", func(t *testing.T) {
+		original := []int64{31, 32}
+		reordered := []int64{32, 31}
+		requireReviewTest(t, s.SetColumnEntries(owner, 2005, []int64{}, original))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2005, original, reordered))
+		if err := s.SetColumnEntries(owner, 2005, original, []int64{}); !errors.Is(err, core.ErrColumnEntriesStale) {
+			t.Fatalf("stale order: %v", err)
+		}
+		if got := stored(t, 2005); !slices.Equal(got, reordered) {
+			t.Fatalf("stale save overwrote another edit: %v", got)
+		}
+	})
+
+	t.Run("hidden membership counts towards limit", func(t *testing.T) {
+		before := stored(t, 2001)
+		requireReviewTest(t, s.ColumnAction(operator, 1, "takedown"))
+		visible := read(t, 2001, true)
+		if err := s.SetColumnEntries(owner, 2001, visible, append(visible, 1001)); !errors.Is(err, authz.ErrInvalid) {
+			t.Errorf("save exceeding the limit with a hidden article: %v", err)
+		}
+		if !slices.Equal(stored(t, 2001), before) {
+			t.Error("failed save changed the collection")
+		}
+		requireReviewTest(t, s.ColumnAction(operator, 1, "restore"))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2001, before, before))
+	})
+
+	t.Run("oversized collection", func(t *testing.T) {
+		before := stored(t, 2002)
+		visible := read(t, 2002, true)
+		if len(visible) != 1000 || len(before) != 1001 {
+			t.Fatalf("editor saw %d of %d entries", len(visible), len(before))
+		}
+		if err := s.SetColumnEntries(owner, 2002, visible, visible); !errors.Is(err, authz.ErrInvalid) {
+			t.Errorf("save with a truncated editor list: %v", err)
+		}
+		if err := s.SetColumnEntries(owner, 2002, visible, []int64{}); !errors.Is(err, authz.ErrInvalid) {
+			t.Errorf("empty replacement of oversized collection: %v", err)
+		}
+		if !slices.Equal(stored(t, 2002), before) {
+			t.Error("saving the displayed order truncated the collection")
+		}
+	})
+
+	t.Run("remove all visible articles", func(t *testing.T) {
+		requireReviewTest(t, s.SetColumnEntries(owner, 2004, []int64{}, []int64{21, 22, 23, 24}))
+		requireReviewTest(t, s.ColumnAction(operator, 22, "takedown"))
+		requireReviewTest(t, s.ColumnAction(operator, 24, "takedown"))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2004, read(t, 2004, true), []int64{}))
+		if got := stored(t, 2004); !slices.Equal(got, []int64{22, 24}) {
+			t.Fatalf("remaining memberships: %v", got)
+		}
+	})
 }
 
 func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
@@ -217,11 +454,12 @@ func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
 	must(db.Create(&dbr.UserIdentityGroup{UserID: other.ID, GroupID: exempt.ID}).Error)
 	must(dbr.LoadUserIdentities(db, other))
 	otherArticle := submit(other, 0, 0, ms.ColumnArticle, "Other author", "body")
-	if err := s.SetColumnEntries(author, collection.ID, []int64{otherArticle.ID}); !errors.Is(err, authz.ErrDenied) {
+	if err := s.SetColumnEntries(author, collection.ID, []int64{}, []int64{otherArticle.ID}); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("ordinary cross-author collection: %v", err)
 	}
-	must(s.SetColumnEntries(author, collection.ID, []int64{article.ID}))
-	must(s.SetColumnEntries(manager, curated.ID, []int64{otherArticle.ID, article.ID}))
+	must(s.SetColumnEntries(author, collection.ID, []int64{}, []int64{article.ID}))
+	curatedOrder := []int64{otherArticle.ID, article.ID}
+	must(s.SetColumnEntries(manager, curated.ID, []int64{}, curatedOrder))
 	entries, err := s.ColumnEntries(nil, curated.ID, false)
 	must(err)
 	if len(entries) != 2 || entries[0].ID != otherArticle.ID {
@@ -229,7 +467,7 @@ func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
 	}
 	// Public profile queries and collection search must never expose submissions.
 	unpublished := submit(author, 0, 0, ms.ColumnCollection, "Unpublished series", "")
-	must(s.SetColumnEntries(author, unpublished.ID, []int64{article.ID}))
+	must(s.SetColumnEntries(author, unpublished.ID, []int64{}, []int64{article.ID}))
 	_, err = s.SubmitColumn(author, collection.ID, collection.SubmissionID, ms.ColumnCollection, &ms.ColumnSubmission{Title: "Pending collection name", Summary: "Pending introduction"})
 	must(err)
 	for _, test := range []struct {
@@ -257,13 +495,13 @@ func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
 			}
 		})
 	}
-	if err := s.SetColumnEntries(author, curated.ID, nil); !errors.Is(err, authz.ErrDenied) {
+	if err := s.SetColumnEntries(author, curated.ID, curatedOrder, []int64{}); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("author removed administrator membership: %v", err)
 	}
 	// A former administrator cannot clear or delete a curated collection, even
 	// when its creator still holds ordinary publication permission.
 	must(db.Where("group_id=? AND permission=?", manageGroup.ID, authz.ContentManage).Delete(&dbr.IdentityGroupPermission{}).Error)
-	if err := s.SetColumnEntries(manager, curated.ID, nil); !errors.Is(err, authz.ErrDenied) {
+	if err := s.SetColumnEntries(manager, curated.ID, curatedOrder, []int64{}); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("former manager cleared curated collection: %v", err)
 	}
 	if err := s.ColumnAction(manager, curated.ID, "delete"); !errors.Is(err, authz.ErrDenied) {

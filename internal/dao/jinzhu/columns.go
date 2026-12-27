@@ -2,6 +2,8 @@ package jinzhu
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,6 +17,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+// The limit includes temporarily hidden memberships.
+const maxColumnEntries = 1000
 
 type columnSrv struct {
 	db    *gorm.DB
@@ -113,7 +118,6 @@ func (s *columnSrv) ListColumns(actor *ms.User, q core.ColumnQuery) ([]*ms.Colum
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	rows := []*ms.Column{}
 	order := "published_on DESC, id DESC"
 	if q.Mine || q.Manage {
 		order = "id DESC"
@@ -121,25 +125,72 @@ func (s *columnSrv) ListColumns(actor *ms.User, q core.ColumnQuery) ([]*ms.Colum
 	if q.Returned {
 		order = "admin_deleted_on DESC, id DESC"
 	}
-	if err := db.Order(order).Offset(q.Offset).Limit(q.Limit).Find(&rows).Error; err != nil {
+	rows, err := s.columnSummaries(db.Order(order).Offset(q.Offset).Limit(q.Limit))
+	if err != nil {
 		return nil, 0, err
 	}
-	for _, row := range rows {
-		row.User = columnUser(s.db, row.UserID)
-		if q.Mine || q.Manage {
-			var submission ms.ColumnSubmission
-			if row.SubmissionID > 0 && s.db.First(&submission, row.SubmissionID).Error == nil {
-				row.Submission = &submission
-				if q.Returned {
-					row.Title, row.Summary = submission.Title, submission.Summary
-				}
-			}
+	if q.Mine || q.Manage {
+		if err := s.loadColumnSubmissions(rows, q.Returned); err != nil {
+			return nil, 0, err
 		}
-		row.Body, row.Attachments = "", nil
-		// 对象键在读取时展开 (#227); 列表页只带封面, 附件已清空
-		dbr.FormatColumn(row)
 	}
 	return rows, total, nil
+}
+
+func (s *columnSrv) columnSummaries(query *gorm.DB) ([]*ms.Column, error) {
+	rows := []*ms.Column{}
+	if err := query.Omit("body", "attachments").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return rows, nil
+	}
+	authors := make(map[int64]*ms.UserFormated)
+	for _, row := range rows {
+		authors[row.UserID] = ms.GhostUserFormated
+	}
+	// Contact and OAuth fields determine automatic identity group membership.
+	accounts := s.db.Select("id", "username", "nickname", "avatar", "github_avatar_id",
+		"status", "is_del", "is_operator", "email", "phone", "oauth_signup")
+	users, err := getUsersByIDs(accounts, slices.Collect(maps.Keys(authors)))
+	if err != nil {
+		return nil, err
+	}
+	for _, user := range users {
+		authors[user.ID] = user.Format()
+	}
+	for _, row := range rows {
+		row.User = authors[row.UserID]
+		dbr.FormatColumn(row)
+	}
+	return rows, nil
+}
+
+func (s *columnSrv) loadColumnSubmissions(rows []*ms.Column, returned bool) error {
+	bySubmission := make(map[int64]*ms.Column, len(rows))
+	for _, row := range rows {
+		if row.SubmissionID > 0 {
+			bySubmission[row.SubmissionID] = row
+		}
+	}
+	if len(bySubmission) == 0 {
+		return nil
+	}
+	var submissions []*ms.ColumnSubmission
+	if err := s.db.Where("id IN ?", slices.Collect(maps.Keys(bySubmission))).Find(&submissions).Error; err != nil {
+		return err
+	}
+	for _, submission := range submissions {
+		row := bySubmission[submission.ID]
+		if row.ID != submission.ColumnID {
+			continue
+		}
+		row.Submission = dbr.FormatColumnSubmission(submission)
+		if returned {
+			row.Title, row.Summary = submission.Title, submission.Summary
+		}
+	}
+	return nil
 }
 
 func columnKeyword(db *gorm.DB, keyword, kind string) *gorm.DB {
@@ -460,8 +511,16 @@ func cancelColumnCommentsTx(tx *gorm.DB, id int64) error {
 	return cancelTargetReviewsTx(tx, ms.ReviewColumnComment, ids)
 }
 
+func orderedColumnEntries(db *gorm.DB, id int64) *gorm.DB {
+	return db.Model(&ms.ColumnEntry{}).Where("collection_id = ?", id).Order("position, article_id")
+}
+
+func publicArticles(db *gorm.DB) *gorm.DB {
+	return publicColumns(db.Model(&ms.Column{})).Where("kind = ?", ms.ColumnArticle)
+}
+
 func (s *columnSrv) ColumnEntries(actor *ms.User, id int64, editing bool) ([]*ms.Column, error) {
-	collection, err := loadColumn(s.db, id)
+	collection, err := loadColumn(s.db.Select("id", "user_id", "kind", "published_on", "blocked", "is_del"), id)
 	if err != nil {
 		return nil, err
 	}
@@ -475,26 +534,15 @@ func (s *columnSrv) ColumnEntries(actor *ms.User, id int64, editing bool) ([]*ms
 	} else if !columnPublic(collection) {
 		return nil, gorm.ErrRecordNotFound
 	}
-	var entries []ms.ColumnEntry
-	if err := s.db.Where("collection_id=?", id).Order("position ASC").Find(&entries).Error; err != nil {
-		return nil, err
-	}
-	rows := []*ms.Column{}
-	for _, entry := range entries {
-		row, err := loadColumn(s.db, entry.ArticleID)
-		if err != nil || !columnPublic(row) {
-			continue
-		}
-		row.Body, row.Attachments = "", nil
-		row.User = columnUser(s.db, row.UserID)
-		dbr.FormatColumn(row)
-		rows = append(rows, row)
-	}
-	return rows, nil
+	// Bound the membership scan before looking up articles, even for oversized collections.
+	entries := orderedColumnEntries(s.db, id).Select("article_id", "position").Limit(maxColumnEntries)
+	return s.columnSummaries(publicArticles(s.db).
+		Joins("JOIN (?) AS entry ON entry.article_id = id", entries).
+		Order("entry.position, entry.article_id"))
 }
 
-func (s *columnSrv) SetColumnEntries(actor *ms.User, id int64, articles []int64) error {
-	if len(articles) > 1000 {
+func (s *columnSrv) SetColumnEntries(actor *ms.User, id int64, expected, articles []int64) error {
+	if expected == nil || len(expected) > maxColumnEntries || len(articles) > maxColumnEntries {
 		return authz.ErrInvalid
 	}
 	return columnTransaction(s.db, func(tx *gorm.DB) error {
@@ -510,31 +558,50 @@ func (s *columnSrv) SetColumnEntries(actor *ms.User, id int64, articles []int64)
 		if collection.Kind != ms.ColumnCollection || collection.Blocked || (collection.Curated && !manager) || !columnManager(fresh, collection) || (!manager && !fresh.HasPermission(authz.ColumnPublish)) {
 			return authz.ErrDenied
 		}
-		var old []ms.ColumnEntry
-		if err := tx.Where("collection_id=?", id).Find(&old).Error; err != nil {
+		// The editor can only see the first maxColumnEntries memberships. Never
+		// replace an oversized collection from that partial view.
+		var old []int64
+		if err := orderedColumnEntries(tx, id).Limit(maxColumnEntries+1).Pluck("article_id", &old).Error; err != nil {
 			return err
 		}
-		previous := map[int64]bool{}
-		for _, e := range old {
-			previous[e.ArticleID] = true
+		if len(old) > maxColumnEntries {
+			return authz.ErrInvalid
+		}
+
+		// Resolve both sets under the same policy lock as takedown and restore.
+		authors, err := publicArticleAuthors(tx, slices.Concat(old, articles))
+		if err != nil {
+			return err
+		}
+		// A restored article was absent from the editor. Its omission from the
+		// requested order is only a removal if the editor saw the same list.
+		previous := make(map[int64]bool, len(old))
+		visible := make([]int64, 0, len(old))
+		for _, articleID := range old {
+			previous[articleID] = true
+			if _, public := authors[articleID]; public {
+				visible = append(visible, articleID)
+			}
+		}
+		if !slices.Equal(visible, expected) {
+			return core.ErrColumnEntriesStale
+		}
+		rows := mergeColumnEntries(id, old, articles, authors)
+		if len(rows) > maxColumnEntries {
+			return authz.ErrInvalid
 		}
 		seen := map[int64]bool{}
-		rows := []ms.ColumnEntry{}
-		for i, articleID := range articles {
-			if seen[articleID] {
+		for _, articleID := range articles {
+			if articleID <= 0 || seen[articleID] {
 				return authz.ErrInvalid
 			}
 			seen[articleID] = true
-			article, err := loadColumn(tx, articleID)
-			if err != nil {
-				return err
-			}
-			if article.Kind != ms.ColumnArticle || !columnPublic(article) || (!collection.Curated && article.UserID != collection.UserID) || (!manager && collection.Curated) {
+			authorID, public := authors[articleID]
+			if !public || (!collection.Curated && authorID != collection.UserID) {
 				return authz.ErrDenied
 			}
-			rows = append(rows, ms.ColumnEntry{CollectionID: id, ArticleID: articleID, Position: i})
-			if article.UserID != fresh.ID && !previous[articleID] {
-				if err := columnMessage(tx, fresh.ID, article.UserID, collection.ID, 0, "你的专栏文章已被收录到合集："+collection.Title); err != nil {
+			if authorID != fresh.ID && !previous[articleID] {
+				if err := columnMessage(tx, fresh.ID, authorID, collection.ID, 0, "你的专栏文章已被收录到合集："+collection.Title); err != nil {
 					return err
 				}
 			}
@@ -547,6 +614,39 @@ func (s *columnSrv) SetColumnEntries(actor *ms.User, id int64, articles []int64)
 		}
 		return nil
 	})
+}
+
+func publicArticleAuthors(db *gorm.DB, ids []int64) (map[int64]int64, error) {
+	var articles []struct{ ID, UserID int64 }
+	if err := publicArticles(db).Select("id", "user_id").Where("id IN ?", ids).Find(&articles).Error; err != nil {
+		return nil, err
+	}
+	authors := make(map[int64]int64, len(articles))
+	for _, article := range articles {
+		authors[article.ID] = article.UserID
+	}
+	return authors, nil
+}
+
+// Replace only the visible slots. A hidden article keeps its place until
+// restoration, moving up only if the new list has too few articles before it.
+func mergeColumnEntries(id int64, old, requested []int64, visibleAuthors map[int64]int64) []ms.ColumnEntry {
+	rows := make([]ms.ColumnEntry, 0, len(requested))
+	add := func(articleID int64) {
+		rows = append(rows, ms.ColumnEntry{CollectionID: id, ArticleID: articleID, Position: len(rows)})
+	}
+	for _, articleID := range old {
+		if _, visible := visibleAuthors[articleID]; !visible {
+			add(articleID)
+		} else if len(requested) > 0 {
+			add(requested[0])
+			requested = requested[1:]
+		}
+	}
+	for _, articleID := range requested {
+		add(articleID)
+	}
+	return rows
 }
 
 func columnMessage(tx *gorm.DB, sender, receiver, columnID, commentID int64, brief string) error {

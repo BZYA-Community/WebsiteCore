@@ -66,9 +66,10 @@ type ColumnActionReq struct {
 	Reason   string `json:"reason"`
 }
 type ColumnEntriesReq struct {
-	BaseInfo `json:"-" binding:"-"`
-	ID       int64   `json:"id" binding:"required"`
-	Articles []int64 `json:"articles"`
+	BaseInfo         `json:"-" binding:"-"`
+	ID               int64   `json:"id" binding:"required"`
+	ExpectedArticles []int64 `json:"expected_articles" binding:"required"`
+	Articles         []int64 `json:"articles" binding:"required"`
 }
 type ColumnCommentReq struct {
 	BaseInfo `json:"-" binding:"-"`

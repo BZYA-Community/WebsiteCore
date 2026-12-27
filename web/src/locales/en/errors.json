@@ -111,6 +111,7 @@
     "E30027": "The Codeberg repository does not exist or is not public",
     "E30028": "The Codeberg repository could not be verified. Try again later.",
     "E30029": "Remove unsupported text formatting characters and try again.",
+    "E30030": "The articles in this collection changed. Reload the list before editing again.",
     "E40001": "Failed to get comment list",
     "E40002": "Failed to publish comment",
     "E40003": "Failed to get comment details",

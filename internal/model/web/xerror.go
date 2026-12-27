@@ -65,6 +65,7 @@ var (
 	ErrCodebergRepositoryNotPublic = xerror.NewError(30027, "Codeberg 仓库不存在或未公开")
 	ErrCodebergLookupUnavailable   = xerror.NewError(30028, "暂时无法验证 Codeberg 仓库，请稍后重试")
 	ErrUnsupportedTextFormatting   = xerror.NewError(30029, "内容包含不支持的文字格式控制字符")
+	ErrColumnEntriesStale          = xerror.NewError(30030, "合集篇目已变更，请重新加载后再编辑。")
 
 	// 课程模块 700xx
 	ErrGetCourseGroupsFailed        = xerror.NewError(70001, "获取课程分组失败")

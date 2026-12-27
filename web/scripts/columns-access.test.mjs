@@ -89,4 +89,38 @@ const own = { id: 11, kind: 'article', user_id: 8 };
 assert.equal(list.canEdit(own), true);
 assert.equal(list.canOpenSubmission({ ...own, blocked: true }), true);
 assert.equal(list.canEdit({ ...own, blocked: true }), false);
-console.log('Column submission access: article/collection states, rendered owner button, read-only latest submission, and manager scope passed');
+
+// A restore between load and save must leave the user's order visible until reload.
+let visible = [11, 13];
+const saves = [];
+const { state: editor } = loadComponent('../src/components/columns/collection-entries.vue',
+  'load,move,save,entries,stale,allowed', {
+    defineProps: () => ({ id: 15 }),
+    getColumn: async () => ({ item: { id: 15, user_id: 8 } }),
+    columnEntries: async () => ({ items: visible.map(id => ({ id })) }),
+    listColumns: async () => ({ items: [], total: 0 }),
+    setColumnEntries: async data => {
+      saves.push(structuredClone(data));
+      if (saves.length === 1) throw { code: 30030 };
+    },
+    window: { $message: { success() {} } },
+  });
+await editor.load();
+editor.move(0, 1);
+visible = [11, 12, 13];
+await editor.save();
+assert.deepEqual(saves[0], { id: 15, expected_articles: [11, 13], articles: [13, 11] });
+assert.equal(editor.stale.value, true);
+assert.deepEqual(editor.entries.value.map(item => item.id), [13, 11]);
+assert.equal(editor.allowed.value, false);
+await editor.save();
+assert.equal(saves.length, 1);
+await editor.load();
+assert.equal(editor.stale.value, false);
+editor.move(0, 1);
+await editor.save();
+assert.deepEqual(saves[1], { id: 15, expected_articles: [11, 12, 13], articles: [12, 11, 13] });
+editor.entries.value.splice(1, 1);
+await editor.save();
+assert.deepEqual(saves[2], { id: 15, expected_articles: [12, 11, 13], articles: [12, 13] });
+console.log('Column submission access and stale collection edits passed');

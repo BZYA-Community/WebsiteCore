@@ -73,6 +73,7 @@
   "moveUp": "Move up",
   "moveDown": "Move down",
   "saveOrder": "Save articles and order",
+  "reloadEntries": "Discard edits and reload",
   "add": "Add",
   "review": "Article and collection review",
   "reviewSubmission": "Submitted version",

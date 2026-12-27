@@ -131,7 +131,7 @@ func HttpStatusCode(e error) (statusCode int, code int) {
 		statusCode = http.StatusBadRequest
 	case 20021, 30021, 23304, 23314:
 		statusCode = http.StatusNotFound
-	case 23303, 23305, 23313, 23315, 50008, 50010:
+	case 23303, 23305, 23313, 23315, 30030, 50008, 50010:
 		statusCode = http.StatusConflict
 	case 70003, 70004, 70005, 70006, 70010:
 		// 课程模块客户端输入问题(不存在/讲师无效/分组非空/视频无效) HTTP映射400

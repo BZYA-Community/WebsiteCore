@@ -43,13 +43,13 @@ async function main() {
     }
     for (let i = 1; i <= 21; i++) {
       const item = await submit(operator, 'collection', `合集名称 ${String(i).padStart(2, '0')} · ${stamp}`, intro);
-      await api('POST', '/v1/column/entries', operator, { id: item.id, articles: [articles[0].id] });
+      await api('POST', '/v1/column/entries', operator, { id: item.id, expected_articles: [], articles: [articles[0].id] });
       collections.push(item);
     }
     await submit(operator, 'collection', `Empty collection ${stamp}`, intro);
     const ownerCollectionTitle = `作者公开合集 ${stamp}`;
     const ownerCollection = await submit(author, 'collection', ownerCollectionTitle, `OriginalIntroduction${stamp}`);
-    await api('POST', '/v1/column/entries', author, { id: ownerCollection.id, articles: [fixture.article] });
+    await api('POST', '/v1/column/entries', author, { id: ownerCollection.id, expected_articles: [], articles: [fixture.article] });
     const queue = await api('GET', '/v1/admin/audit/columns?page_size=100', operator);
     const task = queue.items.find(item => item.submission?.id === ownerCollection.submission_id).task;
     await api('POST', '/v1/admin/audit/column', operator, { task_id: task.id, target_id: task.target_id, kind: task.kind, revision: task.revision, action: 'approve' });

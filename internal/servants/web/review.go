@@ -25,6 +25,8 @@ func reviewError(err error) error {
 		return errAIModerationForbidden
 	case errors.Is(err, core.ErrReviewStale):
 		return xerror.InvalidParams.WithDetails("审核任务已变化，请刷新后重试")
+	case errors.Is(err, core.ErrColumnEntriesStale):
+		return web.ErrColumnEntriesStale
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		return web.ErrNoPermission
 	default:

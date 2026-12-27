@@ -1,6 +1,12 @@
 package core
 
-import "github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+import (
+	"errors"
+
+	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+)
+
+var ErrColumnEntriesStale = errors.New("collection entries changed")
 
 type ColumnQuery struct {
 	AuthorID               int64
@@ -28,7 +34,7 @@ type ColumnService interface {
 	ColumnAction(actor *ms.User, id int64, action string) error
 	DeleteColumn(actor *ms.User, id int64, reason string) error
 	ColumnEntries(actor *ms.User, id int64, editing bool) ([]*ms.Column, error)
-	SetColumnEntries(actor *ms.User, id int64, articles []int64) error
+	SetColumnEntries(actor *ms.User, id int64, expected, articles []int64) error
 	ColumnComments(actor *ms.User, id int64, style string, offset, limit int) ([]*ms.ColumnComment, int64, error)
 	CreateColumnComment(actor *ms.User, comment *ms.ColumnComment) (*ms.ColumnComment, error)
 	ColumnCommentAction(actor *ms.User, id int64, action string) error
