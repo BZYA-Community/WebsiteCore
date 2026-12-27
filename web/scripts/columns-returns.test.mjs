@@ -40,7 +40,8 @@ async function main() {
     await api('POST', '/v1/column/action', operator, { id: original.id, action: 'invite' });
     await api('POST', '/v1/column/comment', operator, { column_id: original.id, contents: [{ type: 2, content: 'Original discussion', sort: 1 }] });
     const entries = await api('GET', `/v1/column/entries?id=${fixture.collection}`, '');
-    await api('POST', '/v1/column/entries', operator, { id: fixture.collection, articles: [...entries.items.map(item => item.id), original.id] });
+    const expected = entries.items.map(item => item.id);
+    await api('POST', '/v1/column/entries', operator, { id: fixture.collection, expected_articles: expected, articles: [...expected, original.id] });
     const upload = await (await context.request.post(fixture.base + '/v1/attachment', {
       headers: { Authorization: `Bearer ${author}` }, multipart: { type: 'attachment', file: { name: 'returned-notes.md', mimeType: 'text/plain', buffer: Buffer.from('Verified returned attachment') } },
     })).json();

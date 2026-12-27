@@ -188,7 +188,7 @@ func (s *columnsPrivSrv) ColumnAction(r *web.ColumnActionReq) error {
 }
 
 func (s *columnsPrivSrv) SetColumnEntries(r *web.ColumnEntriesReq) error {
-	return reviewError(s.Ds.SetColumnEntries(r.User, r.ID, r.Articles))
+	return reviewError(s.Ds.SetColumnEntries(r.User, r.ID, r.ExpectedArticles, r.Articles))
 }
 
 func (s *columnsPrivSrv) CreateColumnComment(r *web.ColumnCommentReq) (*web.ColumnCommentResp, error) {

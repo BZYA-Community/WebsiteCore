@@ -119,14 +119,15 @@ export const columnEntries = (
     url: '/v1/column/entries',
     params: { id, editing },
   });
-export const setColumnEntries = (
-  id: number,
-  articles: number[],
-): Promise<unknown> =>
+export const setColumnEntries = (data: {
+  id: number;
+  expected_articles: number[];
+  articles: number[];
+}): Promise<unknown> =>
   request({
     method: 'post',
     url: '/v1/column/entries',
-    data: { id, articles },
+    data,
   });
 export const createColumnComment = (data: {
   column_id: number;

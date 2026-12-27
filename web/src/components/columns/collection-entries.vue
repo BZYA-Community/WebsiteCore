@@ -4,11 +4,15 @@
     <template v-else-if="collection">
       <h2>{{ t('columns.organize') }} · {{ collection.title || collection.submission?.title }}</h2>
       <p>{{ t('columns.orderHint') }}</p>
+      <n-alert v-if="stale" type="warning">
+        {{ t('errors.codes.E30030') }}
+        <n-button :disabled="loading" @click="load">{{ t('columns.reloadEntries') }}</n-button>
+      </n-alert>
       <ol class="ordered-entries"><li v-for="(item, index) in entries" :key="item.id">
         <span>{{ item.title }}</span>
-        <n-space><n-button size="tiny" :disabled="!index || saving" @click="move(index, -1)">{{ t('columns.moveUp') }}</n-button>
-          <n-button size="tiny" :disabled="index === entries.length - 1 || saving" @click="move(index, 1)">{{ t('columns.moveDown') }}</n-button>
-          <n-button size="tiny" :disabled="saving" @click="entries.splice(index, 1)">{{ t('columns.remove') }}</n-button></n-space>
+        <n-space><n-button size="tiny" :disabled="!allowed || !index" @click="move(index, -1)">{{ t('columns.moveUp') }}</n-button>
+          <n-button size="tiny" :disabled="!allowed || index === entries.length - 1" @click="move(index, 1)">{{ t('columns.moveDown') }}</n-button>
+          <n-button size="tiny" :disabled="!allowed" @click="entries.splice(index, 1)">{{ t('columns.remove') }}</n-button></n-space>
       </li></ol>
       <n-button type="primary" :loading="saving" :disabled="!allowed" @click="save">{{ t('columns.saveOrder') }}</n-button>
       <n-divider />
@@ -35,8 +39,10 @@ const user = useStoreUser();
 const collection = ref<ColumnItem>(),
   entries = ref<ColumnItem[]>([]),
   candidates = ref<ColumnItem[]>([]);
+let expectedArticles: number[] = [];
 const loading = ref(true),
   error = ref(false),
+  stale = ref(false),
   saving = ref(false),
   searching = ref(false),
   keyword = ref(''),
@@ -44,6 +50,7 @@ const loading = ref(true),
   total = ref(0);
 const allowed = computed(
   () =>
+    !loading.value && !saving.value && !stale.value &&
     !collection.value?.blocked &&
     (!collection.value?.curated || user.hasPermission('content.manage')) &&
     (user.hasPermission('content.manage') ||
@@ -56,6 +63,8 @@ async function load() {
   try {
     collection.value = (await getColumn(props.id, true)).item;
     entries.value = (await columnEntries(props.id, true)).items;
+    expectedArticles = entries.value.map((item) => item.id);
+    stale.value = false;
     await loadCandidates();
   } catch {
     error.value = true;
@@ -95,16 +104,15 @@ function move(index: number, delta: number) {
   ];
 }
 async function save() {
-  if (!allowed.value || saving.value) return;
+  if (!allowed.value) return;
   saving.value = true;
   try {
-    await setColumnEntries(
-      props.id,
-      entries.value.map((item) => item.id),
-    );
+    const articles = entries.value.map((item) => item.id);
+    await setColumnEntries({ id: props.id, expected_articles: expectedArticles, articles });
+    expectedArticles = articles;
     window.$message.success(t('columns.saved'));
-  } catch {
-    // Keep the current selection and order for retry.
+  } catch (err) {
+    if ((err as { code?: number })?.code === 30030) stale.value = true;
   } finally {
     saving.value = false;
   }

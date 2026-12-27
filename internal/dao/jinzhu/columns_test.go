@@ -155,8 +155,8 @@ func TestColumnEntryReplacement(t *testing.T) {
 			(2, 'operator', '', '', true);
 		INSERT INTO p_column (id, user_id, kind, published_on)
 		SELECT n, 1, 'article', 1 FROM generate_series(1, 1001) n;
-		INSERT INTO p_column (id, user_id, kind, published_on) VALUES
-			(2000, 1, 'collection', 1), (2001, 1, 'collection', 1), (2002, 1, 'collection', 1);
+		INSERT INTO p_column (id, user_id, kind, published_on)
+		SELECT n, 1, 'collection', 1 FROM generate_series(2000, 2005) n;
 		INSERT INTO p_column_entry (collection_id, article_id, position)
 		SELECT 2001, n, n - 1 FROM generate_series(1, 1000) n
 		UNION ALL SELECT 2002, n, n - 1 FROM generate_series(1, 1001) n;`)
@@ -182,18 +182,18 @@ func TestColumnEntryReplacement(t *testing.T) {
 	}
 
 	t.Run("reorder during takedown", func(t *testing.T) {
-		requireReviewTest(t, s.SetColumnEntries(owner, 2000, []int64{11, 12, 13}))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2000, []int64{}, []int64{11, 12, 13}))
 		requireReviewTest(t, s.ColumnAction(operator, 12, "takedown"))
 		visible := read(t, 2000, true)
 		if !slices.Equal(visible, []int64{11, 13}) {
 			t.Fatalf("editing exposed hidden article: %v", visible)
 		}
-		if err := s.SetColumnEntries(owner, 2000, []int64{12}); !errors.Is(err, authz.ErrDenied) {
+		if err := s.SetColumnEntries(owner, 2000, visible, []int64{12}); !errors.Is(err, authz.ErrDenied) {
 			t.Fatalf("explicitly setting a hidden article: %v", err)
 		}
-		slices.Reverse(visible)
-		requireReviewTest(t, s.SetColumnEntries(owner, 2000, visible))
-		if got := read(t, 2000, false); !slices.Equal(got, visible) {
+		requested := []int64{13, 11}
+		requireReviewTest(t, s.SetColumnEntries(owner, 2000, visible, requested))
+		if got := read(t, 2000, false); !slices.Equal(got, requested) {
 			t.Fatalf("public order during takedown: %v", got)
 		}
 		requireReviewTest(t, s.ColumnAction(operator, 12, "restore"))
@@ -202,18 +202,54 @@ func TestColumnEntryReplacement(t *testing.T) {
 		}
 	})
 
+	t.Run("restore before save", func(t *testing.T) {
+		original := []int64{11, 12, 13}
+		requireReviewTest(t, s.SetColumnEntries(owner, 2003, []int64{}, original))
+		requireReviewTest(t, s.ColumnAction(operator, 12, "takedown"))
+		visible := read(t, 2003, true)
+		if !slices.Equal(visible, []int64{11, 13}) {
+			t.Fatalf("editor order during takedown: %v", visible)
+		}
+		requireReviewTest(t, s.ColumnAction(operator, 12, "restore"))
+		requested := []int64{13, 11}
+		if err := s.SetColumnEntries(owner, 2003, visible, requested); !errors.Is(err, core.ErrColumnEntriesStale) {
+			t.Fatalf("stale editor save: %v", err)
+		}
+		if got := stored(t, 2003); !slices.Equal(got, original) {
+			t.Fatalf("stale save changed the order to %v", got)
+		}
+		// A fresh editor can deliberately remove the restored article.
+		requireReviewTest(t, s.SetColumnEntries(owner, 2003, read(t, 2003, true), requested))
+		if got := stored(t, 2003); !slices.Equal(got, requested) {
+			t.Fatalf("fresh replacement: %v", got)
+		}
+	})
+
+	t.Run("concurrent reorder", func(t *testing.T) {
+		original := []int64{31, 32}
+		reordered := []int64{32, 31}
+		requireReviewTest(t, s.SetColumnEntries(owner, 2005, []int64{}, original))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2005, original, reordered))
+		if err := s.SetColumnEntries(owner, 2005, original, []int64{}); !errors.Is(err, core.ErrColumnEntriesStale) {
+			t.Fatalf("stale order: %v", err)
+		}
+		if got := stored(t, 2005); !slices.Equal(got, reordered) {
+			t.Fatalf("stale save overwrote another edit: %v", got)
+		}
+	})
+
 	t.Run("hidden membership counts towards limit", func(t *testing.T) {
 		before := stored(t, 2001)
 		requireReviewTest(t, s.ColumnAction(operator, 1, "takedown"))
 		visible := read(t, 2001, true)
-		if err := s.SetColumnEntries(owner, 2001, append(visible, 1001)); !errors.Is(err, authz.ErrInvalid) {
+		if err := s.SetColumnEntries(owner, 2001, visible, append(visible, 1001)); !errors.Is(err, authz.ErrInvalid) {
 			t.Errorf("save exceeding the limit with a hidden article: %v", err)
 		}
 		if !slices.Equal(stored(t, 2001), before) {
 			t.Error("failed save changed the collection")
 		}
 		requireReviewTest(t, s.ColumnAction(operator, 1, "restore"))
-		requireReviewTest(t, s.SetColumnEntries(owner, 2001, before))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2001, before, before))
 	})
 
 	t.Run("oversized collection", func(t *testing.T) {
@@ -222,10 +258,10 @@ func TestColumnEntryReplacement(t *testing.T) {
 		if len(visible) != 1000 || len(before) != 1001 {
 			t.Fatalf("editor saw %d of %d entries", len(visible), len(before))
 		}
-		if err := s.SetColumnEntries(owner, 2002, visible); !errors.Is(err, authz.ErrInvalid) {
+		if err := s.SetColumnEntries(owner, 2002, visible, visible); !errors.Is(err, authz.ErrInvalid) {
 			t.Errorf("save with a truncated editor list: %v", err)
 		}
-		if err := s.SetColumnEntries(owner, 2002, nil); !errors.Is(err, authz.ErrInvalid) {
+		if err := s.SetColumnEntries(owner, 2002, visible, []int64{}); !errors.Is(err, authz.ErrInvalid) {
 			t.Errorf("empty replacement of oversized collection: %v", err)
 		}
 		if !slices.Equal(stored(t, 2002), before) {
@@ -234,11 +270,11 @@ func TestColumnEntryReplacement(t *testing.T) {
 	})
 
 	t.Run("remove all visible articles", func(t *testing.T) {
-		requireReviewTest(t, s.SetColumnEntries(owner, 2000, []int64{21, 22, 23, 24}))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2004, []int64{}, []int64{21, 22, 23, 24}))
 		requireReviewTest(t, s.ColumnAction(operator, 22, "takedown"))
 		requireReviewTest(t, s.ColumnAction(operator, 24, "takedown"))
-		requireReviewTest(t, s.SetColumnEntries(owner, 2000, nil))
-		if got := stored(t, 2000); !slices.Equal(got, []int64{22, 24}) {
+		requireReviewTest(t, s.SetColumnEntries(owner, 2004, read(t, 2004, true), []int64{}))
+		if got := stored(t, 2004); !slices.Equal(got, []int64{22, 24}) {
 			t.Fatalf("remaining memberships: %v", got)
 		}
 	})
@@ -418,11 +454,12 @@ func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
 	must(db.Create(&dbr.UserIdentityGroup{UserID: other.ID, GroupID: exempt.ID}).Error)
 	must(dbr.LoadUserIdentities(db, other))
 	otherArticle := submit(other, 0, 0, ms.ColumnArticle, "Other author", "body")
-	if err := s.SetColumnEntries(author, collection.ID, []int64{otherArticle.ID}); !errors.Is(err, authz.ErrDenied) {
+	if err := s.SetColumnEntries(author, collection.ID, []int64{}, []int64{otherArticle.ID}); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("ordinary cross-author collection: %v", err)
 	}
-	must(s.SetColumnEntries(author, collection.ID, []int64{article.ID}))
-	must(s.SetColumnEntries(manager, curated.ID, []int64{otherArticle.ID, article.ID}))
+	must(s.SetColumnEntries(author, collection.ID, []int64{}, []int64{article.ID}))
+	curatedOrder := []int64{otherArticle.ID, article.ID}
+	must(s.SetColumnEntries(manager, curated.ID, []int64{}, curatedOrder))
 	entries, err := s.ColumnEntries(nil, curated.ID, false)
 	must(err)
 	if len(entries) != 2 || entries[0].ID != otherArticle.ID {
@@ -430,7 +467,7 @@ func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
 	}
 	// Public profile queries and collection search must never expose submissions.
 	unpublished := submit(author, 0, 0, ms.ColumnCollection, "Unpublished series", "")
-	must(s.SetColumnEntries(author, unpublished.ID, []int64{article.ID}))
+	must(s.SetColumnEntries(author, unpublished.ID, []int64{}, []int64{article.ID}))
 	_, err = s.SubmitColumn(author, collection.ID, collection.SubmissionID, ms.ColumnCollection, &ms.ColumnSubmission{Title: "Pending collection name", Summary: "Pending introduction"})
 	must(err)
 	for _, test := range []struct {
@@ -458,13 +495,13 @@ func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
 			}
 		})
 	}
-	if err := s.SetColumnEntries(author, curated.ID, nil); !errors.Is(err, authz.ErrDenied) {
+	if err := s.SetColumnEntries(author, curated.ID, curatedOrder, []int64{}); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("author removed administrator membership: %v", err)
 	}
 	// A former administrator cannot clear or delete a curated collection, even
 	// when its creator still holds ordinary publication permission.
 	must(db.Where("group_id=? AND permission=?", manageGroup.ID, authz.ContentManage).Delete(&dbr.IdentityGroupPermission{}).Error)
-	if err := s.SetColumnEntries(manager, curated.ID, nil); !errors.Is(err, authz.ErrDenied) {
+	if err := s.SetColumnEntries(manager, curated.ID, curatedOrder, []int64{}); !errors.Is(err, authz.ErrDenied) {
 		t.Fatalf("former manager cleared curated collection: %v", err)
 	}
 	if err := s.ColumnAction(manager, curated.ID, "delete"); !errors.Is(err, authz.ErrDenied) {

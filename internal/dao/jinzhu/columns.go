@@ -541,8 +541,8 @@ func (s *columnSrv) ColumnEntries(actor *ms.User, id int64, editing bool) ([]*ms
 		Order("entry.position, entry.article_id"))
 }
 
-func (s *columnSrv) SetColumnEntries(actor *ms.User, id int64, articles []int64) error {
-	if len(articles) > maxColumnEntries {
+func (s *columnSrv) SetColumnEntries(actor *ms.User, id int64, expected, articles []int64) error {
+	if expected == nil || len(expected) > maxColumnEntries || len(articles) > maxColumnEntries {
 		return authz.ErrInvalid
 	}
 	return columnTransaction(s.db, func(tx *gorm.DB) error {
@@ -573,13 +573,22 @@ func (s *columnSrv) SetColumnEntries(actor *ms.User, id int64, articles []int64)
 		if err != nil {
 			return err
 		}
+		// A restored article was absent from the editor. Its omission from the
+		// requested order is only a removal if the editor saw the same list.
+		previous := make(map[int64]bool, len(old))
+		visible := make([]int64, 0, len(old))
+		for _, articleID := range old {
+			previous[articleID] = true
+			if _, public := authors[articleID]; public {
+				visible = append(visible, articleID)
+			}
+		}
+		if !slices.Equal(visible, expected) {
+			return core.ErrColumnEntriesStale
+		}
 		rows := mergeColumnEntries(id, old, articles, authors)
 		if len(rows) > maxColumnEntries {
 			return authz.ErrInvalid
-		}
-		previous := make(map[int64]bool, len(old))
-		for _, articleID := range old {
-			previous[articleID] = true
 		}
 		seen := map[int64]bool{}
 		for _, articleID := range articles {

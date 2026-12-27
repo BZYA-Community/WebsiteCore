@@ -145,8 +145,8 @@ def main():
     review(collection)
     curated = submit(operator, "collection", f"Curated collection {suffix}")
     check(curated["submission"]["audit_status"] == 1, "operator exemption missing")
-    call("POST", "/v1/column/entries", a, data={"id": collection["id"], "articles": [second["id"]]}, success=False)
-    post("/v1/column/entries", a, id=collection["id"], articles=[article["id"]])
+    call("POST", "/v1/column/entries", a, data={"id": collection["id"], "expected_articles": [], "articles": [second["id"]]}, success=False)
+    post("/v1/column/entries", a, id=collection["id"], expected_articles=[], articles=[article["id"]])
     for _ in range(20):
         unread_before = get("/v1/user/msgcount/unread", a)["count"]
         if unread_before > 0:
@@ -154,7 +154,8 @@ def main():
         time.sleep(0.05)
     else:
         raise AssertionError("unread-count cache did not finish priming")
-    post("/v1/column/entries", operator, id=curated["id"], articles=[second["id"], article["id"]])
+    curated_order = [second["id"], article["id"]]
+    post("/v1/column/entries", operator, id=curated["id"], expected_articles=[], articles=curated_order)
     # Existing unread-count responses are populated asynchronously on a cache miss.
     for _ in range(20):
         if get("/v1/user/msgcount/unread", a)["count"] > unread_before:
@@ -163,8 +164,8 @@ def main():
     else:
         raise AssertionError("curation notification unread cache was not refreshed")
     checks += 1
-    check([row["id"] for row in get("/v1/column/entries", id=curated["id"])["items"]] == [second["id"], article["id"]], "manual order lost")
-    call("POST", "/v1/column/entries", a, data={"id": curated["id"], "articles": []}, success=False)
+    check([row["id"] for row in get("/v1/column/entries", id=curated["id"])["items"]] == curated_order, "manual order lost")
+    call("POST", "/v1/column/entries", a, data={"id": curated["id"], "expected_articles": curated_order, "articles": []}, success=False)
     notifications = get("/v1/user/chat/history", a, user_id=0, page=1, page_size=100)["messages"]
     check(any(row.get("column_id") == curated["id"] for row in notifications), "curation notification lacks article-area link")
 
@@ -222,8 +223,11 @@ def main():
     call("GET", "/v1/column", params={"id": second["id"]}, success=False)
     check(get("/v1/columns", keyword=f"secondbodyword{suffix}")["total"] == 0, "takedown searchable")
     check(len(get("/v1/column/entries", id=curated["id"])["items"]) == 1, "takedown still in public collection")
+    visible = [row["id"] for row in get("/v1/column/entries", operator, id=curated["id"], editing=True)["items"]]
     call("POST", "/v1/column/action", b, data={"id": second["id"], "action": "restore"}, success=False)
     post("/v1/column/action", operator, id=second["id"], action="restore")
+    call("POST", "/v1/column/entries", operator, data={"id": curated["id"], "expected_articles": visible, "articles": visible}, success=False)
+    check([row["id"] for row in get("/v1/column/entries", id=curated["id"])["items"]] == curated_order, "stale save removed restored article")
     post("/v1/column/action", a, id=collection["id"], action="delete")
     check(get("/v1/column", id=article["id"])["item"]["id"] == article["id"], "collection deletion removed article")
 

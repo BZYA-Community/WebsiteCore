@@ -73,6 +73,7 @@
   "moveUp": "上移",
   "moveDown": "下移",
   "saveOrder": "保存篇目和顺序",
+  "reloadEntries": "放弃修改并重新加载",
   "add": "加入",
   "review": "专栏审核",
   "reviewSubmission": "待审提交",
