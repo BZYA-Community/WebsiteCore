@@ -95,6 +95,7 @@ import { useStoreProfile } from '@/store/profile';
 import { storeToRefs } from 'pinia';
 import { Api } from '@/utils/request';
 import { usePagination } from '@/composables/usePagination';
+import { displayTopicName } from '@/composables/usePostContent';
 import { useChatJump } from '@/composables/useUserAction';
 
 const storeMain = useStoreMain();
@@ -185,7 +186,7 @@ const updateTitle = () => {
   title.value = t('post.home.squareTitle');
   if (route.query && route.query.q) {
     if (route.query.t && route.query.t === 'tag') {
-      title.value = '#' + decodeURIComponent(route.query.q as string);
+      title.value = '#' + displayTopicName(decodeURIComponent(route.query.q as string), t);
     } else {
       title.value = t('post.home.searchPrefix') + decodeURIComponent(route.query.q as string);
     }

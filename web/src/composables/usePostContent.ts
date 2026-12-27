@@ -1,5 +1,12 @@
 import { computed } from 'vue';
 
+// 内置项目话题在库中固定存中文名; 展示按当前语言翻译, 链接/筛选仍用原值
+export const PROJECT_TOPIC_TAG = '项目';
+
+export function displayTopicName(tag: string, t: (key: string) => string) {
+  return tag === PROJECT_TOPIC_TAG ? t('project.postBadge') : tag;
+}
+
 export function hasPostTag(post: Pick<Item.PostProps, 'tags'>, tag: string) {
   if (typeof post.tags === 'string') {
     return post.tags
@@ -16,7 +23,7 @@ export function isProjectPost(
   post: Pick<Item.PostProps, 'tags'>,
   projectsEnabled: boolean,
 ) {
-  return projectsEnabled && hasPostTag(post, '项目');
+  return projectsEnabled && hasPostTag(post, PROJECT_TOPIC_TAG);
 }
 
 /**
