@@ -42,9 +42,10 @@ func projectVisibleScope(db *gorm.DB, viewer *ms.User) *gorm.DB {
 	// Keep project discovery on the same policy as content.Views.CanViewTweet.
 	// A project is a separate document, but its linked post remains the source
 	// of truth for publication state and visibility.
+	followed := dbr.FollowedUserIDs(db, viewer.ID)
 	if viewer.HasPermission(authz.AuditViewAll) {
-		return db.Where("post.user_id = ? OR post.audit_status <> ? OR post.visibility = ? OR ? OR (post.visibility = ? AND EXISTS (SELECT 1 FROM "+prefix+"following f WHERE f.user_id = ? AND f.follow_id = post.user_id AND f.is_del = 0))",
-			viewer.ID, ms.PostAuditApproved, ms.PostVisitPublic, viewer.HasPermission(authz.ContentViewPrivate), ms.PostVisitFollowing, viewer.ID)
+		return db.Where("post.user_id = ? OR post.audit_status <> ? OR post.visibility = ? OR ? OR (post.visibility = ? AND post.user_id IN (?))",
+			viewer.ID, ms.PostAuditApproved, ms.PostVisitPublic, viewer.HasPermission(authz.ContentViewPrivate), ms.PostVisitFollowing, followed)
 	}
 	pending := "FALSE"
 	args := []any{viewer.ID, ms.PostAuditApproved}
@@ -52,8 +53,8 @@ func projectVisibleScope(db *gorm.DB, viewer *ms.User) *gorm.DB {
 		pending = "EXISTS (SELECT 1 FROM " + prefix + "review_task rt WHERE rt.kind = ? AND rt.target_id = post.id AND rt.assignee_id = ?)"
 		args = append(args, ms.ReviewPost, viewer.ID)
 	}
-	args = append(args, ms.PostAuditApproved, ms.PostVisitPublic, viewer.HasPermission(authz.ContentViewPrivate), ms.PostVisitFollowing, viewer.ID)
-	return db.Where("post.user_id = ? OR (post.audit_status <> ? AND "+pending+") OR (post.audit_status = ? AND (post.visibility = ? OR ? OR (post.visibility = ? AND EXISTS (SELECT 1 FROM "+prefix+"following f WHERE f.user_id = ? AND f.follow_id = post.user_id AND f.is_del = 0))))", args...)
+	args = append(args, ms.PostAuditApproved, ms.PostVisitPublic, viewer.HasPermission(authz.ContentViewPrivate), ms.PostVisitFollowing, followed)
+	return db.Where("post.user_id = ? OR (post.audit_status <> ? AND "+pending+") OR (post.audit_status = ? AND (post.visibility = ? OR ? OR (post.visibility = ? AND post.user_id IN (?))))", args...)
 }
 
 func projectAuditScope(db *gorm.DB, actor *ms.User) *gorm.DB {

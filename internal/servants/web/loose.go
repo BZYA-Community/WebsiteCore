@@ -29,16 +29,15 @@ import (
 
 type looseSrv struct {
 	*base.DaoServant
-	ac                       core.AppCache
-	githubProfiles           *publicGitHubProfiles
-	userTweetsExpire         int64
-	idxTweetsExpire          int64
-	tweetCommentsExpire      int64
-	prefixUserTweets         string
-	prefixIdxTweetsNewest    string
-	prefixIdxTweetsHots      string
-	prefixIdxTweetsFollowing string
-	prefixTweetComment       string
+	ac                    core.AppCache
+	githubProfiles        *publicGitHubProfiles
+	userTweetsExpire      int64
+	idxTweetsExpire       int64
+	tweetCommentsExpire   int64
+	prefixUserTweets      string
+	prefixIdxTweetsNewest string
+	prefixIdxTweetsHots   string
+	prefixTweetComment    string
 }
 
 func (s *looseSrv) Chain() gin.HandlersChain {
@@ -185,7 +184,8 @@ func (s *looseSrv) indexTweetsFromCache(req *web.TimelineReq, limit int, offset 
 	}
 	switch req.Style {
 	case web.StyleTweetsFollowing:
-		key = fmt.Sprintf("%s%s:%d:%d", s.prefixIdxTweetsFollowing, username, offset, limit)
+		// A rendered page could outlive the author's account or the follow.
+		return nil, "", false
 	case web.StyleTweetsNewest:
 		key = fmt.Sprintf("%s%s:%d:%d", s.prefixIdxTweetsNewest, username, offset, limit)
 	case web.StyleTweetsHots:
@@ -634,16 +634,15 @@ func newLooseSrv(s *base.DaoServant, ac core.AppCache) *looseSrv {
 		tweetCommentsExpire = cs.TweetCommentsExpire
 	}
 	return &looseSrv{
-		DaoServant:               s,
-		ac:                       ac,
-		githubProfiles:           newPublicGitHubProfiles(githubnet.PublicClient()),
-		userTweetsExpire:         userTweetsExpire,
-		idxTweetsExpire:          idxTweetsExpire,
-		tweetCommentsExpire:      tweetCommentsExpire,
-		prefixUserTweets:         conf.PrefixUserTweets,
-		prefixIdxTweetsNewest:    conf.PrefixIdxTweetsNewest,
-		prefixIdxTweetsHots:      conf.PrefixIdxTweetsHots,
-		prefixIdxTweetsFollowing: conf.PrefixIdxTweetsFollowing,
-		prefixTweetComment:       conf.PrefixTweetComment,
+		DaoServant:            s,
+		ac:                    ac,
+		githubProfiles:        newPublicGitHubProfiles(githubnet.PublicClient()),
+		userTweetsExpire:      userTweetsExpire,
+		idxTweetsExpire:       idxTweetsExpire,
+		tweetCommentsExpire:   tweetCommentsExpire,
+		prefixUserTweets:      conf.PrefixUserTweets,
+		prefixIdxTweetsNewest: conf.PrefixIdxTweetsNewest,
+		prefixIdxTweetsHots:   conf.PrefixIdxTweetsHots,
+		prefixTweetComment:    conf.PrefixTweetComment,
 	}
 }

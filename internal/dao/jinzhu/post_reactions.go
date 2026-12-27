@@ -107,7 +107,7 @@ func requirePostAccessTx(tx *gorm.DB, actor *ms.User, post *ms.Post) error {
 	}
 	if post.Visibility == ms.PostVisitFollowing {
 		var follows int64
-		if err := tx.Model(&dbr.Following{}).Where("user_id = ? AND follow_id = ?", actor.ID, post.UserID).Count(&follows).Error; err != nil {
+		if err := dbr.FollowedUsers(tx, actor.ID).Where("id = ?", post.UserID).Count(&follows).Error; err != nil {
 			return err
 		}
 		if follows > 0 {

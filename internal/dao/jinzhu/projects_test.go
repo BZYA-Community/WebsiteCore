@@ -41,7 +41,7 @@ func TestProjectVisibleScopeCarriesPostReadRestrictions(t *testing.T) {
 	}
 
 	ordinarySQL := query(viewer(2, authz.PostView))
-	for _, clause := range []string{"post.user_id", "post.audit_status", "post.visibility", "following"} {
+	for _, clause := range []string{"post.user_id", "post.audit_status", "post.visibility", "following", projectTablePrefix() + "user"} {
 		if !strings.Contains(ordinarySQL, clause) {
 			t.Fatalf("authenticated project query omitted %s: %s", clause, ordinarySQL)
 		}

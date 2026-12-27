@@ -42,10 +42,10 @@ func TestPostStarListVisibilityMatrix(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open postgres: %v", err)
 	}
-	if err = db.AutoMigrate(&Post{}, &PostStar{}, &Following{}, &ReviewTask{}); err != nil {
+	if err = db.AutoMigrate(&Post{}, &PostStar{}, &Following{}, &ReviewTask{}, &User{}); err != nil {
 		t.Fatalf("automigrate: %v", err)
 	}
-	t.Cleanup(func() { _ = db.Migrator().DropTable(&PostStar{}, &Following{}, &Post{}, &ReviewTask{}) })
+	t.Cleanup(func() { _ = db.Migrator().DropTable(&PostStar{}, &Following{}, &Post{}, &ReviewTask{}, &User{}) })
 
 	posts := []struct {
 		id         int64
@@ -76,7 +76,7 @@ func TestPostStarListVisibilityMatrix(t *testing.T) {
 		}
 	}
 	// follower 关注 author (following 表行: user_id=关注者 follow_id=被关注者, 与 Ds.IsFollow 口径一致)
-	if err = db.Omit("User").Create(&Following{Model: &Model{ID: 1}, UserId: follower, FollowId: author}).Error; err != nil {
+	if err = db.Create(&Following{Model: &Model{ID: 1}, UserId: follower, FollowId: author}).Error; err != nil {
 		t.Fatalf("create following: %v", err)
 	}
 
@@ -89,6 +89,14 @@ func TestPostStarListVisibilityMatrix(t *testing.T) {
 			u.Permissions = append(u.Permissions, "audit.view_all")
 		}
 		return u
+	}
+	for _, id := range []int64{author, follower, stranger} {
+		if err := db.Create(user(id, false, false)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&Following{Model: &Model{ID: 2, IsDel: 1}, UserId: stranger, FollowId: author}).Error; err != nil {
+		t.Fatal(err)
 	}
 	reviewer := user(auditorID, false, false)
 	reviewer.Permissions = append(reviewer.Permissions, "content.review")

@@ -146,7 +146,7 @@ func (s *userManageSrv) GetRegisterUserCount() (res int64, err error) {
 }
 
 func (s *userRelationSrv) MyFollowIds(userId int64) (res []int64, err error) {
-	err = s.db.Table(_following_).Where("user_id=? AND is_del=0", userId).Select("follow_id").Find(&res).Error
+	err = dbr.FollowedUsers(s.db, userId).Pluck("id", &res).Error
 	return
 }
 

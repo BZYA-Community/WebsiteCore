@@ -9,78 +9,49 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/dao/jinzhu/dbr"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type followingManageSrv struct {
 	db *gorm.DB
-	f  *dbr.Following
-	u  *dbr.User
 }
 
 func newFollowingManageService(db *gorm.DB) core.FollowingManageService {
-	return &followingManageSrv{
-		db: db,
-		f:  &dbr.Following{},
-		u:  &dbr.User{},
-	}
+	return &followingManageSrv{db: db}
 }
 
-func (s *followingManageSrv) FollowUser(userId int64, followId int64) error {
-	following := &dbr.Following{
-		UserId:   userId,
-		FollowId: followId,
-	}
-	_, err := following.Create(s.db.Clauses(clause.OnConflict{DoNothing: true}))
-	return err
+func (s *followingManageSrv) FollowUser(userId int64, followId int64) (bool, error) {
+	following := &dbr.Following{UserId: userId, FollowId: followId}
+	return following.Create(s.db)
 }
 
 func (s *followingManageSrv) UnfollowUser(userId int64, followId int64) error {
-	return s.f.DelFollowing(s.db, userId, followId)
+	return (&dbr.Following{}).DelFollowing(s.db, userId, followId)
 }
 
 func (s *followingManageSrv) ListFollows(userId int64, limit, offset int) (*ms.ContactList, error) {
-	follows, totoal, err := s.f.ListFollows(s.db, userId, limit, offset)
-	if err != nil {
+	return s.listContacts(dbr.FollowedUsers(s.db, userId), limit, offset)
+}
+
+func (s *followingManageSrv) ListFollowings(userId int64, limit, offset int) (*ms.ContactList, error) {
+	return s.listContacts(dbr.Followers(s.db, userId), limit, offset)
+}
+
+func (s *followingManageSrv) listContacts(query *gorm.DB, limit, offset int) (*ms.ContactList, error) {
+	res := &ms.ContactList{}
+	if err := query.Count(&res.Total).Error; err != nil {
 		return nil, err
 	}
-	res := &ms.ContactList{
-		Total: totoal,
+	if offset >= 0 && limit > 0 {
+		query = query.Offset(offset).Limit(limit)
 	}
-	users := make([]*dbr.User, 0, len(follows))
-	for _, f := range follows {
-		users = append(users, f.User)
+	var users []*dbr.User
+	if err := query.Order("nickname, id").Find(&users).Error; err != nil {
+		return nil, err
 	}
 	if err := dbr.LoadUserIdentities(s.db, users...); err != nil {
 		return nil, err
 	}
-	for _, f := range follows {
-		res.Contacts = append(res.Contacts, ms.ContactItem{
-			UserId:    f.User.ID,
-			Username:  f.User.Username,
-			Nickname:  f.User.Nickname,
-			Avatar:    f.User.AvatarURL(),
-			Roles:     f.User.RoleList(),
-			Identity:  f.User.DisplayIdentity(),
-			CreatedOn: f.User.CreatedOn,
-		})
-	}
-	return res, nil
-}
-
-func (s *followingManageSrv) ListFollowings(userId int64, limit, offset int) (*ms.ContactList, error) {
-	followingIds, totoal, err := s.f.ListFollowingIds(s.db, userId, limit, offset)
-	if err != nil {
-		return nil, err
-	}
-	followings, err := s.u.List(s.db, &dbr.ConditionsT{"id IN ?": followingIds}, 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	res := &ms.ContactList{
-		Total: totoal,
-	}
-	for _, user := range followings {
+	for _, user := range users {
 		res.Contacts = append(res.Contacts, ms.ContactItem{
 			UserId:    user.ID,
 			Username:  user.Username,
@@ -95,12 +66,18 @@ func (s *followingManageSrv) ListFollowings(userId int64, limit, offset int) (*m
 }
 
 func (s *followingManageSrv) GetFollowCount(userId int64) (int64, int64, error) {
-	return s.f.FollowCount(s.db, userId)
+	var follows, followers int64
+	if err := dbr.FollowedUsers(s.db, userId).Count(&follows).Error; err != nil {
+		return 0, 0, err
+	}
+	if err := dbr.Followers(s.db, userId).Count(&followers).Error; err != nil {
+		return 0, 0, err
+	}
+	return follows, followers, nil
 }
 
 func (s *followingManageSrv) IsFollow(userId int64, followId int64) bool {
-	if _, err := s.f.GetFollowing(s.db, userId, followId); err == nil {
-		return true
-	}
-	return false
+	var count int64
+	err := dbr.FollowedUsers(s.db, userId).Where("id = ?", followId).Count(&count).Error
+	return err == nil && count > 0
 }
