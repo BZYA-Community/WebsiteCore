@@ -108,12 +108,12 @@ func (s *coreSrv) GetMessages(req *web.GetMessagesReq) (*web.GetMessagesResp, er
 		logrus.Errorf("Ds.GetMessages err: %s", err)
 		return nil, web.ErrGetMessagesFailed
 	}
-	if err := s.PrepareMessages(viewer, messages); err != nil {
-		logrus.Errorf("prepare messages err: %s", err)
-		return nil, web.ErrGetMessagesFailed
+	lookupErr := s.PrepareMessages(viewer, messages)
+	if lookupErr != nil {
+		logrus.WithError(lookupErr).Warn("serving messages with incomplete participant data")
 	}
 	resp := joint.PageRespFrom(messages, req.Page, req.PageSize, totalRows)
-	if key != "" {
+	if key != "" && lookupErr == nil {
 		base.OnCacheRespEvent(s.wc, key, resp, s.messagesExpire)
 	}
 	return &web.GetMessagesResp{CachePageResp: joint.CachePageResp{Data: resp}}, nil

@@ -197,9 +197,17 @@ func TestEnrichmentReturnsStoreFailuresAndAllowsGuests(t *testing.T) {
 	if _, err := views.GetTweetBy(5); !errors.Is(err, failure) {
 		t.Fatalf("read error = %v", err)
 	}
-	people := []*ms.MessageFormated{{SenderUserID: 10, SenderUser: &ms.UserFormated{ID: 10}}}
+	whisper := &ms.MessageFormated{
+		Type: ms.MsgTypeWhisper, SenderUserID: 20, ReceiverUserID: 10,
+		SenderUser: &ms.UserFormated{ID: 20}, ReceiverUser: &ms.UserFormated{ID: 10, IsFollowing: true},
+	}
+	people := []*ms.MessageFormated{whisper}
 	if err := views.PrepareMessages(user(20), people); !errors.Is(err, failure) {
 		t.Fatalf("enrichment error = %v", err)
+	}
+	if whisper.SenderUser == nil || whisper.SenderUser.ID != 0 || whisper.ReceiverUser == nil ||
+		whisper.ReceiverUser.ID != 0 || whisper.ReceiverUser.IsFollowing {
+		t.Fatal("failed lookup did not replace stale whisper participants with placeholders")
 	}
 	if err := views.PrepareMessages(nil, people); err != nil {
 		t.Fatalf("guest enrichment = %v", err)

@@ -1,6 +1,8 @@
 package content
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -10,6 +12,8 @@ import (
 
 // PrepareMessages enriches one recipient's page in place. Only the IDs on
 // notification rows are authoritative. Rebuild previews on every read.
+// A lookup error reports incomplete enrichment. The page is still safe to
+// serve with placeholders, but should not be cached.
 func (s *Views) PrepareMessages(viewer *ms.User, messages []*ms.MessageFormated) error {
 	for _, msg := range messages {
 		msg.Post, msg.Comment, msg.Reply = nil, nil, nil
@@ -40,16 +44,11 @@ func (s *Views) PrepareMessages(viewer *ms.User, messages []*ms.MessageFormated)
 	for _, post := range posts {
 		people[post.UserID] = true
 	}
-	users, follows, err := s.messageUsers(viewer.ID, people)
-	if err != nil {
-		return err
-	}
+	users, follows, lookupErr := s.messageUsers(viewer.ID, people)
 	for _, msg := range messages {
-		if sender := users[msg.SenderUserID]; sender != nil {
-			msg.SenderUser = sender
-		}
-		if receiver := users[msg.ReceiverUserID]; receiver != nil && msg.Type == ms.MsgTypeWhisper && msg.ReceiverUserID != viewer.ID {
-			msg.ReceiverUser = receiver
+		msg.SenderUser = messageParticipant(users[msg.SenderUserID])
+		if msg.Type == ms.MsgTypeWhisper && msg.ReceiverUserID != viewer.ID {
+			msg.ReceiverUser = messageParticipant(users[msg.ReceiverUserID])
 		}
 	}
 
@@ -64,7 +63,14 @@ func (s *Views) PrepareMessages(viewer *ms.User, messages []*ms.MessageFormated)
 		}
 	}
 	s.prepareDiscussion(viewer, messages)
-	return nil
+	return lookupErr
+}
+
+func messageParticipant(user *ms.UserFormated) *ms.UserFormated {
+	if user == nil {
+		return &ms.UserFormated{}
+	}
+	return user
 }
 
 func (s *Views) messageUsers(viewerID int64, people map[int64]bool) (map[int64]*ms.UserFormated, map[int64]bool, error) {
@@ -73,13 +79,15 @@ func (s *Views) messageUsers(viewerID int64, people map[int64]bool) (map[int64]*
 	}
 	ids := slices.Collect(maps.Keys(people))
 	// IsMyFollow is a cached display hint. Access requires current rows.
-	follows, err := s.store.CurrentFollows(viewerID, ids)
-	if err != nil {
-		return nil, nil, err
+	follows, followErr := s.store.CurrentFollows(viewerID, ids)
+	if followErr != nil {
+		// Discard even partial results before checking follower-only posts.
+		follows = nil
+		followErr = fmt.Errorf("message follows: %w", followErr)
 	}
 	rows, err := s.store.GetUsersByIDs(ids)
 	if err != nil {
-		return nil, nil, err
+		return nil, follows, errors.Join(followErr, fmt.Errorf("message participants: %w", err))
 	}
 	users := make(map[int64]*ms.UserFormated, len(rows))
 	for _, user := range rows {
@@ -88,7 +96,7 @@ func (s *Views) messageUsers(viewerID int64, people map[int64]bool) (map[int64]*
 			users[user.ID].IsFollowing = follows[user.ID]
 		}
 	}
-	return users, follows, nil
+	return users, follows, followErr
 }
 
 type messagePost struct {

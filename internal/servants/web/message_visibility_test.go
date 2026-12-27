@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/internal/model/joint"
+	"github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"github.com/gin-gonic/gin"
 )
@@ -66,6 +68,74 @@ func (d *messageViewData) AssignedPostIDs(viewer *ms.User, _ []int64) (map[int64
 		return map[int64]bool{d.post.ID: true}, nil
 	}
 	return nil, nil
+}
+
+type messageLookupFailure struct {
+	*messageViewData
+	usersErr, followsErr error
+}
+
+func (*messageLookupFailure) GetMessages(id int64, _ cs.MessageStyle, _, _ int) ([]*ms.MessageFormated, int64, error) {
+	return []*ms.MessageFormated{
+		(&ms.Message{Model: &ms.Model{ID: 21}, ReceiverUserID: id, Type: ms.MsgTypeSystem, Brief: "system notice"}).Format(),
+		(&ms.Message{Model: &ms.Model{ID: 20}, ReceiverUserID: id, SenderUserID: 1, Type: ms.MsgTypeReply, PostID: 10, CommentID: 11, ReplyID: 12}).Format(),
+	}, 21, nil
+}
+
+func (d *messageLookupFailure) GetUsersByIDs([]int64) ([]*ms.User, error) {
+	return []*ms.User{permissionUser(1)}, d.usersErr
+}
+
+func (d *messageLookupFailure) CurrentFollows(int64, []int64) (map[int64]bool, error) {
+	// A partial result accompanying an error must never grant access.
+	return map[int64]bool{1: true}, d.followsErr
+}
+
+func TestGetMessagesPreservesPageOnLookupFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		usersErr, followsErr error
+		visibility           ms.PostVisibleT
+		wantPreview          bool
+	}{
+		{"participants", context.DeadlineExceeded, nil, ms.PostVisitFollowing, true},
+		{"follows for public post", nil, context.DeadlineExceeded, ms.PostVisitPublic, true},
+		{"follows for restricted post", nil, context.DeadlineExceeded, ms.PostVisitFollowing, false},
+		{"both", context.DeadlineExceeded, context.DeadlineExceeded, ms.PostVisitFollowing, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &messageLookupFailure{newMessageViewData(), tc.usersErr, tc.followsErr}
+			d.post.Visibility = tc.visibility
+			s := &coreSrv{DaoServant: &base.DaoServant{Ds: d, Views: content.New(d)}}
+			req := &web.GetMessagesReq{Style: cs.StyleMsgSystem}
+			req.User = permissionUser(20, "post.view")
+			req.SetPageInfo(1, 2)
+			resp, err := s.GetMessages(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := resp.Data.List.([]*ms.MessageFormated)
+			if resp.Data.Pager != (joint.Pager{Page: 1, PageSize: 2, TotalRows: 21}) || len(rows) != 2 ||
+				rows[0].ID != 21 || rows[0].Brief != "system notice" || rows[0].SenderUser == nil || rows[1].ID != 20 {
+				t.Fatalf("lost notification or pagination: %+v", resp.Data)
+			}
+			msg := rows[1]
+			wantSenderID := msg.SenderUserID
+			if tc.usersErr != nil {
+				wantSenderID = 0
+			}
+			if msg.SenderUserID != 1 || msg.SenderUser == nil || msg.SenderUser.ID != wantSenderID || msg.SenderUser.IsFollowing {
+				t.Fatalf("unexpected participant: %+v", msg.SenderUser)
+			}
+			if msg.PostID != 10 || msg.CommentID != 11 || msg.ReplyID != 12 ||
+				(msg.Post != nil) != tc.wantPreview || (msg.Comment != nil) != tc.wantPreview || (msg.Reply != nil) != tc.wantPreview {
+				t.Fatalf("incorrect preview after lookup failure: %+v", msg)
+			}
+			if msg.Post != nil && tc.usersErr != nil && (msg.Post.User == nil || msg.Post.User.ID != ms.GhostUserFormated.ID) {
+				t.Fatal("missing post author placeholder")
+			}
+		})
+	}
 }
 
 type messagePageCache struct {
