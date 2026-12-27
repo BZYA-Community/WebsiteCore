@@ -5,6 +5,7 @@ package content
 import (
 	"fmt"
 
+	"github.com/BZYA-Community/WebsiteCore/internal/authz"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/cs"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
 	"github.com/BZYA-Community/WebsiteCore/pkg/types"
@@ -14,12 +15,15 @@ import (
 // Production uses the cached GORM adapter; tests use an in-memory adapter.
 type Store interface {
 	IsMyFollow(userID int64, ids ...int64) (map[int64]bool, error)
-	IsFollow(userID, authorID int64) bool
+	CurrentFollows(userID int64, ids []int64) (map[int64]bool, error)
+	AssignedPostIDs(viewer *ms.User, ids []int64) (map[int64]bool, error)
+	GetPostsByIDs(ids []int64) ([]*ms.Post, error)
+	GetCommentsByIDs(ids []int64) ([]*ms.Comment, error)
+	GetRepliesByIDs(ids []int64) ([]*ms.CommentReply, error)
 	GetPostByID(id int64) (*ms.Post, error)
 	GetPostContentsByIDs(ids []int64) ([]*ms.PostContent, error)
 	GetUsersByIDs(ids []int64) ([]*ms.User, error)
 	GetUserByUsername(username string) (*ms.User, error)
-	ReviewTaskForTarget(actor *ms.User, kind string, targetID int64) (*ms.ReviewTask, error)
 }
 
 // Views hides bulk enrichment, deleted authors, and the shared read policy.
@@ -38,35 +42,6 @@ func (s *Views) PrepareUser(userId int64, user *ms.UserFormated) error {
 		return err
 	}
 	user.IsFollowing = followMap[user.ID]
-	return nil
-}
-
-func (s *Views) PrepareMessages(userId int64, messages []*ms.MessageFormated) error {
-	// guest用户的userId<0
-	if userId < 0 {
-		return nil
-	}
-	userIds := make([]int64, 0, len(messages))
-	for _, msg := range messages {
-		if msg.SenderUser != nil {
-			userIds = append(userIds, msg.SenderUserID)
-		}
-		if msg.ReceiverUser != nil {
-			userIds = append(userIds, msg.ReceiverUserID)
-		}
-	}
-	followMap, err := s.store.IsMyFollow(userId, userIds...)
-	if err != nil {
-		return err
-	}
-	for _, msg := range messages {
-		if msg.SenderUser != nil {
-			msg.SenderUser.IsFollowing = followMap[msg.SenderUserID]
-		}
-		if msg.ReceiverUser != nil {
-			msg.ReceiverUser.IsFollowing = followMap[msg.ReceiverUserID]
-		}
-	}
 	return nil
 }
 
@@ -124,37 +99,54 @@ func (s *Views) CanViewTweet(user *ms.User, post any) bool {
 	return s.canViewPost(user, access)
 }
 
-func (s *Views) canViewPost(user *ms.User, access postAccess) bool {
-	if user != nil && !user.HasPermission("post.view") {
-		return false
-	}
-	if user != nil && user.ID == access.userID {
-		return true
-	}
-	if access.audit != ms.PostAuditApproved {
-		if user == nil {
-			return false
+type postReadRule uint8
+
+const (
+	denyPost postReadRule = iota
+	allowPost
+	requireAssignment
+	requireFollow
+)
+
+// Both detail and page reads use this policy. Only the way they resolve
+// follow relationships and review assignments differs.
+func (p postAccess) readRule(user *ms.User) postReadRule {
+	switch {
+	case user != nil && !user.HasPermission(authz.PostView):
+		return denyPost
+	case user != nil && user.ID == p.userID:
+		return allowPost
+	case p.audit != ms.PostAuditApproved:
+		if user.HasPermission(authz.AuditViewAll) {
+			return allowPost
 		}
-		if user.HasPermission("audit.view_all") {
-			return true
+		if user.HasPermission(authz.ContentReview) {
+			return requireAssignment
 		}
-		if !user.HasPermission("content.review") || s.store == nil {
-			return false
-		}
-		task, err := s.store.ReviewTaskForTarget(user, ms.ReviewPost, access.postID)
-		return err == nil && task != nil && task.AssigneeID == user.ID
-	}
-	if user != nil && user.HasPermission("content.view_private") {
-		return true
-	}
-	switch access.visible {
-	case ms.PostVisitPublic:
-		return true
-	case ms.PostVisitFollowing:
-		// 关注可见: 访问者关注了作者即可见(与TweetDetail的IsFollowing口径一致)
-		return user != nil && s.store.IsFollow(user.ID, access.userID)
+		return denyPost
+	case p.visible == ms.PostVisitPublic || user.HasPermission(authz.ContentViewPrivate):
+		return allowPost
+	case p.visible == ms.PostVisitFollowing && user != nil:
+		return requireFollow
 	default:
-		// PostVisitPrivate及其它未知值一律拒绝
+		return denyPost
+	}
+}
+
+func (s *Views) canViewPost(user *ms.User, access postAccess) bool {
+	switch access.readRule(user) {
+	case allowPost:
+		return true
+	case requireAssignment:
+		if s.store == nil {
+			return false
+		}
+		assigned, err := s.store.AssignedPostIDs(user, []int64{access.postID})
+		return err == nil && assigned[access.postID]
+	case requireFollow:
+		follows, err := s.store.CurrentFollows(user.ID, []int64{access.userID})
+		return err == nil && follows[access.userID]
+	default:
 		return false
 	}
 }
@@ -205,7 +197,7 @@ func (s *Views) GetTweetBy(id int64) (*ms.PostFormated, error) {
 	if err != nil {
 		return nil, err
 	}
-	postContents, err := s.store.GetPostContentsByIDs([]int64{post.ID})
+	contents, err := s.store.GetPostContentsByIDs([]int64{post.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -213,22 +205,28 @@ func (s *Views) GetTweetBy(id int64) (*ms.PostFormated, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 数据整合
-	postFormated := post.Format()
+	var author *ms.UserFormated
 	for _, user := range users {
-		postFormated.User = user.Format()
-	}
-	if len(users) == 0 || postFormated.User == nil {
-		// 作者用户已不存在时填充占位 避免前端空指针
-		ghost := *ms.GhostUserFormated
-		postFormated.User = &ghost
-	}
-	for _, content := range postContents {
-		if content.PostID == post.ID {
-			postFormated.Contents = append(postFormated.Contents, content.Format())
+		if user.ID == post.UserID {
+			author = user.Format()
 		}
 	}
-	return postFormated, nil
+	return formatPost(post, author, contents), nil
+}
+
+func formatPost(post *ms.Post, author *ms.UserFormated, contents []*ms.PostContent) *ms.PostFormated {
+	formatted := post.Format()
+	if author == nil {
+		ghost := *ms.GhostUserFormated
+		author = &ghost
+	}
+	formatted.User = author
+	for _, content := range contents {
+		if content.PostID == post.ID {
+			formatted.Contents = append(formatted.Contents, content.Format())
+		}
+	}
+	return formatted
 }
 
 func (s *Views) RelationTypFrom(me *ms.User, username string) (res *cs.VistUser, err error) {

@@ -38,6 +38,8 @@ type FollowingManageService interface {
 
 // UserRelationService 用户关系服务
 type UserRelationService interface {
+	// CurrentFollows bypasses cached indicators for access decisions.
+	CurrentFollows(userID int64, ids []int64) (map[int64]bool, error)
 	MyFollowIds(userId int64) ([]int64, error)
 	IsMyFollow(userId int64, followIds ...int64) (map[int64]bool, error)
 }

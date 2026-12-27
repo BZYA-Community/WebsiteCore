@@ -60,13 +60,18 @@ type UserInfoResp struct {
 }
 
 type GetMessagesReq struct {
-	SimpleInfo `json:"-" binding:"-"`
+	BaseInfo `form:"-" json:"-" binding:"-"`
 	joint.BasePageInfo
 	Style MessageStyle `form:"style" binding:"required"`
 }
 
 type GetMessagesResp struct {
 	joint.CachePageResp
+}
+
+func (r *GetMessagesResp) Render(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	r.CachePageResp.Render(c)
 }
 
 type ReadMessageReq struct {

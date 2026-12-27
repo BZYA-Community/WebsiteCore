@@ -288,15 +288,15 @@ declare namespace Item {
     /** 帖子ID */
     post_id: number;
     /** 帖子内容 */
-    post: PostProps;
+    post: PostProps | null;
     /** 评论ID */
     comment_id: number;
     /** 评论内容 */
-    comment: CommentProps;
+    comment: CommentProps | null;
     /** 回复ID */
     reply_id: number;
     /** 回复内容 */
-    replay: ReplyProps;
+    reply: ReplyProps | null;
     /** 创建时间 */
     created_on: number;
     /** 修改时间 */

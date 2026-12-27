@@ -93,6 +93,18 @@ func (s *commentSrv) GetComments(tweetId int64, style cs.StyleCommentType, viewe
 	return
 }
 
+func (s *commentSrv) GetCommentsByIDs(ids []int64) ([]*ms.Comment, error) {
+	var comments []*ms.Comment
+	err := s.db.Omit("IP").Where("id IN ?", ids).Find(&comments).Error
+	return comments, err
+}
+
+func (s *commentSrv) GetRepliesByIDs(ids []int64) ([]*ms.CommentReply, error) {
+	var replies []*ms.CommentReply
+	err := s.db.Omit("IP").Where("id IN ?", ids).Find(&replies).Error
+	return replies, err
+}
+
 func (s *commentSrv) GetCommentByID(id int64) (*ms.Comment, error) {
 	comment := &dbr.Comment{
 		Model: &dbr.Model{
@@ -123,23 +135,14 @@ func (s *commentSrv) GetCommentContentsByIDs(ids []int64) ([]*ms.CommentContent,
 }
 
 func (s *commentSrv) GetCommentRepliesByID(ids []int64, viewerId int64, viewerIsAuditor bool) ([]*ms.CommentReplyFormated, error) {
-	CommentReply := &dbr.CommentReply{}
-	replies, err := CommentReply.List(s.db, &dbr.ConditionsT{
+	// Apply the same audit scope as the parent comments before loading replies.
+	db := addCommentAuditScope(s.db, viewerId, viewerIsAuditor)
+	replies, err := (&dbr.CommentReply{}).List(db, &dbr.ConditionsT{
 		"comment_id IN ?": ids,
 		"ORDER":           "id ASC",
 	}, 0, 0)
 	if err != nil {
 		return nil, err
-	}
-	// 审核可见范围与评论同口径(回复量以页内评论为界 内存过滤即可)
-	if !viewerIsAuditor {
-		kept := make([]*dbr.CommentReply, 0, len(replies))
-		for _, reply := range replies {
-			if reply.AuditStatus == dbr.PostAuditApproved || reply.UserID == viewerId {
-				kept = append(kept, reply)
-			}
-		}
-		replies = kept
 	}
 	userIds := []int64{}
 	for _, reply := range replies {

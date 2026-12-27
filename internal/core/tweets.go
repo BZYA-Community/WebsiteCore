@@ -11,6 +11,7 @@ import (
 
 // TweetService 推文检索服务
 type TweetService interface {
+	GetPostsByIDs(ids []int64) ([]*ms.Post, error)
 	GetPostByID(id int64) (*ms.Post, error)
 	GetPosts(conditions ms.ConditionsT, offset, limit int) ([]*ms.Post, error)
 	GetPostCount(conditions ms.ConditionsT) (int64, error)

@@ -46,14 +46,16 @@ type MessageFormated struct {
 	ColumnID       int64         `json:"column_id"`
 	ColumnReturned bool          `json:"column_returned,omitempty"`
 	PostID         int64         `json:"post_id"`
-	Post           *PostFormated `json:"post"`
 	CommentID      int64         `json:"comment_id"`
-	Comment        *Comment      `json:"comment"`
 	ReplyID        int64         `json:"reply_id"`
-	Reply          *CommentReply `json:"reply"`
 	IsRead         int8          `json:"is_read"`
 	CreatedOn      int64         `json:"created_on"`
 	ModifiedOn     int64         `json:"modified_on"`
+
+	// Populated only after checking the viewer's access to each target.
+	Post    *PostFormated         `json:"post"`
+	Comment *CommentFormated      `json:"comment"`
+	Reply   *CommentReplyFormated `json:"reply"`
 }
 
 func (m *Message) Format() *MessageFormated {
@@ -72,11 +74,8 @@ func (m *Message) Format() *MessageFormated {
 		PostID:         m.PostID,
 		ColumnID:       m.ColumnID,
 		ColumnReturned: m.ColumnReturned,
-		Post:           &PostFormated{},
 		CommentID:      m.CommentID,
-		Comment:        &Comment{},
 		ReplyID:        m.ReplyID,
-		Reply:          &CommentReply{},
 		IsRead:         m.IsRead,
 		CreatedOn:      m.CreatedOn,
 		ModifiedOn:     m.ModifiedOn,
