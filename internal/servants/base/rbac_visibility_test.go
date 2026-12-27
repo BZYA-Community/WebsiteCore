@@ -14,12 +14,11 @@ type visibilityData struct {
 	assigned bool
 }
 
-func (d *visibilityData) IsFollow(int64, int64) bool { return d.follows }
-func (d *visibilityData) ReviewTaskForTarget(user *ms.User, _ string, _ int64) (*ms.ReviewTask, error) {
-	if d.assigned {
-		return &ms.ReviewTask{AssigneeID: user.ID}, nil
-	}
-	return &ms.ReviewTask{AssigneeID: user.ID + 1}, nil
+func (d *visibilityData) CurrentFollows(_ int64, ids []int64) (map[int64]bool, error) {
+	return map[int64]bool{ids[0]: d.follows}, nil
+}
+func (d *visibilityData) AssignedPostIDs(_ *ms.User, ids []int64) (map[int64]bool, error) {
+	return map[int64]bool{ids[0]: d.assigned}, nil
 }
 
 func TestTweetVisibilityDoesNotInferPermissionsFromRoles(t *testing.T) {

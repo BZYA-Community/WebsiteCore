@@ -305,6 +305,10 @@ func (s *tweetManageSrv) HighlightPost(userId int64, postId int64) (res int, err
 	return post.IsEssence, nil
 }
 
+func (s *tweetSrv) GetPostsByIDs(ids []int64) ([]*ms.Post, error) {
+	return s.GetPosts(ms.ConditionsT{"id IN ?": ids}, 0, 0)
+}
+
 func (s *tweetSrv) GetPostByID(id int64) (*ms.Post, error) {
 	post := &dbr.Post{
 		Model: &dbr.Model{

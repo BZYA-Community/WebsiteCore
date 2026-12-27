@@ -335,6 +335,25 @@ func (s *reviewSrv) ListReviewTasks(actor *ms.User, kind, state string, offset, 
 	return tasks, total, err
 }
 
+func (s *reviewSrv) AssignedPostIDs(viewer *ms.User, ids []int64) (map[int64]bool, error) {
+	actor, err := freshReviewActor(s.db, viewer)
+	if err != nil {
+		return nil, err
+	}
+	var assigned []int64
+	err = s.db.Model(&ms.ReviewTask{}).
+		Where("kind = ? AND assignee_id = ? AND target_id IN ?", ms.ReviewPost, actor.ID, ids).
+		Pluck("target_id", &assigned).Error
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[int64]bool, len(assigned))
+	for _, id := range assigned {
+		result[id] = true
+	}
+	return result, nil
+}
+
 func (s *reviewSrv) ReviewTaskForTarget(actor *ms.User, kind string, targetID int64) (*ms.ReviewTask, error) {
 	actor, err := freshReviewActor(s.db, actor)
 	if err != nil {

@@ -145,6 +145,25 @@ func (s *userManageSrv) GetRegisterUserCount() (res int64, err error) {
 	return
 }
 
+// CurrentFollows only reads relationships for this page. Neither a stale
+// follow bitmap nor a relationship retained for a closed account grants access.
+func (s *userRelationSrv) CurrentFollows(userID int64, ids []int64) (map[int64]bool, error) {
+	active := s.db.Model(&dbr.User{}).Select("id").Where("status = ?", ms.UserStatusNormal)
+	var followed []int64
+	err := s.db.Model(&dbr.Following{}).
+		Where("user_id = ? AND follow_id IN ?", userID, ids).
+		Where("user_id IN (?) AND follow_id IN (?)", active, active).
+		Pluck("follow_id", &followed).Error
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[int64]bool, len(followed))
+	for _, id := range followed {
+		result[id] = true
+	}
+	return result, nil
+}
+
 func (s *userRelationSrv) MyFollowIds(userId int64) (res []int64, err error) {
 	err = s.db.Table(_following_).Where("user_id=? AND is_del=0", userId).Select("follow_id").Find(&res).Error
 	return

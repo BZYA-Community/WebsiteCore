@@ -52,6 +52,8 @@ type ReviewService interface {
 	ClaimAIReview(ctx context.Context, lease time.Duration) (*AIReviewJob, error)
 	FinishAIReview(ctx context.Context, job *AIReviewJob, verdict moderation.Verdict) (*ReviewDecision, error)
 	ListReviewTasks(actor *ms.User, kind, state string, offset, limit int) ([]*ms.ReviewTask, int64, error)
+	// AssignedPostIDs returns just the subset assigned to the current reviewer.
+	AssignedPostIDs(viewer *ms.User, ids []int64) (map[int64]bool, error)
 	ReviewTaskForTarget(actor *ms.User, kind string, targetID int64) (*ms.ReviewTask, error)
 	// ReviewTasksForTargets returns a task for each target or an error if any are outside the actor's scope or missing.
 	ReviewTasksForTargets(actor *ms.User, targets []ReviewTarget) (map[ReviewTarget]*ms.ReviewTask, error)

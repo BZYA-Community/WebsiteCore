@@ -11,20 +11,39 @@ import (
 
 type memoryStore struct {
 	post         *ms.Post
+	comment      *ms.Comment
+	reply        *ms.CommentReply
 	contents     []*ms.PostContent
 	users        []*ms.User
 	follows      map[int64]bool
 	err          error
 	reviewTask   *ms.ReviewTask
 	reviewErr    error
-	reviewKind   string
 	reviewTarget int64
 }
 
 func (s *memoryStore) IsMyFollow(_ int64, _ ...int64) (map[int64]bool, error) {
 	return s.follows, s.err
 }
-func (s *memoryStore) IsFollow(_, author int64) bool         { return s.follows[author] }
+func (s *memoryStore) CurrentFollows(_ int64, _ []int64) (map[int64]bool, error) {
+	return s.follows, s.err
+}
+func (s *memoryStore) AssignedPostIDs(viewer *ms.User, ids []int64) (map[int64]bool, error) {
+	s.reviewTarget = ids[0]
+	if s.reviewTask != nil && s.reviewTask.AssigneeID == viewer.ID {
+		return map[int64]bool{s.reviewTarget: true}, s.reviewErr
+	}
+	return nil, s.reviewErr
+}
+func (s *memoryStore) GetPostsByIDs([]int64) ([]*ms.Post, error) {
+	return []*ms.Post{s.post}, s.err
+}
+func (s *memoryStore) GetCommentsByIDs([]int64) ([]*ms.Comment, error) {
+	return []*ms.Comment{s.comment}, s.err
+}
+func (s *memoryStore) GetRepliesByIDs([]int64) ([]*ms.CommentReply, error) {
+	return []*ms.CommentReply{s.reply}, s.err
+}
 func (s *memoryStore) GetPostByID(_ int64) (*ms.Post, error) { return s.post, s.err }
 func (s *memoryStore) GetPostContentsByIDs(_ []int64) ([]*ms.PostContent, error) {
 	return s.contents, s.err
@@ -37,10 +56,6 @@ func (s *memoryStore) GetUserByUsername(name string) (*ms.User, error) {
 		}
 	}
 	return nil, errors.New("missing user")
-}
-func (s *memoryStore) ReviewTaskForTarget(_ *ms.User, kind string, target int64) (*ms.ReviewTask, error) {
-	s.reviewKind, s.reviewTarget = kind, target
-	return s.reviewTask, s.reviewErr
 }
 func user(id int64, permissions ...string) *ms.User {
 	return &ms.User{Model: &ms.Model{ID: id}, Status: ms.UserStatusNormal, Permissions: append([]string{"post.view"}, permissions...)}
@@ -76,11 +91,11 @@ func TestReadPolicyAcrossRepresentations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			post := &ms.Post{Model: &ms.Model{ID: 1}, UserID: 10, Visibility: tc.visibility, AuditStatus: tc.audit}
 			for _, value := range []any{post, post.Format()} {
-				store.reviewKind, store.reviewTarget = "", 0
+				store.reviewTarget = 0
 				if got := views.CanViewTweet(tc.viewer, value); got != tc.want {
 					t.Fatalf("CanViewTweet(%T) = %v, want %v", value, got, tc.want)
 				}
-				if tc.audit != ms.PostAuditApproved && tc.viewer.HasPermission("content.review") && (store.reviewKind != ms.ReviewPost || store.reviewTarget != post.ID) {
+				if tc.audit != ms.PostAuditApproved && tc.viewer.HasPermission("content.review") && store.reviewTarget != post.ID {
 					t.Fatal("review lookup did not use the post target")
 				}
 			}
@@ -183,10 +198,10 @@ func TestEnrichmentReturnsStoreFailuresAndAllowsGuests(t *testing.T) {
 		t.Fatalf("read error = %v", err)
 	}
 	people := []*ms.MessageFormated{{SenderUserID: 10, SenderUser: &ms.UserFormated{ID: 10}}}
-	if err := views.PrepareMessages(20, people); !errors.Is(err, failure) {
+	if err := views.PrepareMessages(user(20), people); !errors.Is(err, failure) {
 		t.Fatalf("enrichment error = %v", err)
 	}
-	if err := views.PrepareMessages(-1, people); err != nil {
+	if err := views.PrepareMessages(nil, people); err != nil {
 		t.Fatalf("guest enrichment = %v", err)
 	}
 }

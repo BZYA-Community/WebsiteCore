@@ -16,6 +16,8 @@ type CommentService interface {
 	//   登录用户: 已过审 + 本人发布的任意状态(作者可见自己的待审/未过审评论)
 	//   审核员/管理员: 全部
 	GetComments(tweetId int64, style cs.StyleCommentType, viewerId int64, viewerIsAuditor bool, limit int, offset int) ([]*ms.Comment, int64, error)
+	GetCommentsByIDs(ids []int64) ([]*ms.Comment, error)
+	GetRepliesByIDs(ids []int64) ([]*ms.CommentReply, error)
 	GetCommentByID(id int64) (*ms.Comment, error)
 	GetCommentReplyByID(id int64) (*ms.CommentReply, error)
 	GetCommentContentsByIDs(ids []int64) ([]*ms.CommentContent, error)

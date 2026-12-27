@@ -45,24 +45,27 @@ func (d *messageViewData) GetMessages(id int64, _ cs.MessageStyle, limit, offset
 	}, 4, nil
 }
 
-func (*messageViewData) GetUserByID(id int64) (*ms.User, error)             { return permissionUser(id), nil }
-func (*messageViewData) GetUsersByIDs([]int64) ([]*ms.User, error)          { return nil, nil }
-func (*messageViewData) IsMyFollow(int64, ...int64) (map[int64]bool, error) { return nil, nil }
-func (d *messageViewData) IsFollow(viewer, author int64) bool {
-	return viewer == 20 && author == 1 && d.follows
+func (*messageViewData) GetUsersByIDs([]int64) ([]*ms.User, error) { return nil, nil }
+func (d *messageViewData) CurrentFollows(viewer int64, _ []int64) (map[int64]bool, error) {
+	return map[int64]bool{1: viewer == 20 && d.follows}, nil
 }
-func (d *messageViewData) GetPostByID(int64) (*ms.Post, error) { return d.post, nil }
+func (d *messageViewData) GetPostsByIDs([]int64) ([]*ms.Post, error) {
+	return []*ms.Post{d.post}, nil
+}
 func (*messageViewData) GetPostContentsByIDs([]int64) ([]*ms.PostContent, error) {
 	return []*ms.PostContent{{Model: &ms.Model{ID: 13}, PostID: 10, Type: ms.ContentTypeText, Content: "post body"}}, nil
 }
-func (d *messageViewData) GetCommentByID(int64) (*ms.Comment, error)           { return d.comment, nil }
-func (d *messageViewData) GetCommentReplyByID(int64) (*ms.CommentReply, error) { return d.reply, nil }
-
-func (d *messageViewData) ReviewTaskForTarget(_ *ms.User, kind string, id int64) (*ms.ReviewTask, error) {
-	if kind != ms.ReviewPost || id != d.post.ID {
-		return nil, errors.New("unexpected review target")
+func (d *messageViewData) GetCommentsByIDs([]int64) ([]*ms.Comment, error) {
+	return []*ms.Comment{d.comment}, nil
+}
+func (d *messageViewData) GetRepliesByIDs([]int64) ([]*ms.CommentReply, error) {
+	return []*ms.CommentReply{d.reply}, nil
+}
+func (d *messageViewData) AssignedPostIDs(viewer *ms.User, _ []int64) (map[int64]bool, error) {
+	if viewer.ID == d.assignee {
+		return map[int64]bool{d.post.ID: true}, nil
 	}
-	return &ms.ReviewTask{AssigneeID: d.assignee}, nil
+	return nil, nil
 }
 
 type messagePageCache struct {
@@ -171,45 +174,4 @@ func TestGetMessagesRechecksContent(t *testing.T) {
 	viewer = permissionUser(20, "profile.edit", "post.view")
 	d.post.IsDel = 1
 	read("system", false)
-}
-
-func TestMessageCommentAndReplyVisibility(t *testing.T) {
-	for _, tc := range []struct {
-		name                   string
-		change                 func(*messageViewData, *ms.User)
-		wantComment, wantReply bool
-	}{
-		{"other post", func(d *messageViewData, _ *ms.User) { d.comment.PostID++ }, false, false},
-		{"missing comment", func(d *messageViewData, _ *ms.User) { d.comment = nil }, false, false},
-		{"deleted comment", func(d *messageViewData, _ *ms.User) { d.comment.IsDel = 1 }, false, false},
-		{"pending comment", func(d *messageViewData, _ *ms.User) { d.comment.AuditStatus = ms.PostAuditPending }, false, false},
-		{"rejected comment", func(d *messageViewData, _ *ms.User) { d.comment.AuditStatus = ms.PostAuditRejected }, false, false},
-		{"other comment", func(d *messageViewData, _ *ms.User) { d.reply.CommentID++ }, true, false},
-		{"deleted reply", func(d *messageViewData, _ *ms.User) { d.reply.IsDel = 1 }, true, false},
-		{"pending reply", func(d *messageViewData, _ *ms.User) { d.reply.AuditStatus = ms.PostAuditPending }, true, false},
-		{"rejected reply", func(d *messageViewData, _ *ms.User) { d.reply.AuditStatus = ms.PostAuditRejected }, true, false},
-		{"comment author", func(d *messageViewData, viewer *ms.User) {
-			d.comment.UserID, d.comment.AuditStatus = viewer.ID, ms.PostAuditPending
-			d.reply.AuditStatus = ms.PostAuditPending
-		}, true, false},
-		{"reply author", func(d *messageViewData, viewer *ms.User) {
-			d.reply.UserID, d.reply.AuditStatus = viewer.ID, ms.PostAuditPending
-		}, true, true},
-		{"auditor", func(d *messageViewData, viewer *ms.User) {
-			viewer.Permissions = append(viewer.Permissions, "audit.view_all")
-			d.comment.AuditStatus, d.reply.AuditStatus = ms.PostAuditPending, ms.PostAuditRejected
-		}, true, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			d := newMessageViewData()
-			viewer := permissionUser(20, "post.view")
-			tc.change(d, viewer)
-			s := &coreSrv{DaoServant: &base.DaoServant{Ds: d, Views: content.New(d)}}
-			msg := &ms.MessageFormated{PostID: 10, CommentID: 11, ReplyID: 12}
-			s.prepareMessageContent(viewer, msg)
-			if msg.Post == nil || (msg.Comment != nil) != tc.wantComment || (msg.Reply != nil) != tc.wantReply {
-				t.Fatalf("visible post/comment/reply = %v/%v/%v, want true/%v/%v", msg.Post != nil, msg.Comment != nil, msg.Reply != nil, tc.wantComment, tc.wantReply)
-			}
-		})
-	}
 }

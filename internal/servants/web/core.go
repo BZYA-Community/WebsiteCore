@@ -95,9 +95,8 @@ func (s *coreSrv) GetMessages(req *web.GetMessagesReq) (*web.GetMessagesResp, er
 	limit, offset := req.PageSize, (req.Page-1)*req.PageSize
 	// Only contact requests are independent of current post and chat access.
 	// Rendered notifications can outlive moderation, visibility or follow changes.
-	contactRequests := req.Style == cs.StyleMsgRequesting
 	var key string
-	if contactRequests {
+	if req.Style == cs.StyleMsgRequesting {
 		cached, cacheKey, ok := s.messagesFromCache(req, limit, offset)
 		if ok {
 			return cached, nil
@@ -109,23 +108,7 @@ func (s *coreSrv) GetMessages(req *web.GetMessagesReq) (*web.GetMessagesResp, er
 		logrus.Errorf("Ds.GetMessages err: %s", err)
 		return nil, web.ErrGetMessagesFailed
 	}
-	for _, mf := range messages {
-		if mf.SenderUserID > 0 {
-			if user, err := s.Ds.GetUserByID(mf.SenderUserID); err == nil {
-				mf.SenderUser = user.Format()
-			}
-		}
-		if mf.Type == ms.MsgTypeWhisper && mf.ReceiverUserID != viewer.ID {
-			if user, err := s.Ds.GetUserByID(mf.ReceiverUserID); err == nil {
-				mf.ReceiverUser = user.Format()
-			}
-		}
-		mf.Post, mf.Comment, mf.Reply = nil, nil, nil
-		if mf.PostID > 0 && !contactRequests {
-			s.prepareMessageContent(viewer, mf)
-		}
-	}
-	if err = s.PrepareMessages(viewer.ID, messages); err != nil {
+	if err := s.PrepareMessages(viewer, messages); err != nil {
 		logrus.Errorf("prepare messages err: %s", err)
 		return nil, web.ErrGetMessagesFailed
 	}
@@ -134,45 +117,6 @@ func (s *coreSrv) GetMessages(req *web.GetMessagesReq) (*web.GetMessagesResp, er
 		base.OnCacheRespEvent(s.wc, key, resp, s.messagesExpire)
 	}
 	return &web.GetMessagesResp{CachePageResp: joint.CachePageResp{Data: resp}}, nil
-}
-
-// Keep the notification even if a referenced object is missing or inaccessible.
-// Each child must belong to the visible parent before it can be included.
-func (s *coreSrv) prepareMessageContent(viewer *ms.User, msg *ms.MessageFormated) {
-	post, err := s.Ds.GetPostByID(msg.PostID)
-	if err != nil || post == nil || !matchesMessageTarget(post.Model, msg.PostID) || !s.CanViewTweet(viewer, post) {
-		return
-	}
-	msg.Post, err = s.FormatTweet(post)
-	if err != nil || msg.CommentID <= 0 {
-		return
-	}
-
-	comment, err := s.Ds.GetCommentByID(msg.CommentID)
-	if err != nil || comment == nil || !matchesMessageTarget(comment.Model, msg.CommentID) ||
-		comment.PostID != post.ID || !canViewMessageComment(viewer, comment.UserID, comment.AuditStatus) {
-		return
-	}
-	msg.Comment = comment.Format()
-	if msg.ReplyID <= 0 {
-		return
-	}
-
-	reply, err := s.Ds.GetCommentReplyByID(msg.ReplyID)
-	if err != nil || reply == nil || !matchesMessageTarget(reply.Model, msg.ReplyID) ||
-		reply.CommentID != comment.ID || !canViewMessageComment(viewer, reply.UserID, reply.AuditStatus) {
-		return
-	}
-	msg.Reply = reply.Format()
-}
-
-func matchesMessageTarget(row *ms.Model, id int64) bool {
-	return row != nil && row.ID == id && row.IsDel == 0
-}
-
-// Match the comment and reply audit scope in TweetComments.
-func canViewMessageComment(viewer *ms.User, authorID int64, status ms.PostAuditT) bool {
-	return status == ms.PostAuditApproved || viewer.ID == authorID || viewer.HasPermission("audit.view_all")
 }
 
 func (s *coreSrv) ReadMessage(req *web.ReadMessageReq) error {
