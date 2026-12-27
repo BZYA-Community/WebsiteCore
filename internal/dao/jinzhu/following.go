@@ -19,7 +19,7 @@ func newFollowingManageService(db *gorm.DB) core.FollowingManageService {
 	return &followingManageSrv{db: db}
 }
 
-func (s *followingManageSrv) FollowUser(userId int64, followId int64) error {
+func (s *followingManageSrv) FollowUser(userId int64, followId int64) (bool, error) {
 	following := &dbr.Following{UserId: userId, FollowId: followId}
 	return following.Create(s.db)
 }

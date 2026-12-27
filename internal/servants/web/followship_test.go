@@ -6,26 +6,39 @@ import (
 
 	"github.com/BZYA-Community/WebsiteCore/internal/core"
 	"github.com/BZYA-Community/WebsiteCore/internal/core/ms"
+	"github.com/BZYA-Community/WebsiteCore/internal/infra/events"
 	model "github.com/BZYA-Community/WebsiteCore/internal/model/web"
 	"github.com/BZYA-Community/WebsiteCore/internal/servants/base"
 	"gorm.io/gorm"
 )
 
-type failedFollowData struct {
+type unchangedFollowData struct {
 	core.DataService
 	err error
 }
 
-func (d failedFollowData) FollowUser(int64, int64) error { return d.err }
+func (d unchangedFollowData) FollowUser(int64, int64) (bool, error) { return false, d.err }
 
-func TestFollowUserErrors(t *testing.T) {
+type unexpectedFollowEvents struct {
+	events.EventManager
+	t *testing.T
+}
+
+func (m unexpectedFollowEvents) OnEvent(e events.Event) {
+	m.t.Fatalf("follow without an insert dispatched %s", e.Name())
+}
+
+func TestFollowUserWithoutInsertSkipsNotifications(t *testing.T) {
+	previous := events.SetEventManager(unexpectedFollowEvents{t: t})
+	t.Cleanup(func() { events.SetEventManager(previous) })
 	req := &model.FollowUserReq{UserId: 2}
 	req.User = &ms.User{Model: &ms.Model{ID: 1}}
 	for _, tc := range []struct{ err, want error }{
+		{nil, nil}, // A duplicate follow is a successful no-op.
 		{gorm.ErrRecordNotFound, model.ErrNoExistUsername},
 		{errors.New("write failed"), model.ErrFolloUserFailed},
 	} {
-		s := newFollowshipSrv(&base.DaoServant{Ds: failedFollowData{err: tc.err}})
+		s := newFollowshipSrv(&base.DaoServant{Ds: unchangedFollowData{err: tc.err}})
 		if err := s.FollowUser(req); err != tc.want {
 			t.Errorf("follow error %v returned %v, want %v", tc.err, err, tc.want)
 		}

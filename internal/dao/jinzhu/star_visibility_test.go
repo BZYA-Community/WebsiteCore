@@ -116,7 +116,8 @@ func TestStarCollectionVisibilityScope(t *testing.T) {
 
 	// fan 关注 author 后点赞/收藏关注可见帖与公开已过审帖
 	follows := newFollowingManageService(db)
-	must(follows.FollowUser(fan.ID, author.ID))
+	_, err = follows.FollowUser(fan.ID, author.ID)
+	must(err)
 	if _, err := manage.CreatePostStar(followPost.ID, fan.ID); err != nil {
 		t.Fatalf("fan star on followed post: %v", err)
 	}

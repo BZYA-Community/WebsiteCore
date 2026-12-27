@@ -27,7 +27,8 @@ type UserManageService interface {
 
 // FollowingManageService 关注管理服务
 type FollowingManageService interface {
-	FollowUser(userId int64, followId int64) error
+	// FollowUser reports whether this request created the relationship.
+	FollowUser(userId int64, followId int64) (created bool, err error)
 	UnfollowUser(userId int64, followId int64) error
 	ListFollows(userId int64, limit, offset int) (*ms.ContactList, error)
 	ListFollowings(userId int64, limit, offset int) (*ms.ContactList, error)

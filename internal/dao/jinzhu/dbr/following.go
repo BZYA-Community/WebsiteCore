@@ -42,8 +42,9 @@ func Followers(db *gorm.DB, userID int64) *gorm.DB {
 	return followContacts(db, userID, ids)
 }
 
-func (f *Following) Create(db *gorm.DB) error {
-	return db.Transaction(func(tx *gorm.DB) error {
+func (f *Following) Create(db *gorm.DB) (bool, error) {
+	var created bool
+	err := db.Transaction(func(tx *gorm.DB) error {
 		// Keep both accounts active through the insert while allowing parallel follows.
 		var ids []int64
 		if err := activeFollowUsers(tx).Clauses(clause.Locking{Strength: "SHARE"}).
@@ -53,8 +54,11 @@ func (f *Following) Create(db *gorm.DB) error {
 		if len(ids) != 2 {
 			return gorm.ErrRecordNotFound
 		}
-		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(f).Error
+		result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(f)
+		created = result.RowsAffected == 1
+		return result.Error
 	})
+	return created && err == nil, err
 }
 
 func (f *Following) DelFollowing(db *gorm.DB, userId, followId int64) error {

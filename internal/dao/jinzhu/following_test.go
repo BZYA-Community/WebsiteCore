@@ -31,8 +31,8 @@ func TestFollowActiveAccounts(t *testing.T) {
 	follows := newFollowingManageService(db)
 
 	for _, id := range []int64{2, 3, 4} {
-		if err := follows.FollowUser(6, id); !errors.Is(err, gorm.ErrRecordNotFound) {
-			t.Errorf("follow user %d: got %v, want record not found", id, err)
+		if created, err := follows.FollowUser(6, id); created || !errors.Is(err, gorm.ErrRecordNotFound) {
+			t.Errorf("follow user %d: created=%t err=%v, want false and record not found", id, created, err)
 		}
 		if follows.IsFollow(1, id) || follows.IsFollow(id, 1) {
 			t.Errorf("unavailable user %d still has an active follow", id)
@@ -103,18 +103,31 @@ func TestUserFollowingUniqueness(t *testing.T) {
 	}
 	const requests = 8
 	start := make(chan struct{})
-	results := make(chan error, requests)
+	type result struct {
+		created bool
+		err     error
+	}
+	results := make(chan result, requests)
 	for range requests {
 		go func() {
 			<-start
-			results <- follows.FollowUser(3, 2)
+			created, err := follows.FollowUser(3, 2)
+			results <- result{created, err}
 		}()
 	}
 	close(start)
+	var createdCount int
 	for range requests {
-		if err := <-results; err != nil {
-			t.Errorf("concurrent follow failed: %v", err)
+		r := <-results
+		if r.err != nil {
+			t.Errorf("concurrent follow failed: %v", r.err)
 		}
+		if r.created {
+			createdCount++
+		}
+	}
+	if createdCount != 1 {
+		t.Fatalf("%d concurrent requests reported creating a follow, want 1", createdCount)
 	}
 	assertCounts := func(want int64) {
 		t.Helper()
@@ -132,11 +145,19 @@ func TestUserFollowingUniqueness(t *testing.T) {
 		}
 	}
 	assertCounts(1)
-	must(follows.FollowUser(3, 2))
+	created, err := follows.FollowUser(3, 2)
+	must(err)
+	if created {
+		t.Fatal("a repeat follow reported a new relationship")
+	}
 	assertCounts(1)
 	must(follows.UnfollowUser(3, 2))
 	assertCounts(0)
-	must(follows.FollowUser(3, 2))
+	created, err = follows.FollowUser(3, 2)
+	must(err)
+	if !created {
+		t.Fatal("following again after unfollow did not report a new relationship")
+	}
 	assertCounts(1)
 
 	must(runner.Migrate(36))

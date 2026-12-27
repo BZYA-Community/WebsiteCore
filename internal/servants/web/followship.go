@@ -104,12 +104,16 @@ func (s *followshipSrv) FollowUser(r *web.FollowUserReq) error {
 	} else if r.User.ID == r.UserId {
 		return web.ErrNotAllowFollowSelf
 	}
-	if err := s.Ds.FollowUser(r.User.ID, r.UserId); err != nil {
+	created, err := s.Ds.FollowUser(r.User.ID, r.UserId)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return web.ErrNoExistUsername
 		}
 		logrus.Errorf("Ds.FollowUser err: %s userId: %d followId: %d", err, r.User.ID, r.UserId)
 		return web.ErrFolloUserFailed
+	}
+	if !created {
+		return nil
 	}
 	// 关注通知(系统会话, 带关注者id便于前端跳转其主页)
 	onCreateMessageEvent(followNotification(r.User, r.UserId))
