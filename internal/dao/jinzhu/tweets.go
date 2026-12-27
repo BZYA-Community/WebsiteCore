@@ -415,18 +415,9 @@ func (s *tweetSrv) ListUnindexableSearchTweets(limit, offset int) (res []*ms.Pos
 }
 
 func (s *tweetSrv) ListFollowingTweets(userId int64, limit, offset int) (res []*ms.Post, total int64, err error) {
-	// 好友功能已移除: 仅按关注关系查询(关注可见=60 公开=90 均满足 visibility>=60)
-	var beFollowIds []int64
-	if err = s.db.Table(_following_).Where("user_id=? AND is_del=0", userId).Select("follow_id").Find(&beFollowIds).Error; err != nil {
-		return
-	}
-	db := s.db.Model(&dbr.Post{})
-	// 私密帖免审仅作者可见 关注/公开帖需过审后才对他人可见
-	if len(beFollowIds) > 0 {
-		db = db.Where("user_id=? OR ((visibility>=60 AND audit_status=1) AND user_id IN(?))", userId, beFollowIds)
-	} else {
-		db = db.Where("user_id = ?", userId)
-	}
+	db := s.db.Model(&dbr.Post{}).Where(
+		"user_id = ? OR (audit_status = ? AND visibility IN (?, ?) AND user_id IN (?))",
+		userId, dbr.PostAuditApproved, dbr.PostVisitPublic, dbr.PostVisitFollowing, dbr.FollowedUserIDs(s.db, userId))
 	if err = db.Count(&total).Error; err != nil {
 		return
 	}

@@ -12,7 +12,6 @@ import (
 var (
 	_comment_         string
 	_commentMetric_   string
-	_following_       string
 	_message_         string
 	_post_            string
 	_post_metric_     string
@@ -27,7 +26,6 @@ func initTableName() {
 	m := conf.DatabaseSetting.TableNames()
 	_comment_ = m[conf.TableComment]
 	_commentMetric_ = m[conf.TableCommentMetric]
-	_following_ = m[conf.TableFollowing]
 	_message_ = m[conf.TableMessage]
 	_post_ = m[conf.TablePost]
 	_post_metric_ = m[conf.TablePostMetric]

@@ -26,12 +26,17 @@ func TestPostCollectionListUsesCurrentVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&Post{}, &PostCollection{}, &Following{}); err != nil {
+	if err := db.AutoMigrate(&Post{}, &PostCollection{}, &Following{}, &User{}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = db.Migrator().DropTable(&PostCollection{}, &Following{}, &Post{}) })
+	t.Cleanup(func() { _ = db.Migrator().DropTable(&PostCollection{}, &Following{}, &Post{}, &User{}) })
 
 	const viewer int64 = 10
+	for _, id := range []int64{viewer, 30} {
+		if err := db.Create(&User{Model: &Model{ID: id}, Status: UserStatusNormal}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	posts := []*Post{
 		{Model: &Model{}, UserID: 20, Visibility: PostVisitPublic, AuditStatus: PostAuditApproved},
 		{Model: &Model{}, UserID: 20, Visibility: PostVisitPublic, AuditStatus: PostAuditPending},

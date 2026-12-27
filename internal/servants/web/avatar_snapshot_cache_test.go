@@ -32,10 +32,10 @@ func (c *avatarSnapshotTestCache) Set(key string, body []byte, _ int64) error {
 func TestAvatarChangeSkipsCachedAuthorAvatarsForAllViewers(t *testing.T) {
 	ac := &avatarSnapshotTestCache{entries: make(map[string][]byte)}
 	servant := &looseSrv{
-		ac:                       ac,
-		prefixIdxTweetsNewest:    conf.PrefixIdxTweetsNewest,
-		prefixIdxTweetsFollowing: conf.PrefixIdxTweetsFollowing,
-		prefixTweetComment:       conf.PrefixTweetComment,
+		ac:                    ac,
+		prefixIdxTweetsNewest: conf.PrefixIdxTweetsNewest,
+		prefixIdxTweetsHots:   conf.PrefixIdxTweetsHots,
+		prefixTweetComment:    conf.PrefixTweetComment,
 	}
 	const unrelatedKey = conf.KeySiteStatus
 	const unversionedGuestKey = conf.PrefixIdxTweetsNewest + "_:0:20"
@@ -65,7 +65,7 @@ func TestAvatarChangeSkipsCachedAuthorAvatarsForAllViewers(t *testing.T) {
 		lookup func() ([]byte, string, bool)
 	}{
 		{name: "guest timeline", lookup: timeline(model.StyleTweetsNewest, nil)},
-		{name: "other viewer timeline", lookup: timeline(model.StyleTweetsFollowing, otherUser)},
+		{name: "other viewer timeline", lookup: timeline(model.StyleTweetsHots, otherUser)},
 		{name: "cached replies", lookup: func() ([]byte, string, bool) {
 			resp, key, ok := servant.tweetCommentsFromCache(&model.TweetCommentsReq{TweetId: 11, Style: "newest"}, 20, 0)
 			if !ok {
@@ -113,5 +113,17 @@ func TestAvatarChangeSkipsCachedAuthorAvatarsForAllViewers(t *testing.T) {
 	}
 	if body, err := ac.Get(unrelatedKey); err != nil || !bytes.Equal(body, unrelated) {
 		t.Fatal("changing an avatar invalidated an unrelated cache entry")
+	}
+}
+
+func TestFollowingTimelineBypassesRenderedPages(t *testing.T) {
+	ac := &avatarSnapshotTestCache{entries: map[string][]byte{
+		conf.PrefixIdxTweetsFollowing + "viewer:0:20:avatars:initial": []byte("old followers-only post"),
+	}}
+	servant := &looseSrv{ac: ac}
+	req := &model.TimelineReq{Style: model.StyleTweetsFollowing}
+	req.User = &ms.User{Model: &ms.Model{ID: 8}, Username: "viewer"}
+	if resp, key, hit := servant.indexTweetsFromCache(req, 20, 0); hit || resp != nil || key != "" {
+		t.Fatalf("following timeline reused or could write a cached page: key=%q hit=%v", key, hit)
 	}
 }

@@ -31,6 +31,12 @@ func FollowedUsers(db *gorm.DB, userID int64) *gorm.DB {
 	return followContacts(db, userID, ids)
 }
 
+// FollowedUserIDs builds a subquery without inheriting the outer post query's
+// joins, pagination or soft-delete scope.
+func FollowedUserIDs(db *gorm.DB, userID int64) *gorm.DB {
+	return FollowedUsers(db.Session(&gorm.Session{NewDB: true}), userID).Select("id")
+}
+
 func Followers(db *gorm.DB, userID int64) *gorm.DB {
 	ids := db.Model(&Following{}).Select("user_id").Where("follow_id = ?", userID)
 	return followContacts(db, userID, ids)

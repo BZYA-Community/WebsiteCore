@@ -147,6 +147,47 @@ func TestStarCollectionVisibilityScope(t *testing.T) {
 		t.Fatalf("fan collections while following: %d", len(collections))
 	}
 
+	// Keep the relationship and reactions while the account changes. Public
+	// stars remain readable, but the following feed requires an active author.
+	for _, tc := range []struct {
+		name            string
+		status, deleted int
+		visible         bool
+	}{
+		{"closed", ms.UserStatusClosed, 0, false},
+		{"deleted", ms.UserStatusNormal, 1, false},
+		{"restored", ms.UserStatusNormal, 0, true},
+	} {
+		must(db.Unscoped().Model(&dbr.User{}).Where("id = ?", author.ID).
+			Updates(map[string]any{"status": tc.status, "is_del": tc.deleted}).Error)
+		wantFeed, wantStars, wantSaves := 0, 1, 0
+		if tc.visible {
+			wantFeed, wantStars, wantSaves = 2, 2, 1
+		}
+		feed, feedTotal, err := tweets.ListFollowingTweets(fan.ID, 10, 0)
+		must(err)
+		if len(feed) != wantFeed || feedTotal != int64(wantFeed) {
+			t.Errorf("%s: feed length %d, total %d, want %d", tc.name, len(feed), feedTotal, wantFeed)
+		}
+		page, starTotal, err := tweets.GetUserPostStarsWithCount(fan.ID, 10, 0)
+		must(err)
+		if len(page) != wantStars || starTotal != int64(wantStars) || (!tc.visible && page[0].PostID != approvedPost.ID) {
+			t.Errorf("%s: star length %d, total %d, want %d including public post", tc.name, len(page), starTotal, wantStars)
+		}
+		saves, err := tweets.GetUserPostCollections(fan.ID, 0, 10)
+		must(err)
+		saveTotal, err := tweets.GetUserPostCollectionCount(fan.ID)
+		must(err)
+		if len(saves) != wantSaves || saveTotal != int64(wantSaves) {
+			t.Errorf("%s: save length %d, total %d, want %d", tc.name, len(saves), saveTotal, wantSaves)
+		}
+		if !tc.visible {
+			if _, err := manage.CreatePostStar(followPost.ID, fan.ID); !errors.Is(err, authz.ErrDenied) {
+				t.Errorf("%s: reaction to hidden post returned %v", tc.name, err)
+			}
+		}
+	}
+
 	// 低-2: 取关后关注可见帖不得残留在自己的点赞/收藏列表
 	must(follows.UnfollowUser(fan.ID, author.ID))
 	stars, err = tweets.GetUserPostStars(fan.ID, 10, 0)

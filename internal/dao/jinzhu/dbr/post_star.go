@@ -62,9 +62,12 @@ func canViewPostCond(db *gorm.DB, viewer *User) (string, []any) {
 	if !viewer.HasPermission("post.view") {
 		return "1 = 0", nil
 	}
-	following := db.Session(&gorm.Session{NewDB: true}).Unscoped().Model(&Following{}).Select("1").Where("user_id = ? AND follow_id = ?", viewer.ID, col("user_id"))
-	approved := "(? = ? AND (? = ? OR ? OR (? = ? AND EXISTS (?))))"
-	args := []any{col("user_id"), viewer.ID, col("audit_status"), PostAuditApproved, col("visibility"), PostVisitPublic, viewer.HasPermission("content.view_private"), col("visibility"), PostVisitFollowing, following}
+	approved := "(? = ? AND (? = ? OR ? OR (? = ? AND ? IN (?))))"
+	args := []any{
+		col("user_id"), viewer.ID, col("audit_status"), PostAuditApproved,
+		col("visibility"), PostVisitPublic, viewer.HasPermission("content.view_private"),
+		col("visibility"), PostVisitFollowing, col("user_id"), FollowedUserIDs(db, viewer.ID),
+	}
 	sql := "(? = ? OR " + approved
 	if viewer.HasPermission("audit.view_all") {
 		sql += " OR ? <> ?"
