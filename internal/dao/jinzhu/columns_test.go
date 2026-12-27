@@ -147,6 +147,103 @@ func TestColumnReadQueryCounts(t *testing.T) {
 	}
 }
 
+func TestColumnEntryReplacement(t *testing.T) {
+	conn, db := newReviewTestDatabase(t)
+	execReviewTestSQL(t, conn, `
+		INSERT INTO p_user (id, username, email, phone, is_operator) VALUES
+			(1, 'owner', 'owner@example.test', '1111111111', false),
+			(2, 'operator', '', '', true);
+		INSERT INTO p_column (id, user_id, kind, published_on)
+		SELECT n, 1, 'article', 1 FROM generate_series(1, 1001) n;
+		INSERT INTO p_column (id, user_id, kind, published_on) VALUES
+			(2000, 1, 'collection', 1), (2001, 1, 'collection', 1), (2002, 1, 'collection', 1);
+		INSERT INTO p_column_entry (collection_id, article_id, position)
+		SELECT 2001, n, n - 1 FROM generate_series(1, 1000) n
+		UNION ALL SELECT 2002, n, n - 1 FROM generate_series(1, 1001) n;`)
+	s := &columnSrv{db: db}
+	owner := &ms.User{Model: &ms.Model{ID: 1}}
+	operator := &ms.User{Model: &ms.Model{ID: 2}}
+	read := func(t *testing.T, id int64, editing bool) []int64 {
+		t.Helper()
+		rows, err := s.ColumnEntries(owner, id, editing)
+		requireReviewTest(t, err)
+		ids := make([]int64, len(rows))
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+		return ids
+	}
+	stored := func(t *testing.T, id int64) []int64 {
+		t.Helper()
+		var ids []int64
+		requireReviewTest(t, db.Model(&ms.ColumnEntry{}).Where("collection_id = ?", id).
+			Order("position").Pluck("article_id", &ids).Error)
+		return ids
+	}
+
+	t.Run("reorder during takedown", func(t *testing.T) {
+		requireReviewTest(t, s.SetColumnEntries(owner, 2000, []int64{11, 12, 13}))
+		requireReviewTest(t, s.ColumnAction(operator, 12, "takedown"))
+		visible := read(t, 2000, true)
+		if !slices.Equal(visible, []int64{11, 13}) {
+			t.Fatalf("editing exposed hidden article: %v", visible)
+		}
+		if err := s.SetColumnEntries(owner, 2000, []int64{12}); !errors.Is(err, authz.ErrDenied) {
+			t.Fatalf("explicitly setting a hidden article: %v", err)
+		}
+		slices.Reverse(visible)
+		requireReviewTest(t, s.SetColumnEntries(owner, 2000, visible))
+		if got := read(t, 2000, false); !slices.Equal(got, visible) {
+			t.Fatalf("public order during takedown: %v", got)
+		}
+		requireReviewTest(t, s.ColumnAction(operator, 12, "restore"))
+		if got := read(t, 2000, false); !slices.Equal(got, []int64{13, 12, 11}) {
+			t.Fatalf("order after restoration: %v", got)
+		}
+	})
+
+	t.Run("hidden membership counts towards limit", func(t *testing.T) {
+		before := stored(t, 2001)
+		requireReviewTest(t, s.ColumnAction(operator, 1, "takedown"))
+		visible := read(t, 2001, true)
+		if err := s.SetColumnEntries(owner, 2001, append(visible, 1001)); !errors.Is(err, authz.ErrInvalid) {
+			t.Errorf("save exceeding the limit with a hidden article: %v", err)
+		}
+		if !slices.Equal(stored(t, 2001), before) {
+			t.Error("failed save changed the collection")
+		}
+		requireReviewTest(t, s.ColumnAction(operator, 1, "restore"))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2001, before))
+	})
+
+	t.Run("oversized collection", func(t *testing.T) {
+		before := stored(t, 2002)
+		visible := read(t, 2002, true)
+		if len(visible) != 1000 || len(before) != 1001 {
+			t.Fatalf("editor saw %d of %d entries", len(visible), len(before))
+		}
+		if err := s.SetColumnEntries(owner, 2002, visible); !errors.Is(err, authz.ErrInvalid) {
+			t.Errorf("save with a truncated editor list: %v", err)
+		}
+		if err := s.SetColumnEntries(owner, 2002, nil); !errors.Is(err, authz.ErrInvalid) {
+			t.Errorf("empty replacement of oversized collection: %v", err)
+		}
+		if !slices.Equal(stored(t, 2002), before) {
+			t.Error("saving the displayed order truncated the collection")
+		}
+	})
+
+	t.Run("remove all visible articles", func(t *testing.T) {
+		requireReviewTest(t, s.SetColumnEntries(owner, 2000, []int64{21, 22, 23, 24}))
+		requireReviewTest(t, s.ColumnAction(operator, 22, "takedown"))
+		requireReviewTest(t, s.ColumnAction(operator, 24, "takedown"))
+		requireReviewTest(t, s.SetColumnEntries(owner, 2000, nil))
+		if got := stored(t, 2000); !slices.Equal(got, []int64{22, 24}) {
+			t.Fatalf("remaining memberships: %v", got)
+		}
+	})
+}
+
 func TestColumnsPublicationCollectionsAndDiscussion(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_DSN")
 	if dsn == "" {
