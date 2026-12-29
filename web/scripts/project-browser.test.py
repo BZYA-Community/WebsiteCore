@@ -474,6 +474,26 @@ async def permissions_flow(bvt, page, _fixtures):
     await expect(page.get_by_role("button", name="Edit", exact=True)).to_have_count(0)
 
 
+async def project_motion(bvt, page, _fixtures):
+    await page.add_init_script("""{
+        const scrollTo = window.scrollTo;
+        window.scrollTo = (...args) => {
+            if (args[0]?.top === 0) window.lastScrollBehavior = args[0].behavior;
+            return scrollTo(...args);
+        };
+    }""")
+    await page.goto(bvt.base + "/#/projects")
+    card = page.locator(".project-card").first
+    await card.hover()
+    await expect(card).to_have_css("transform", "none")
+    assert await page.evaluate("window.lastScrollBehavior") == "instant"
+
+    await page.emulate_media(reduced_motion="no-preference")
+    await expect(card).not_to_have_css("transform", "none")
+    await page.locator(".project-toolbar button").click()
+    await page.wait_for_function("window.lastScrollBehavior === 'smooth'")
+
+
 async def cover_flow(bvt, page, fixtures):
     fixtures.projects[1]["url"] = "https://example.test/legacy-project"
     for count in (0, 1, 2, 4, 6):
@@ -518,6 +538,8 @@ async def main():
     if not (WEB / "dist" / "index.html").is_file():
         raise SystemExit("Build web/dist first with npm run build.")
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    # Allow the whole burst of parallel requests for the production chunks.
+    ThreadingHTTPServer.request_queue_size = 128
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticHandler, directory=str(WEB / "dist")))
     server.daemon_threads = True
     thread = Thread(target=server.serve_forever, daemon=True)
@@ -530,6 +552,7 @@ async def main():
             )
             try:
                 bvt = BVT(browser, base)
+                await bvt.run_case("project-motion", lambda page, fixtures: project_motion(bvt, page, fixtures))
                 await bvt.run_case("projects-offline-math", lambda page, fixtures: offline_math_flow(bvt, page, fixtures))
                 await bvt.run_case("project-cover", lambda page, fixtures: cover_flow(bvt, page, fixtures))
                 for provider, domain, submitted in (

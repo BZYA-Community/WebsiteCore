@@ -59,6 +59,7 @@ function editorHarness(edit) {
     ...vue, module, URL, Date: class extends Date { static now() { return 1; } },
     TOKEN_KEY: 'token', localStorage: { getItem: () => '' },
     onMounted() {}, onBeforeUnmount: (callback) => unmount.push(callback),
+    preferredScrollBehavior: () => 'instant',
     window: {
       scrollTo() {},
       $message: Object.fromEntries(['warning', 'error', 'success'].map((level) => [level, (text) => messages.push({ level, text })])),

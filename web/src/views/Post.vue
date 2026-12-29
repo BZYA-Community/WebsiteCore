@@ -65,6 +65,7 @@ import { useRoute } from 'vue-router';
 import { getPost, getPostComments } from '@/api/post';
 import { isProjectPost } from '@/composables/usePostContent';
 import { useStoreProfile } from '@/store/profile';
+import { preferredScrollBehavior } from '@/utils/scrollToTop';
 import { storeToRefs } from 'pinia';
 import InfiniteLoading from 'v3-infinite-loading';
 import 'v3-infinite-loading/lib/style.css';
@@ -294,7 +295,7 @@ const tryLocateAuditComment = () => {
       document.getElementById(`comment-${commentId}`);
     if (el) {
       pendingLocate = false;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
       el.classList.add('audit-highlight');
       setTimeout(() => el.classList.remove('audit-highlight'), 5000);
       return;

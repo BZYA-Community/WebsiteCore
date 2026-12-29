@@ -82,6 +82,7 @@ import { useStoreMain } from '@/store/main';
 import { useStoreProfile } from '@/store/profile';
 import { useStoreUser } from '@/store/user';
 import { Api } from '@/utils/request';
+import { preferredScrollBehavior } from '@/utils/scrollToTop';
 import InfiniteLoading from 'v3-infinite-loading';
 import { storeToRefs } from 'pinia';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -202,7 +203,7 @@ async function loadProjects() {
 function changeProjectPage(page: number) {
   projectPage.value = page;
   void loadProjects();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
 }
 
 function changeTab(value: string) {

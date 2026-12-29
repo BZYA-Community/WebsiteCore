@@ -167,6 +167,7 @@ import { useMediaUpload } from '@/composables/useMediaUpload';
 import { useStoreMain } from '@/store/main';
 import { TOKEN_KEY, useStoreUser } from '@/store/user';
 import { parseProjectRepository } from '@/utils/github-repository';
+import { preferredScrollBehavior } from '@/utils/scrollToTop';
 import { hasUnsafeTextFormat, nameInputError } from '@/utils/text-input';
 import { mdTheme } from '@/utils/markdown';
 import {
@@ -280,7 +281,7 @@ async function loadProjects() {
     if (revision !== projectRequestRevision) return;
     projects.value = result.list || [];
     total.value = result.pager.total_rows;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
   } catch {
     if (revision === projectRequestRevision) loadFailed.value = true;
   } finally {

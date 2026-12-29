@@ -175,6 +175,7 @@ const projectEditorModule = { exports: {} };
 const projectEditorContext = {
   ...vue,
   module: projectEditorModule,
+  preferredScrollBehavior: () => 'instant',
   TOKEN_KEY: 'token',
   localStorage: { getItem: () => '' },
   window: {
