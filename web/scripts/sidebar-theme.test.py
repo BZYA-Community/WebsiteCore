@@ -176,13 +176,16 @@ def run_guest_motion(browser, base):
             for (const event of ['animationstart', 'transitionrun'])
                 document.addEventListener(event, e => motionEvents.push(e.animationName || e.propertyName));
         }""")
+        errors = []
+        page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
         trigger = page.locator('.guest-wrap button[aria-haspopup="dialog"]')
         trigger.click()
         dialog = page.locator(".language-dialog")
         expect(dialog).to_be_visible()
         page.keyboard.press("Escape")
-        expect(dialog).to_be_hidden()
+        expect(dialog).to_have_count(0)
         expect(trigger).to_be_focused()
+        assert not errors, errors
         events = page.evaluate("window.motionEvents")
         assert not events, f"unexpected guest motion: {events}"
     finally:
@@ -190,18 +193,26 @@ def run_guest_motion(browser, base):
 
 
 def run_guest_mobile(browser, base):
-    context = browser.new_context(viewport={"width": 375, "height": 660}, service_workers="block", locale="zh-CN")
+    context = browser.new_context(viewport={"width": 375, "height": 660}, service_workers="block",
+                                  locale="zh-CN", reduced_motion="reduce")
     try:
         context.add_init_script("localStorage.setItem('PAOPAO_LOCALE', 'zh-CN')")
         context.route("**/*", lambda route: fixture(route, base))
         page = context.new_page()
         page.goto(base + "/#/")
-        page.get_by_role("button", name="打开导航菜单", exact=True).click()
+        errors = []
+        page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+        trigger = page.get_by_role("button", name="打开导航菜单", exact=True)
+        trigger.click()
         expect(page.locator(".sidebar-wrap").get_by_role("button", name="登录", exact=True)).to_be_visible()
         check_community_links(page, chinese=True)
         last_link = page.get_by_role("link", name="IRC 频道", exact=True)
         last_link.scroll_into_view_if_needed()
         expect(last_link).to_be_in_viewport()
+        page.keyboard.press("Escape")
+        expect(page.locator(".sidebar-wrap")).to_have_count(0)
+        expect(trigger).to_be_focused()
+        assert not errors, errors
     finally:
         context.close()
 
