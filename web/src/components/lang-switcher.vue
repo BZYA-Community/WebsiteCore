@@ -1,6 +1,5 @@
 <template>
     <n-button
-        ref="trigger"
         quaternary
         circle
         :size="size"
@@ -24,7 +23,6 @@
         :title="t('sidebar.language')"
         :aria-label="t('sidebar.language')"
         :closable="false"
-        @after-leave="restoreFocus"
     >
         <div class="language-options">
             <n-button
@@ -51,7 +49,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { ButtonInst } from 'naive-ui';
 import { LanguageOutline } from '@vicons/ionicons5';
 import { localeOptions, setLocale, type SupportedLocale } from '@/locales';
 
@@ -68,15 +65,10 @@ withDefaults(
 
 const { t, locale } = useI18n();
 const showDialog = ref(false);
-const trigger = ref<ButtonInst | null>(null);
 
 function handleSetLocale(loc: SupportedLocale) {
     setLocale(loc);
     showDialog.value = false;
-}
-
-function restoreFocus() {
-    trigger.value?.focus();
 }
 </script>
 

@@ -1,4 +1,4 @@
-"""Check sidebar theme transitions and community links on desktop and mobile.
+"""Check sidebar theme transitions, reduced motion and community links.
 
 After building the frontend, run with Python Playwright and Chromium:
     python scripts/sidebar-theme.test.py
@@ -103,7 +103,8 @@ def check_icon(page, item, mode):
 
 
 def run_case(browser, base, count, selected):
-    context = browser.new_context(viewport={"width": 1366, "height": 900}, service_workers="block", color_scheme="light")
+    context = browser.new_context(viewport={"width": 1366, "height": 900}, service_workers="block",
+                                  color_scheme="light", reduced_motion="no-preference")
     context.add_init_script("""localStorage.setItem('PAOPAO_TOKEN', 'fixture-token');
         localStorage.setItem('PAOPAO_LOCALE', 'en'); localStorage.setItem('PAOPAO_THEME', 'dark');""")
 
@@ -132,25 +133,94 @@ def run_case(browser, base, count, selected):
     context.close()
 
 
+def run_guest_motion(browser, base):
+    context = browser.new_context(viewport={"width": 1366, "height": 900}, service_workers="block",
+                                  reduced_motion="reduce")
+    try:
+        context.route("**/*", lambda route: fixture(route, base))
+        page = context.new_page()
+        # Keep the real feed skeleton and topic spinner visible until we release both requests.
+        pending = []
+        page.route(re.compile(r"/v1/(posts|tags)\?"), lambda route: pending.append(route))
+        page.goto(base + "/#/")
+        skeleton = page.locator(".n-skeleton").first
+        spinner = page.locator(".rightbar-wrap .n-base-loading").first
+        expect(skeleton).to_be_visible()
+        expect(spinner).to_be_visible()
+
+        def check_static_loading():
+            expect(skeleton).to_have_css("animation-name", "none")
+            expect(spinner.locator(".n-base-loading__container")).to_have_css("animation-name", "none")
+            # SVG SMIL motion is not reported by document.getAnimations().
+            ring = spinner.locator("circle")
+            expect(ring).to_be_visible()
+            expect(spinner.locator("g")).to_have_css("transform", "none")
+            expect(ring).to_have_css("transform", "none")
+            expect(ring).to_have_css("stroke-dashoffset", "100%")
+
+        # Changes must take effect in the open tab, including on SVG animations.
+        check_static_loading()
+        page.emulate_media(reduced_motion="no-preference")
+        expect(skeleton).not_to_have_css("animation-name", "none")
+        expect(spinner.locator("g")).not_to_have_css("transform", "none")
+        page.emulate_media(reduced_motion="reduce")
+        check_static_loading()
+        for route in pending:
+            fixture(route, base)
+        expect(skeleton).to_be_hidden()
+        expect(spinner).to_be_hidden()
+
+        # The dialog and mask are teleported outside the app root.
+        page.evaluate("""() => {
+            window.motionEvents = [];
+            for (const event of ['animationstart', 'transitionrun'])
+                document.addEventListener(event, e => motionEvents.push(e.animationName || e.propertyName));
+        }""")
+        errors = []
+        page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+        trigger = page.locator('.guest-wrap button[aria-haspopup="dialog"]')
+        trigger.click()
+        dialog = page.locator(".language-dialog")
+        expect(dialog).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        expect(trigger).to_be_focused()
+        assert not errors, errors
+        events = page.evaluate("window.motionEvents")
+        assert not events, f"unexpected guest motion: {events}"
+    finally:
+        context.close()
+
+
 def run_guest_mobile(browser, base):
-    context = browser.new_context(viewport={"width": 375, "height": 660}, service_workers="block", locale="zh-CN")
+    context = browser.new_context(viewport={"width": 375, "height": 660}, service_workers="block",
+                                  locale="zh-CN", reduced_motion="reduce")
     try:
         context.add_init_script("localStorage.setItem('PAOPAO_LOCALE', 'zh-CN')")
         context.route("**/*", lambda route: fixture(route, base))
         page = context.new_page()
         page.goto(base + "/#/")
-        page.get_by_role("button", name="打开导航菜单", exact=True).click()
+        errors = []
+        page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+        trigger = page.get_by_role("button", name="打开导航菜单", exact=True)
+        trigger.click()
         expect(page.locator(".sidebar-wrap").get_by_role("button", name="登录", exact=True)).to_be_visible()
         check_community_links(page, chinese=True)
         last_link = page.get_by_role("link", name="IRC 频道", exact=True)
         last_link.scroll_into_view_if_needed()
         expect(last_link).to_be_in_viewport()
+        page.keyboard.press("Escape")
+        expect(page.locator(".sidebar-wrap")).to_have_count(0)
+        expect(trigger).to_be_focused()
+        assert not errors, errors
     finally:
         context.close()
 
 
 if __name__ == "__main__":
     dist = Path(os.environ.get("PLAYWRIGHT_WEB_DIST") or WEB / "dist")
+    # Chromium requests many lazy-loaded chunks together on a cold guest visit.
+    ThreadingHTTPServer.request_queue_size = 128
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticHandler, directory=dist))
     Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -159,7 +229,8 @@ if __name__ == "__main__":
             for selected in (False, True):
                 for count in (0, 3):
                     run_case(browser, f"http://127.0.0.1:{server.server_port}", count, selected)
+            run_guest_motion(browser, f"http://127.0.0.1:{server.server_port}")
             run_guest_mobile(browser, f"http://127.0.0.1:{server.server_port}")
-            print("PASS sidebar theme transitions and community links for signed-in desktop and guest mobile.")
+            print("PASS sidebar theme transitions, reduced motion and community links.")
     finally:
         server.shutdown()

@@ -4,7 +4,6 @@
             v-model:show="activeDrawerRef"
             :width=212
             :placement="placementRef"
-            @after-leave="restoreDrawerFocus"
             resizable
         >
             <n-drawer-content>
@@ -17,7 +16,6 @@
             <div class="navbar">
                 <n-button
                     class="drawer-btn"
-                    ref="drawerTrigger"
                     v-if="drawerModelShow && !route.meta.hideSidebar && !back"
                     :aria-label="t('nav.openMenu')"
                     :aria-expanded="activeDrawerRef"
@@ -56,7 +54,7 @@ import { useI18n } from 'vue-i18n';
 import { useStoreMain } from '@/store/main';
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { useMessage } from 'naive-ui';
-import type { ButtonInst, DrawerPlacement } from 'naive-ui';
+import type { DrawerPlacement } from 'naive-ui';
 import { ChevronLeftRound, DehazeRound } from '@vicons/material';
 import { storeToRefs } from 'pinia';
 
@@ -67,7 +65,6 @@ const router = useRouter();
 const route = useRoute();
 const { t } = useI18n();
 const activeDrawerRef = ref(false);
-const drawerTrigger = ref<ButtonInst | null>(null);
 const placementRef = ref<DrawerPlacement>('left');
 
 const removeNavigationHook = router.afterEach((_to, _from, failure) => {
@@ -85,9 +82,6 @@ onBeforeUnmount(removeNavigationHook);
 watch(drawerModelShow, (visible) => {
   if (!visible) activeDrawerRef.value = false;
 });
-function restoreDrawerFocus() {
-  if (drawerModelShow.value) drawerTrigger.value?.focus();
-}
 
 const props = withDefaults(
   defineProps<{

@@ -12,6 +12,27 @@
     :root { color-scheme: dark; }
 }
 
+// Layered !important rules also override Naive UI's unlayered !important transitions.
+@layer reduced-motion {
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after,
+        *::backdrop {
+            animation: none !important;
+            transition: none !important;
+            scroll-behavior: auto !important;
+        }
+
+        // The loading ring also uses SVG animateTransform and animate. Keep a static arc.
+        .n-base-loading__icon g,
+        .n-base-loading__icon circle {
+            transform: none !important;
+            stroke-dashoffset: 100% !important;
+        }
+    }
+}
+
 // 1140px以下右侧栏已隐藏, 中间栏只需让出左侧栏空间
 @media screen and (max-width: 1140px) {
     .app-container {

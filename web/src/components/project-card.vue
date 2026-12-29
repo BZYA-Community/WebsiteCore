@@ -101,7 +101,10 @@ function openProject() {
   transition: transform .2s ease, box-shadow .2s ease;
 }
 :global(.dark .project-card) { background: var(--dark-surface); }
-.project-card:hover { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(0, 0, 0, .08); }
+.project-card:hover { box-shadow: 0 14px 32px rgba(0, 0, 0, .08); }
+@media (prefers-reduced-motion: no-preference) {
+  .project-card:hover { transform: translateY(-2px); }
+}
 .project-gallery { height: 222px; background: rgba(128, 128, 128, .12); }
 .project-gallery :deep(.n-image), .project-gallery :deep(img) { width: 100%; height: 100%; display: block; }
 .project-gallery :deep(img) { object-fit: cover; }
